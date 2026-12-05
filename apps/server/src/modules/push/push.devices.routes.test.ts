@@ -64,7 +64,7 @@ function devicesOn(on: boolean) {
 
 type Scope = { userId: string; audience: string; vendorId: string | null }
 /** The devices "stored", by token, as the repository would keep them. */
-const stored = new Map<string, Scope & { token: string; platform: string }>()
+const stored = new Map<string, Scope & { token: string; platform: string; ringChannel?: boolean }>()
 const sameScope = (row: Scope, scope: Scope) =>
   row.userId === scope.userId && row.audience === scope.audience && row.vendorId === scope.vendorId
 let pruned: Array<{ scope: Scope; keep: number }> = []
@@ -87,13 +87,14 @@ beforeAll(() => {
   )
   patch(membersRepository, 'logInternalAccess', async () => undefined)
 
-  patch(pushRepository, 'upsertDevice', async (input: Scope & { token: string; platform: string }) => {
+  patch(pushRepository, 'upsertDevice', async (input: Scope & { token: string; platform: string; ringChannel?: boolean }) => {
     stored.set(input.token, {
       token: input.token,
       platform: input.platform,
       userId: input.userId,
       audience: input.audience,
       vendorId: input.vendorId,
+      ringChannel: input.ringChannel,
     })
     return { id: 'device' }
   })
@@ -312,6 +313,18 @@ describe('garage seats: only for their own garage', () => {
 
     await call('POST', '/vendors/me/push/devices', 'otherOwner', DEVICE)
     expect(stored.get(TOKEN)?.vendorId).toBe(OTHER_GARAGE)
+  })
+
+  test('the garage app says it has the ring channel; an older app says nothing (0086)', async () => {
+    const ringing = await call('POST', '/vendors/me/push/devices', 'owner', { ...DEVICE, ringChannel: true })
+    expect(ringing.status).toBe(200)
+    expect(stored.get(TOKEN)).toMatchObject({ vendorId: GARAGE, ringChannel: true })
+
+    // The same phone back on an older build: unsaid, so the repository stores null.
+    expect((await call('POST', '/vendors/me/push/devices', 'owner', DEVICE)).status).toBe(200)
+    expect(stored.get(TOKEN)?.ringChannel).toBeUndefined()
+
+    expect((await call('POST', '/vendors/me/push/devices', 'owner', { ...DEVICE, ringChannel: 'yes' })).status).toBe(400)
   })
 
   test('a vendorId in the body is refused, never read', async () => {

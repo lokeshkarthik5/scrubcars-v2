@@ -79,6 +79,46 @@ describe('the request', () => {
     const request = expoRequestMessage({ token: TOKEN, platform: 'android' }, { ...MESSAGE, category: 'reminder' })
     expect(request.channelId).toBe('reminders')
   })
+
+  test('a ring goes to the garage app’s New bookings channel with its own sound, on a phone that has it', () => {
+    const request = expoRequestMessage(
+      { token: TOKEN, platform: 'android', ringChannel: true },
+      { ...MESSAGE, urgency: 'normal', ring: true }
+    )
+    expect(request).toEqual({
+      to: TOKEN,
+      title: 'New booking',
+      body: 'Exterior Wash at 10:30 am',
+      data: { url: '/bookings/abc', tag: MESSAGE.tag, kind: 'new_booking' },
+      sound: 'new_booking.wav',
+      ttl: 14_400,
+      priority: 'high',
+      channelId: 'new-bookings',
+      interruptionLevel: 'time-sensitive',
+      collapseId: MESSAGE.tag,
+    })
+  })
+
+  test('an older or unknown app gets a ring exactly as before: default channel and sound (0086)', () => {
+    const before = expoRequestMessage({ token: TOKEN, platform: 'android' }, MESSAGE)
+    for (const ringChannel of [undefined, null, false]) {
+      for (const platform of ['android', 'ios'] as const) {
+        const request = expoRequestMessage({ token: TOKEN, platform, ringChannel }, { ...MESSAGE, ring: true })
+        expect(request).toEqual({ ...before, to: TOKEN })
+        expect(request.sound).toBe('default')
+        expect(request).not.toHaveProperty('channelId')
+        expect(request.data).not.toHaveProperty('kind')
+      }
+    }
+  })
+
+  test('anything else keeps the default sound and channel, with no kind', () => {
+    const request = expoRequestMessage({ token: TOKEN, platform: 'ios', ringChannel: true }, { ...MESSAGE, ring: false })
+    expect(request.sound).toBe('default')
+    expect(request).not.toHaveProperty('channelId')
+    expect(request).not.toHaveProperty('interruptionLevel')
+    expect(request.data).toEqual({ url: '/bookings/abc', tag: MESSAGE.tag })
+  })
 })
 
 describe('what Expo’s answer means', () => {

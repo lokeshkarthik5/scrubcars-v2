@@ -12,10 +12,15 @@ export interface DeviceStatus {
   devices: number;
 }
 
+/**
+ * `ringChannel`: this build has the "New bookings" channel and ring sound
+ * (lib/push-device.ts), so the server may send new bookings there (0086). Said
+ * on every registration, which the app repeats once a launch per garage.
+ */
 export const registerPushDevice = (token: string, platform: DevicePlatform) =>
   apiClient<DeviceStatus>('/vendors/me/push/devices', {
     method: 'POST',
-    body: JSON.stringify({ token, platform }),
+    body: JSON.stringify({ token, platform, ringChannel: true }),
   });
 
 /**

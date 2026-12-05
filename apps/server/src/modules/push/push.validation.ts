@@ -51,6 +51,9 @@ export const registerDeviceSchema = z
   .object({
     token: deviceToken,
     platform: z.enum(DEVICE_PLATFORMS),
+    // 0086: the garage app that has the "New bookings" channel and ring
+    // sound says so; an older app sends nothing and is sent the default.
+    ringChannel: z.boolean().optional(),
   })
   .strict()
 
