@@ -247,6 +247,12 @@ export const BACKUP_TABLES = [
       col('road_km', 'Pickup distance (km)', 'The road distance the pickup fee was worked out on.'),
       col('convenience_fee', 'Convenience fee (₹)', "Detlio's convenience fee."),
       col('amount', 'Total (₹)', 'What the customer pays.'),
+      col(
+        'fee_kind',
+        "Detlio's fee",
+        "commission, or own_link: the garage's own customer who paid through the garage's Detlio pay link, charged the online payment fee instead of commission."
+      ),
+      col('fee_rate', 'Online payment fee (%)', 'The online payment fee’s rate on an own_link booking, as it was when booked; empty for commission.'),
       col('payment_method', 'Payment', 'online or cash.'),
       col('payment_status', 'Payment status', 'pending, paid, failed, refunded or collected (cash taken); empty when no payment was started.'),
       col('paid_at', 'Paid', 'When it was paid online.'),
@@ -331,7 +337,9 @@ export const BACKUP_TABLES = [
       col('detlio_promo', 'Detlio promo (₹)', 'Money off that Detlio paid for.'),
       col('garage_promo', 'Garage promo (₹)', 'Money off that the garage gave.'),
       col('refunds', 'Refunds (₹)', 'Money given back to the customer.'),
-      col('commission', 'Commission (₹)', "Detlio's commission."),
+      col('fee_kind', "Detlio's fee", 'commission, or own_link (the online payment fee on the garage’s own customer’s pay-link booking).'),
+      col('commission', 'Commission (₹)', "Detlio's commission; 0.00 on an own_link booking."),
+      col('online_payment_fee', 'Online payment fee (₹)', "Detlio's online payment fee on an own_link booking, instead of commission; 0.00 otherwise."),
       col('free_position', 'Free booking no.', 'Its place in the garage’s first 25 free bookings, if it was one.'),
       col('garage_share', 'Garage share (₹)', 'What the garage earned.'),
       col('held_by_garage', 'Held by garage (₹)', 'Cash the garage already took from the customer.'),

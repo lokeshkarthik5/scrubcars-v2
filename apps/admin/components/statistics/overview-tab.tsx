@@ -57,6 +57,7 @@ function KpiTile({
   delta,
   was,
   note,
+  sub,
   lead = false,
 }: {
   label: string
@@ -68,6 +69,8 @@ function KpiTile({
   was?: string
   /** A caveat under the comparison, in plain words. */
   note?: string
+  /** A line under the figure, comparing or not. */
+  sub?: string
 }) {
   return (
     <div
@@ -85,6 +88,11 @@ function KpiTile({
       >
         {value}
       </p>
+      {sub && (
+        <p className="mt-0.5 text-[12px] leading-[16px] text-text-secondary">
+          {sub}
+        </p>
+      )}
       {was !== undefined && (
         <p className="mt-0.5 flex gap-1.5 whitespace-nowrap text-[12px] text-text-muted">
           {delta && (
@@ -178,6 +186,17 @@ function Tiles({
         }
         was={was((k) => rupees(k.commission))}
         note={endsToday ? 'Low until recent jobs are done' : undefined}
+        // Pay-link bookings of garages' own customers (0087): their online
+        // payment fees are not commission, so they are counted beside it.
+        sub={
+          (kpis.ownLinkBookings ?? 0) > 0
+            ? `+ ${rupees(kpis.onlinePaymentFees ?? 0)} online payment fees on ${plural(
+                kpis.ownLinkBookings ?? 0,
+                'pay-link booking',
+                'pay-link bookings'
+              )}`
+            : undefined
+        }
       />
       <KpiTile
         label="Average booking"

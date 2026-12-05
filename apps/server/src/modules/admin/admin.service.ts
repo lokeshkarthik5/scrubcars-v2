@@ -4,6 +4,7 @@ import { NOTE_EDIT_HOURS, noteEditRefusal, noteEditableUntil, type NoteEditRefus
 import { AT_GARAGE_ADDRESS_MESSAGE, atGarageAddressMissing, atGarageAddressRefused, garageAddressLine } from '../../lib/garage-address.js'
 import { timingSafeEqual } from 'node:crypto'
 import { env } from '../../lib/env.js'
+import { percentFromBps } from '../../lib/own-link.js'
 import { leadsRepository } from '../leads/leads.repository.js'
 import { leadsService } from '../leads/leads.service.js'
 import { AppError } from '../../lib/errors.js'
@@ -484,6 +485,13 @@ function toAdminBookingRow(
     discountAmount: booking.discountAmount,
     discountCode: booking.discountCode,
     discountFundedBy: booking.discountFundedBy,
+    // Which fee Detlio takes on it (0087): 'commission', or 'own_link', the
+    // online payment fee at its snapshotted percent on a garage's own
+    // customer who paid through the garage's Detlio pay link.
+    fee: {
+      kind: booking.feeKind,
+      percent: booking.feeRateBps === null ? null : percentFromBps(booking.feeRateBps),
+    },
     paymentMethod: booking.paymentMethod,
     payment: booking.payment
       ? {

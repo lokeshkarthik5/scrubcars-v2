@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { isDataResetEnabled } from './data-reset.js'
 import { parseDailyCap } from './refund-sending.js'
 import { isAutoCancelOn, parseResponseMinutes } from './response-deadline.js'
+import { parseOwnLinkDefaultBps, readOwnLinkSecret } from './own-link.js'
 import { isPushConfigured } from './push.js'
 import { readReviewLoginEnv } from './review-login.js'
 import { readAppConfigEnv } from './app-config.js'
@@ -483,6 +484,21 @@ export const env = {
    * so it must be an address that will still work in a year.
    */
   garageBookSiteUrl: (process.env.GARAGE_BOOK_SITE_URL?.trim() || 'https://detlio.com').replace(/\/+$/, ''),
+
+  // ─── Online payment fee for a garage's own customers (lib/own-link.ts, 0087)
+  /**
+   * The secret a garage's Detlio pay links are signed with: OWN_LINK_SECRET,
+   * at least 32 characters. Unset (or shorter) means no link can be made and
+   * every `?own=` token is ignored (the booking takes normal commission).
+   * Changing it ends every link already sent (each lives 14 days).
+   */
+  ownLinkSecret: readOwnLinkSecret(process.env.OWN_LINK_SECRET),
+  /**
+   * The online payment fee on a pay-link booking for a garage with no rate
+   * of its own: OWN_LINK_FEE_DEFAULT_BPS, basis points 0–1000 (300 = 3%),
+   * default 300. Read at checkout; a booking keeps the rate it was made at.
+   */
+  ownLinkFeeDefaultBps: parseOwnLinkDefaultBps(process.env.OWN_LINK_FEE_DEFAULT_BPS),
   /**
    * Garage Book's public pages (a bill, a booking page), per IP per minute:
    * GARAGE_BOOK_PUBLIC_RATE_LIMIT, default 60. Read on each request.
