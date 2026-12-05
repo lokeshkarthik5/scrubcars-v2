@@ -117,7 +117,10 @@ describe('words on the cards', () => {
       whenWords(IST('2026-12-12T10:00:00').toISOString(), NOW, words)
     ).toBe('Sat 12 Dec, 10 AM')
     expect(slotLine(IST('2026-12-12T09:00:00').toISOString())).toBe(
-      'Sat 12 Dec · 9:00'
+      'Sat 12 Dec · 9 AM'
+    )
+    expect(slotLine(IST('2026-12-12T17:30:00').toISOString())).toBe(
+      'Sat 12 Dec · 5:30 PM'
     )
   })
 })

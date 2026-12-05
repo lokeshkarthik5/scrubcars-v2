@@ -80,11 +80,15 @@ function BookEnquiry() {
   const params = useParams<{ id: string }>()
   const enquiry = useEnquiry(params.id)
   const back = `/book/enquiries/${params.id}`
+  // Once Confirm is tapped the form stays up: the refetch after booking turns
+  // the enquiry booked, and swapping to "booked already" would unmount the
+  // form before its toast and the way back run.
+  const [booking, setBooking] = useState(false)
   return (
     <EnquiryScreen className="gap-[18px] pb-32">
       {enquiry.data ? (
-        isOpen(enquiry.data.enquiry.status) ? (
-          <BookBody detail={enquiry.data} />
+        booking || isOpen(enquiry.data.enquiry.status) ? (
+          <BookBody detail={enquiry.data} onBooking={setBooking} />
         ) : (
           <>
             <BackHeader title={t('Book it')} back={back} />
@@ -113,7 +117,13 @@ function BookEnquiry() {
   )
 }
 
-function BookBody({ detail }: { detail: EnquiryDetail }) {
+function BookBody({
+  detail,
+  onBooking,
+}: {
+  detail: EnquiryDetail
+  onBooking: (on: boolean) => void
+}) {
   const t = useT()
   const router = useRouter()
   const search = useSearchParams()
@@ -215,6 +225,7 @@ function BookBody({ detail }: { detail: EnquiryDetail }) {
       return
     }
     if (!slot) return
+    onBooking(true)
     book.mutate(
       {
         id: enquiry.id,
@@ -241,7 +252,10 @@ function BookBody({ detail }: { detail: EnquiryDetail }) {
           toast.success(t('Booked {when}', { when: slotLine(slot) }))
           router.replace(back)
         },
-        onError: refused,
+        onError: (error) => {
+          onBooking(false)
+          refused(error)
+        },
       }
     )
   }

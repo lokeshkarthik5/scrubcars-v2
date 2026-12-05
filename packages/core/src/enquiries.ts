@@ -360,11 +360,10 @@ export function bookDays(now: Date): Array<{ key: string; label: string }> {
   })
 }
 
-/** "Sat 13 Dec · 9:00": the Book it bar's line. */
+/** "Sat 13 Dec · 9 AM": the Book it bar's line, the job card's and the toast's (with AM/PM, so 5 PM is never read as 5 in the morning). */
 export function slotLine(iso: string): string {
   const at = new Date(iso)
-  const ist = new Date(at.getTime() + 330 * 60_000)
-  return `${dayWords(istDateKey(at))} · ${ist.getUTCHours() % 12 || 12}:${String(ist.getUTCMinutes()).padStart(2, '0')}`
+  return `${dayWords(istDateKey(at))} · ${timeLabel(at)}`
 }
 
 /** An enquiry's own id for a manual add or a booking, made on the device, so a resend is the same one. */

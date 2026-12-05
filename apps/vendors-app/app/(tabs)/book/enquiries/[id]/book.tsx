@@ -51,7 +51,10 @@ function BookScreenBody({ id, pay }: { id: string; pay: string | undefined }) {
   const enquiry = useEnquiry(id || null);
   const back = backTo(`/book/enquiries/${id}`);
   const data = enquiry.data;
-  if (data && isOpen(data.enquiry.status)) return <BookBody detail={data} payLink={pay === 'link'} />;
+  // Once Confirm is tapped the form stays up: the refetch after booking turns the enquiry booked,
+  // and swapping to "booked already" would unmount the form before its toast and the way back run.
+  const [booking, setBooking] = useState(false);
+  if (data && (booking || isOpen(data.enquiry.status))) return <BookBody detail={data} payLink={pay === 'link'} onBooking={setBooking} />;
   return (
     <EnquiryScreen gap={18}>
       <BackHeader title={t('Book it')} onBack={back} />
@@ -66,7 +69,7 @@ function BookScreenBody({ id, pay }: { id: string; pay: string | undefined }) {
   );
 }
 
-function BookBody({ detail, payLink: startOnLink }: { detail: EnquiryDetail; payLink: boolean }) {
+function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: EnquiryDetail; payLink: boolean; onBooking: (on: boolean) => void }) {
   const t = useT();
   const colors = useColors();
   const styles = useStyles();
@@ -128,6 +131,7 @@ function BookBody({ detail, payLink: startOnLink }: { detail: EnquiryDetail; pay
       return;
     }
     if (!slot) return;
+    onBooking(true);
     book.mutate(
       {
         id: enquiry.id,
@@ -146,7 +150,10 @@ function BookBody({ detail, payLink: startOnLink }: { detail: EnquiryDetail; pay
           toast.success(t('Booked {when}', { when: slotLine(slot) }));
           router.replace(backPath as Href);
         },
-        onError: refused,
+        onError: (error) => {
+          onBooking(false);
+          refused(error);
+        },
       }
     );
   };
