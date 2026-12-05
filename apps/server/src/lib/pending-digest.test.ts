@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  NUDGE_AFTER_MINS,
   digestLookbacks,
   isMorningTick,
   planPendingDigest,
@@ -24,25 +25,26 @@ function row(waitingSince: Date, scheduledAt: Date, id = 'b1'): PendingBookingRo
 describe('planPendingDigest', () => {
   const start = IST('16:00:00')
 
-  test('nudges on the run where a booking reaches 30 minutes of waiting', () => {
+  test('nudges on the run where a booking reaches 10 minutes of waiting', () => {
+    expect(NUDGE_AFTER_MINS).toBe(10)
     const paid = IST('11:05:00')
     const rows = [row(paid, start)]
-    // Due at 11:35, so the 11:40 run is the first to see it.
-    expect(planPendingDigest(IST('11:30:00').getTime(), rows).post).toBe(false)
-    const due = planPendingDigest(IST('11:40:02').getTime(), rows)
+    // Due at 11:15, so the 11:20 run is the first to see it.
+    expect(planPendingDigest(IST('11:10:00').getTime(), rows).post).toBe(false)
+    const due = planPendingDigest(IST('11:20:02').getTime(), rows)
     expect(due).toMatchObject({ post: true, reason: 'new_waiting' })
     expect(due.waiting.map((r) => r.id)).toEqual(['b1'])
     // The next run stays quiet: nothing new.
-    expect(planPendingDigest(IST('11:50:00').getTime(), rows)).toMatchObject({
+    expect(planPendingDigest(IST('11:30:00').getTime(), rows)).toMatchObject({
       post: false,
       reason: 'nothing_new',
     })
   })
 
-  test('29 minutes is not yet a nudge, 30 is', () => {
+  test('9 minutes is not yet a nudge, 10 is', () => {
     const at = IST('12:00:00').getTime()
-    expect(planPendingDigest(at, [row(new Date(at - 29 * MIN), start)]).waiting).toHaveLength(0)
-    expect(planPendingDigest(at, [row(new Date(at - 30 * MIN), start)])).toMatchObject({
+    expect(planPendingDigest(at, [row(new Date(at - 9 * MIN), start)]).waiting).toHaveLength(0)
+    expect(planPendingDigest(at, [row(new Date(at - 10 * MIN), start)])).toMatchObject({
       post: true,
       reason: 'new_waiting',
     })
@@ -105,10 +107,11 @@ describe('planPendingDigest', () => {
     })
   })
 
-  test('a booking that reaches 30 minutes at night waits for the 7 am roll-up', () => {
-    const rows = [row(IST('21:25:00'), IST('12:00:00', '2026-10-06'))]
+  test('a booking that reaches 10 minutes at night waits for the 7 am roll-up', () => {
+    const rows = [row(IST('21:52:00'), IST('12:00:00', '2026-10-06'))]
     expect(planPendingDigest(IST('21:50:00').getTime(), rows).post).toBe(false)
     expect(planPendingDigest(IST('22:00:00').getTime(), rows).reason).toBe('quiet_hours')
+    expect(planPendingDigest(IST('22:10:00').getTime(), rows).reason).toBe('quiet_hours')
     expect(planPendingDigest(IST('07:00:00', '2026-10-06').getTime(), rows)).toMatchObject({
       post: true,
       reason: 'morning',

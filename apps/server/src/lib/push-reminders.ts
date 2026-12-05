@@ -15,12 +15,14 @@
  *   starting more than 30 and at most 70 minutes from now. A run every ten
  *   minutes sends it 60–70 minutes ahead; a run that is missed or late still
  *   sends it, down to 30 minutes ahead, and never later than that.
- * - **"Accept within 10 min"** (`respond_soon`, garages): paid pending
- *   bookings whose time to answer (`respond_by`, 0042) ends more than 2 and
- *   at most 12 minutes from now, with no open suggested times, made at least
- *   5 minutes ago (the new-booking notification has just said how long they
- *   have), and only while AUTO_CANCEL_UNANSWERED is on: without it nothing
- *   is cancelled, so there is nothing to warn about.
+ * - **"Accept within 5 min"** (`respond_soon`, garages): paid pending
+ *   bookings whose time to answer (`respond_by`, 0042) ends more than 1 and
+ *   at most 11 minutes from now — ten minutes wide like the cron's interval,
+ *   so each deadline is warned in exactly one run, about 5 minutes before it
+ *   — with no open suggested times, made at least 3 minutes ago (the
+ *   new-booking notification has just said how long they have), and only
+ *   while AUTO_CANCEL_UNANSWERED is on: without it nothing is cancelled, so
+ *   there is nothing to warn about. The title counts the minutes left.
  *
  * Only `confirmed` bookings get reminders: a pending one may yet be
  * declined, and one in progress has started.
@@ -37,10 +39,14 @@ export const DAY_BEFORE_HOUR = 18
 export const HOUR_BEFORE_MIN_MS = 30 * MINUTE_MS
 export const HOUR_BEFORE_MAX_MS = 70 * MINUTE_MS
 
-export const RESPOND_SOON_MIN_MS = 2 * MINUTE_MS
-export const RESPOND_SOON_MAX_MS = 12 * MINUTE_MS
-/** A booking younger than this was just announced as new; no nudge yet. */
-export const RESPOND_SOON_MIN_AGE_MS = 5 * MINUTE_MS
+/** (now + 1 min, now + 11 min]: about 5 minutes left (2–11) with a run every 10. */
+export const RESPOND_SOON_MIN_MS = 1 * MINUTE_MS
+export const RESPOND_SOON_MAX_MS = 11 * MINUTE_MS
+/**
+ * A booking younger than this was just announced as new; no nudge yet. 3,
+ * so a 15-minute window is always warned: its run comes 4–14 minutes in.
+ */
+export const RESPOND_SOON_MIN_AGE_MS = 3 * MINUTE_MS
 
 /** At most this many of each kind a run; the next run takes the rest. */
 export const SCHEDULED_PUSH_BATCH = 50
@@ -66,7 +72,7 @@ export function hourBeforeRange(now: Date): Range {
   return { from: new Date(now.getTime() + HOUR_BEFORE_MIN_MS), to: new Date(now.getTime() + HOUR_BEFORE_MAX_MS) }
 }
 
-/** (now + 2 min, now + 12 min]: when a deadline is close enough to warn. */
+/** (now + 1 min, now + 11 min]: when a deadline is close enough to warn. */
 export function respondSoonRange(now: Date): Range {
   return { from: new Date(now.getTime() + RESPOND_SOON_MIN_MS), to: new Date(now.getTime() + RESPOND_SOON_MAX_MS) }
 }

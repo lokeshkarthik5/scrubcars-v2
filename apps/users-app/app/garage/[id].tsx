@@ -145,6 +145,12 @@ export default function GarageScreen() {
   );
 
   const [chosenMode, setChosenMode] = useState<BookingType | null>(() => parseBookingType(params.mode));
+  // Mirrored into the route, as the web page writes ?mode into its URL, so Back from
+  // checkout or signing in lands on the same choice.
+  const changeMode = (next: BookingType) => {
+    setChosenMode(next);
+    router.setParams({ mode: bookingTypeParam(next) ?? undefined });
+  };
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [details, setDetails] = useState<Service | ServicePackage | null>(null);
@@ -399,7 +405,7 @@ export default function GarageScreen() {
 
               {modes.length > 1 ? (
                 <Rise index={1} delay={160} style={styles.section}>
-                  <ModeSwitch modes={modes} value={mode} onChange={setChosenMode} />
+                  <ModeSwitch modes={modes} value={mode} onChange={changeMode} />
                 </Rise>
               ) : null}
               {anywhere ? (

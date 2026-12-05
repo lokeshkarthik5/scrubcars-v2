@@ -5,6 +5,7 @@ import {
   offeredBookingTypes,
   parseBookingType,
   resolveBookingType,
+  searchWithMode,
 } from './booking-types'
 
 const garage = (dropin: boolean, doorstep: boolean, pickup?: boolean) => ({
@@ -81,5 +82,27 @@ describe('noticeSentence', () => {
     expect(noticeSentence('dropin', { atLeast: false })).toBe("At-garage bookings need 1 hour's notice.")
     expect(noticeSentence('doorstep', { atLeast: false })).toBe("Doorstep visits need 3 hours' notice.")
     expect(noticeSentence('pickup', { atLeast: false })).toBe("Pickup & drop needs 3 hours' notice.")
+  })
+})
+
+describe('searchWithMode (the choice written into the page URL, for Back)', () => {
+  test('Doorstep and Pickup are written; At garage takes the mode off', () => {
+    expect(searchWithMode('', 'doorstep')).toBe('?mode=doorstep')
+    expect(searchWithMode('?mode=doorstep', 'pickup')).toBe('?mode=pickup')
+    expect(searchWithMode('?mode=doorstep', 'dropin')).toBe('')
+    expect(searchWithMode('', 'dropin')).toBe('')
+  })
+
+  test('every other parameter is kept', () => {
+    expect(searchWithMode('?welcome=1', 'doorstep')).toBe('?welcome=1&mode=doorstep')
+    expect(searchWithMode('?welcome=1&mode=pickup', 'dropin')).toBe('?welcome=1')
+    expect(searchWithMode('?code=WASH50&mode=dropin', 'doorstep')).toBe('?code=WASH50&mode=doorstep')
+  })
+
+  test('reads back as the same choice', () => {
+    for (const type of ['dropin', 'doorstep', 'pickup'] as const) {
+      const mode = new URLSearchParams(searchWithMode('?welcome=1', type)).get('mode')
+      expect(parseBookingType(mode) ?? 'dropin').toBe(type)
+    }
   })
 })

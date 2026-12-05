@@ -209,9 +209,9 @@ describe('no notification carries personal data', () => {
 
 describe('garage', () => {
   test('a new booking: service, time, type and how long to accept, urgently', () => {
-    const message = garageNewBooking({ ...booking, respondBy: IST('2026-10-16T18:30:00') }, NOW, 30)
+    const message = garageNewBooking({ ...booking, respondBy: IST('2026-10-16T18:15:00') }, NOW, 15)
     expect(message.title).toBe('New booking · Exterior Wash + 1 more')
-    expect(message.body).toBe('Sat 17 Oct, 10 AM · At garage — accept within 30 min')
+    expect(message.body).toBe('Sat 17 Oct, 10 AM · At garage — accept within 15 min')
     expect(message.url).toBe(`/bookings?tab=incoming#job-${booking.id}`)
     expect(message.urgency).toBe('high')
     // Not worth delivering after the slot has started.
@@ -227,9 +227,10 @@ describe('garage', () => {
     expect(garageNewBooking({ ...booking, respondBy: null }, NOW, 30).body).toContain('open Detlio to accept')
   })
 
-  test('the 10-minute nudge counts what is left', () => {
-    const message = garageRespondSoon(booking, IST('2026-10-16T18:20:00'))
-    expect(message.title).toBe("Accept within 10 min or it's cancelled")
+  test('the 5-minute nudge counts what is left', () => {
+    const message = garageRespondSoon(booking, IST('2026-10-16T18:25:00'))
+    expect(message.title).toBe("Accept within 5 min or it's cancelled")
+    expect(garageRespondSoon({ ...booking, respondBy: null }, NOW).title).toBe("Accept within 5 min or it's cancelled")
     expect(message.urgency).toBe('high')
   })
 
