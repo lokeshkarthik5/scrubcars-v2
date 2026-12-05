@@ -136,6 +136,10 @@ formal literary Tamil, not machine-literal.
 | Bring in (import a paper book or Excel) | கொண்டுவரவும் |
 | Number plate | நம்பர் பிளேட் |
 | Day off | லீவு |
+| Enquiry / Enquiries (someone who asked, not booked yet) | என்கொயரி / என்கொயரிகள் |
+| Follow up / Follow-up | ஃபாலோ-அப் |
+| Pay link (an enquiry's Detlio checkout link) | பே லிங்க் |
+| Lost (an enquiry that didn't book) | இழந்தது |
 
 Add a row when a word starts recurring across screens, and use the row's Tamil
 everywhere it appears. The same English in two `ta/*.ts` files must have the
