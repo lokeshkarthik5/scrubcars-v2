@@ -412,7 +412,7 @@ export const ShowroomCard = memo(function ShowroomCard({
         <SaveGarageButton vendor={vendor} glass />
       </View>
 
-      <NextFreeRow vendor={vendor} mode={mode} visible={seen} />
+      <NextFreeRow vendor={vendor} mode={mode} visible={seen} known={vendor.nextFree} />
     </Edge>
   );
 },

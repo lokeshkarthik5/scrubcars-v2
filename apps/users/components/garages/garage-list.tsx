@@ -151,9 +151,18 @@ export function GarageList({
   onAskArea,
   animateCards = true,
   cardVariant = 'showroom',
+  initialSort = null,
+  onSortChange,
 }: {
   mode: BookingType
   onModeChange: (mode: BookingType) => void
+  /**
+   * The sort a link named (/garages?sort=…), so Back from a garage, and a
+   * reload, keep the customer's choice; null for the default.
+   */
+  initialSort?: SortKey | null
+  /** Told when the customer picks a sort, for the screen to put it in its URL. */
+  onSortChange?: (sort: SortKey) => void
   /** The search row; the landing page leaves it out to keep the first screen short. */
   showSearch?: boolean
   /** The map peek under the search; with the search by default. */
@@ -206,7 +215,11 @@ export function GarageList({
   // `null` means "the customer has not chosen", which is what lets the default
   // follow whether we know where they are. Derived rather than set from an
   // effect, so a location fix cannot race a tap on the sort sheet.
-  const [chosenSort, setChosenSort] = useState<SortKey | null>(null)
+  const [chosenSort, setChosenSort] = useState<SortKey | null>(initialSort)
+  const chooseSort = (next: SortKey) => {
+    setChosenSort(next)
+    onSortChange?.(next)
+  }
   const [sortOpen, setSortOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [quickLook, setQuickLook] = useState<Vendor | null>(null)
@@ -321,8 +334,9 @@ export function GarageList({
   // Where the located half ends. Only meaningful while an origin is known —
   // without one nothing has a distance, so there is no boundary to mark. A
   // list that is all unpinned garages starts with the boundary, so it is
-  // headed by the same line rather than left unexplained.
-  const firstUnlocatedIndex = origin
+  // headed by the same line rather than left unexplained. "Soonest
+  // available" mixes the two halves by time, so it has no boundary either.
+  const firstUnlocatedIndex = origin && effectiveSort !== 'soonest'
     ? vendors.findIndex((v) => v.distanceKm === null)
     : -1
   // Where the near garages end and the ones in other towns begin (Tirupur,
@@ -899,11 +913,12 @@ export function GarageList({
       <SortSheet
         open={sortOpen}
         value={sort}
-        onChange={setChosenSort}
+        onChange={chooseSort}
         onClose={() => setSortOpen(false)}
         locationUnavailable={citywide}
         // No "Top Rated" until a listed garage has a review to rank by.
         ratingAvailable={canSortByRating(vendors, sort, hasMore)}
+        offerSoonest
       />
 
       <QuickLook vendor={quickLook} mode={serviceMode} onClose={() => setQuickLook(null)} />

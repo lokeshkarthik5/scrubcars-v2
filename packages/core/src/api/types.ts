@@ -2,6 +2,7 @@ import type { BranchGroupLine, GarageBranch } from '@repo/core/branches'
 import type { ReachCity } from '@repo/core/cities'
 import type { Tier } from '@repo/core/tiers'
 import type { GoogleRating } from '@repo/core/ratings'
+import type { SoonestFree } from '@repo/core/next-free'
 import type { ConditionCheck, ConditionPhotos, JobPhotoAngle, PhotoStandard, ServiceMedia } from '@repo/core/types'
 import type { PickupNext } from '@repo/core/pickup'
 import type { PickupFeePlan } from '@repo/core/pickup-fee-maths'
@@ -180,6 +181,8 @@ export interface ApiVendorListItem {
   branchGroup?: BranchGroupLine | null
   /** The Luxury specialist badge (0083): the approved brands, or null. Absent on older servers. */
   luxury?: { brands: string[] } | null
+  /** sort=soonest only: the first free time it was ranked by, or null. Absent on every other sort. */
+  nextFree?: SoonestFree | null
 }
 
 export interface ApiVendorList {
