@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '../../db/index.js'
 import {
   bookingIntentItems,
@@ -9,6 +9,7 @@ import {
   discountRedemptions,
   discounts,
   payments,
+  vendors,
   type GatewayMode,
 } from '../../db/schema.js'
 import {
@@ -49,7 +50,17 @@ export interface BookingIntentItemInput {
 //
 // 'created' carries the receipt number issued with the booking's payment.
 export type ConsumeIntentResult =
-  | { kind: 'created'; bookingId: string; receipt: ReceiptNumberAllocation }
+  | {
+      kind: 'created'
+      bookingId: string
+      receipt: ReceiptNumberAllocation
+      /**
+       * The fee the booking was written with (0087), or 'own_link_used' when
+       * checkout chose the online payment fee but its link had paid for
+       * another booking meanwhile (it is then commission).
+       */
+      fee?: 'commission' | 'own_link' | 'own_link_used'
+    }
   | { kind: 'already'; bookingId: string }
   | { kind: 'not_found' }
   | { kind: 'expired' }
@@ -68,6 +79,52 @@ export type ConsumeIntentResult =
   | { kind: 'previously_failed'; failureReason: string | null }
 
 export const bookingIntentsRepository = {
+  /**
+   * What the online payment fee (0087) needs to know about a pay link at
+   * checkout, read one after another: the garage's own rate, whether the
+   * link already paid for a booking, and whether this customer is one
+   * Detlio brought to this garage: a paid (or collected, or since refunded)
+   * booking there that carries commission, by this account or by any
+   * account with the same phone. Test-marked bookings and free redos are
+   * not counted. Only whether one exists: nothing about the customer is read.
+   */
+  async ownLinkFacts(params: { vendorId: string; userId: string; linkId: string }) {
+    const [garage] = await db
+      .select({ ownLinkFeeBps: vendors.ownLinkFeeBps })
+      .from(vendors)
+      .where(eq(vendors.id, params.vendorId))
+      .limit(1)
+    const [used] = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(eq(bookings.ownLinkId, params.linkId))
+      .limit(1)
+    const rows = await db.execute<{ found: boolean }>(sql`
+      select exists (
+        select 1
+          from bookings b
+          join users u on u.id = b.user_id
+         where b.vendor_id = ${params.vendorId}
+           and b.fee_kind = 'commission'
+           and not b.guarantee_redo
+           and b.marked_test_at is null
+           and (
+             b.user_id = ${params.userId}
+             or (u.phone is not null and u.phone = (select me.phone from users me where me.id = ${params.userId}))
+           )
+           and exists (
+             select 1 from payments p
+              where p.booking_id = b.id and p.status in ('paid', 'collected', 'refunded')
+           )
+      ) as found
+    `)
+    return {
+      garageBps: garage?.ownLinkFeeBps ?? null,
+      used: Boolean(used),
+      detlioCustomer: Boolean(Array.from(rows)[0]?.found),
+    }
+  },
+
   /**
    * Whether the car already has a booking at this time, read before a
    * checkout opens so nobody pays for one that can't be written. consumeIntent
@@ -370,39 +427,58 @@ export const bookingIntentsRepository = {
         windowMins: params.responseWindowMins,
       })
 
-      const [booking] = await tx
-        .insert(bookings)
-        .values({
-          userId: intent.userId,
-          respondBy,
-          ...(requestYes && { status: 'confirmed' as const, acceptedAt: paidAt, acceptedBy: requestYes.repliedBy }),
-          vendorId: intent.vendorId,
-          serviceId: intent.serviceId,
-          vehicleId: intent.vehicleId,
-          bookingType: intent.bookingType,
-          scheduledAt: intent.scheduledAt,
-          durationMins: intent.serviceDurationMins,
-          subtotalAmount: intent.subtotalAmount,
-          travelFee: intent.travelFee,
-          roadKm: intent.roadKm,
-          convenienceFee: intent.convenienceFee,
-          // What the booking costs after any promo: the Razorpay part and the
-          // credit part together (amount = subtotal − discount still holds).
-          amount: rupees(cashPaise + creditPaise),
-          discountAmount: intent.discountAmount,
-          discountId: intent.discountId,
-          discountCode: intent.discountCode,
-          discountFundedBy: intent.discountFundedBy,
-          paymentMethod: intent.paymentMethod,
-          lat: intent.lat,
-          lng: intent.lng,
-          address: intent.address,
-          ...(intent.bookingType === 'pickup' && {
-            pickupCode: params.handoverCodes.pickupCode,
-            deliveryCode: params.handoverCodes.deliveryCode,
-          }),
-        })
-        .returning()
+      let ownLinkLost = false
+      const values = {
+        userId: intent.userId,
+        respondBy,
+        ...(requestYes && { status: 'confirmed' as const, acceptedAt: paidAt, acceptedBy: requestYes.repliedBy }),
+        vendorId: intent.vendorId,
+        serviceId: intent.serviceId,
+        vehicleId: intent.vehicleId,
+        bookingType: intent.bookingType,
+        scheduledAt: intent.scheduledAt,
+        durationMins: intent.serviceDurationMins,
+        subtotalAmount: intent.subtotalAmount,
+        travelFee: intent.travelFee,
+        roadKm: intent.roadKm,
+        convenienceFee: intent.convenienceFee,
+        // What the booking costs after any promo: the Razorpay part and the
+        // credit part together (amount = subtotal − discount still holds).
+        amount: rupees(cashPaise + creditPaise),
+        discountAmount: intent.discountAmount,
+        discountId: intent.discountId,
+        discountCode: intent.discountCode,
+        discountFundedBy: intent.discountFundedBy,
+        paymentMethod: intent.paymentMethod,
+        lat: intent.lat,
+        lng: intent.lng,
+        address: intent.address,
+        ...(intent.bookingType === 'pickup' && {
+          pickupCode: params.handoverCodes.pickupCode,
+          deliveryCode: params.handoverCodes.deliveryCode,
+        }),
+        // The fee checkout decided (0087): commission, or a garage's own
+        // customer's online payment fee at the rate it was opened at.
+        feeKind: intent.feeKind,
+        feeRateBps: intent.feeRateBps,
+        ownLinkId: intent.ownLinkId,
+      }
+
+      // A pay link pays for one booking (bookings.own_link_id is unique). Two
+      // checkouts opened on the same link can both be paid: the second to
+      // land (it waits here for the first to commit, after every advisory
+      // lock above and before the receipt's) is still booked, with normal
+      // commission, never refused. Nothing else can conflict on this insert.
+      let [booking] = intent.ownLinkId
+        ? await tx.insert(bookings).values(values).onConflictDoNothing({ target: bookings.ownLinkId }).returning()
+        : await tx.insert(bookings).values(values).returning()
+      if (!booking) {
+        ;[booking] = await tx
+          .insert(bookings)
+          .values({ ...values, feeKind: 'commission', feeRateBps: null, ownLinkId: null })
+          .returning()
+        ownLinkLost = true
+      }
 
       await tx.insert(bookingItems).values(
         intentItems.map((item) => ({
@@ -474,7 +550,12 @@ export const bookingIntentsRepository = {
       // order in bookings.repository.ts). A new booking is its own chain.
       const receipt = await allocateReceiptNumber(tx, booking.id, paidAt)
 
-      return { kind: 'created', bookingId: booking.id, receipt }
+      return {
+        kind: 'created',
+        bookingId: booking.id,
+        receipt,
+        fee: ownLinkLost ? 'own_link_used' : booking.feeKind,
+      }
     })
   },
 }

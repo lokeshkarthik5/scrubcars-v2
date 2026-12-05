@@ -32,6 +32,7 @@
  */
 import {
   chainCommission,
+  chainOnlinePaymentFee,
   moneyLanded,
   type CommissionBooking,
   type CommissionItem,
@@ -130,6 +131,12 @@ export interface StatsChainRow {
    * Funnel tab's mode filter. Optional: absent matches only "all".
    */
   bookingType?: string
+  /**
+   * The online payment fee's rate, basis points, on a garage's own
+   * customer's pay-link booking (0087): no commission on it, the fee
+   * instead (onlinePaymentFees). Optional: absent or null is commission.
+   */
+  ownLinkRateBps?: number | null
 }
 
 /** A booking item, keyed by its chain. */
@@ -269,7 +276,22 @@ export function commissionBooking(row: StatsChainRow, items: CommissionItem[]): 
     guaranteeRefund: row.guaranteeRefund ?? false,
     travelFee: row.travelFee ?? null,
     convenienceFee: row.convenienceFee ?? null,
+    ownLinkRateBps: row.ownLinkRateBps ?? null,
   }
+}
+
+/**
+ * The online payment fees (0087) on the period's pay-link bookings, rupees:
+ * Detlio's fee on a garage's own customers, kept apart from commission.
+ * Test-marked chains are left out, as from every figure.
+ */
+export function onlinePaymentFees(rows: StatsChainRow[], items: Map<string, StatsItemRow[]>): number {
+  const paise = counted(rows).reduce(
+    (sum, row) =>
+      sum + Math.round(chainOnlinePaymentFee(commissionBooking(row, items.get(row.rootId) ?? [])) * 100),
+    0
+  )
+  return paise / 100
 }
 
 /** Commission on each chain in `rows`, keyed by its root, given each chain's place in its garage's queue. */

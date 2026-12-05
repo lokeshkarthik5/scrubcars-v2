@@ -32,12 +32,19 @@
  * do, so they keep charging the category rates. The free 25 apply either
  * way.
  *
+ * A garage's own customer who paid through its Detlio pay link (0087,
+ * lib/own-link.ts) is charged no commission: the booking carries the online
+ * payment fee at its snapshotted rate instead (`ownLinkRateBps`), on the same
+ * full price, and it uses up none of the free 25 (the free 25 are Detlio's
+ * welcome on the customers Detlio brings, and an own-link booking is not one).
+ *
  * Pure: the caller passes the rows. Money is rupee strings at rest and
  * integer paise in here, as lib/discounts.ts keeps it.
  */
 import type { ServiceCategory } from './categories.js'
 import { computeVendorPayout, type DiscountFundedBy } from './discounts.js'
 import { earningKind } from './earnings.js'
+import { ownLinkFeePaise } from './own-link.js'
 import { wasAccepted } from './pilot-stats.js'
 
 /**
@@ -129,6 +136,12 @@ export interface QueuedChain extends ReceivedFacts {
    * already; this holds it for any other caller. Optional: absent is false.
    */
   guaranteeRedo?: boolean
+  /**
+   * The garage's own customer, booked through its pay link (0087): charged
+   * the online payment fee, not commission, so it uses up none of the free
+   * 25 either. Optional: absent is false.
+   */
+  ownLink?: boolean
 }
 
 /**
@@ -141,7 +154,7 @@ export interface QueuedChain extends ReceivedFacts {
 export function queuePositions(chains: QueuedChain[]): Map<string, number> {
   const byGarage = new Map<string, QueuedChain[]>()
   for (const chain of chains) {
-    if (chain.markedTest || chain.guaranteeRedo || !wasReceived(chain)) continue
+    if (chain.markedTest || chain.guaranteeRedo || chain.ownLink || !wasReceived(chain)) continue
     const queue = byGarage.get(chain.vendorId) ?? []
     queue.push(chain)
     byGarage.set(chain.vendorId, queue)
@@ -221,6 +234,18 @@ export interface CommissionBooking {
    * money, so it is neither the garage's nor charged commission. Optional.
    */
   convenienceFee?: string | null
+  /**
+   * The online payment fee's rate in basis points (0087), snapshotted on a
+   * garage's own customer's pay-link booking: when a number, every line and
+   * any final bill are charged at it instead of a commission rate, and the
+   * free 25 do not apply. Absent or null: a commission booking.
+   */
+  ownLinkRateBps?: number | null
+}
+
+/** Whether a booking carries the online payment fee rather than commission (0087). */
+export function isOwnLinkBooking(booking: Pick<CommissionBooking, 'ownLinkRateBps'>): boolean {
+  return typeof booking.ownLinkRateBps === 'number'
 }
 
 /** Whether the booking earns the garage its payout (lib/earnings.ts). */
@@ -262,12 +287,15 @@ function toPaise(rupees: string | null | undefined): number {
 }
 
 /**
- * Commission on one booking, in rupees, as if it were past the free 25.
+ * Detlio's fee on one booking, in rupees: its commission as if it were past
+ * the free 25, or, on a garage's own customer's pay-link booking (0087), the
+ * online payment fee at its rate.
  *
  * Each item is charged on its share of the garage's payout: its line price,
  * scaled down by a garage-funded discount and left whole under a Detlio-funded
  * one. The paise are rounded per item, so the figure is the sum of what each
- * line would show.
+ * line would show. The online payment fee is worked in whole paise
+ * (lib/own-link.ts ownLinkFeePaise), so 3% of ₹14,999 is exactly ₹449.97.
  */
 export function bookingCommission(booking: CommissionBooking): number {
   // A travel fee (0062) is the garage's whole: left out of both sides, so a
@@ -280,15 +308,19 @@ export function bookingCommission(booking: CommissionBooking): number {
   const payout = toPaise(computeVendorPayout(booking)) - travelFee
   const share = subtotal > 0 ? payout / subtotal : 1
 
+  const ownLinkBps = isOwnLinkBooking(booking) ? (booking.ownLinkRateBps as number) : null
+  const charge = (amountPaise: number, item: CommissionItem) =>
+    ownLinkBps !== null ? ownLinkFeePaise(amountPaise, ownLinkBps) : Math.round(amountPaise * itemRate(item))
+
   let paise = 0
   for (const item of booking.items) {
-    paise += Math.round(Math.round(toPaise(item.amount) * share) * itemRate(item))
+    paise += charge(Math.round(toPaise(item.amount) * share), item)
   }
 
   const bill = toPaise(booking.billsPaid)
   const billItem = mainItem(booking.items)
   if (bill > 0 && billItem) {
-    paise += Math.round(bill * itemRate(billItem))
+    paise += charge(bill, billItem)
   }
   return paise / 100
 }
@@ -296,10 +328,24 @@ export function bookingCommission(booking: CommissionBooking): number {
 /**
  * Commission on a chain at its place in the garage's queue: nothing for the
  * first 25 (or a chain with no place, which the garage never received), and
- * nothing on a booking that earns the garage no payout.
+ * nothing on a booking that earns the garage no payout. A pay-link booking
+ * (0087) carries no commission: its fee is chainOnlinePaymentFee.
  */
 export function chainCommission(booking: CommissionBooking, position: number | undefined): number {
+  if (isOwnLinkBooking(booking)) return 0
   if (position === undefined || position <= FREE_BOOKINGS) return 0
+  if (!earnsPayout(booking)) return 0
+  return bookingCommission(booking)
+}
+
+/**
+ * The online payment fee on a garage's own customer's pay-link booking
+ * (0087): its rate on the full price whenever the booking earns the garage a
+ * payout, whatever its place in the queue (the free 25 are commission's).
+ * Nothing on any other booking.
+ */
+export function chainOnlinePaymentFee(booking: CommissionBooking): number {
+  if (!isOwnLinkBooking(booking)) return 0
   if (!earnsPayout(booking)) return 0
   return bookingCommission(booking)
 }

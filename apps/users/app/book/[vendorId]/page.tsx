@@ -266,6 +266,11 @@ function BookContent({ vendorId }: { vendorId: string }) {
   // shown fixed; its travel fee is a line of its own; the server books it
   // only if it is still accepted and exactly this.
   const requestParam = searchParams.get('request')
+  // A garage's pay link to its own customer (0087): signed by the API, passed
+  // through untouched at payment. It changes only what Detlio charges the
+  // garage (an online payment fee instead of commission), never the price;
+  // a stale or tampered one is just a normal booking.
+  const ownLinkParam = searchParams.get('own')?.trim() || null
   // Signed in, or a guest (customer reach, 0062): a guest chooses everything
   // here and signs in inside the page at "Confirm". AppProvider renders this
   // page only once the session is known, so this is settled on first render.
@@ -1300,6 +1305,8 @@ function BookContent({ vendorId }: { vendorId: string }) {
         // The pickup fee this screen shows (0079): the server refuses, before
         // any charge, if the garage's fee changed since.
         pickupFee: pickupTrip ? pickupTrip.fee : undefined,
+        // The garage's own pay link this checkout came from (0087).
+        ownLink: ownLinkParam ?? undefined,
       })
 
       // Detlio credit covered all of it (0049): there is no payment sheet,

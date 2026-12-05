@@ -24,6 +24,7 @@ import {
   garageViewsWithBookings,
   isPaid,
   itemsByChain,
+  onlinePaymentFees,
   paidBookings,
   previousRange,
   rangeDays,
@@ -176,6 +177,12 @@ export const statsService = {
         range: describe(range),
         rules: commissionRules(),
         commission: totals.commission,
+        /**
+         * Online payment fees (0087) on the period's pay-link bookings: a
+         * garage's own customers, charged this instead of commission. Not
+         * part of `commission`.
+         */
+        onlinePaymentFees: onlinePaymentFees(chains, items),
         collected: totals.collected,
         bookings: totals.bookings,
         active: garages.active,

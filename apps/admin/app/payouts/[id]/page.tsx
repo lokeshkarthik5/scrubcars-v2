@@ -27,6 +27,7 @@ import {
   LINE_STATUS_LABEL,
   PAYOUT_METHOD_LABEL,
   commissionLabel,
+  isOnlinePaymentFee,
   istDateLabel,
   lineKindLabel,
   rupeesLabel,
@@ -111,6 +112,8 @@ function DueRow({ line }: { line: PayoutLine }) {
           </span>{' '}
           · {line.customerFirstName} · price{' '}
           <span className="font-numeric">{rupeesLabel(line.price)}</span> ·{' '}
+          {/* A pay-link booking from the garage's own customer (0087). */}
+          {isOnlinePaymentFee(line) && 'online payment fee '}
           {commissionLabel(line, 'admin')}
           {line.heldByGarage > 0 && (
             <>
@@ -197,7 +200,9 @@ function PayoutCard({ payout }: { payout: AdminPayout }) {
                   `free (${item.freePosition} of 25)`
                 ) : (
                   <>
-                    commission{' '}
+                    {item.feeKind === 'own_link'
+                      ? 'online payment fee'
+                      : 'commission'}{' '}
                     <span className="font-numeric">
                       {rupeesLabel(item.commission)}
                     </span>

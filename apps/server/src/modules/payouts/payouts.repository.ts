@@ -5,6 +5,7 @@ import {
   vendorPayoutItems,
   vendorPayouts,
   vendors,
+  type BookingFeeKind,
   type PayoutItemKind,
   type PayoutMethod,
 } from '../../db/schema.js'
@@ -73,6 +74,11 @@ export interface EarningChainRow {
   guaranteeRefund: boolean
   customerName: string | null
   bookingType: string
+  /**
+   * The online payment fee's rate, basis points, on a garage's own
+   * customer's pay-link booking (0087); null on a commission booking.
+   */
+  ownLinkRateBps: number | null
 }
 
 export interface EarningItemRow {
@@ -139,6 +145,7 @@ export function payoutsReads(conn: Tx) {
         guarantee_refund: boolean
         customer_name: string | null
         booking_type: string
+        own_link_rate_bps: number | null
       }>(sql`
         with ${earningCte(vendorId)}
         select e.root_id,
@@ -171,7 +178,9 @@ export function payoutsReads(conn: Tx) {
                e.marked_test_at is not null as marked_test,
                e.guarantee_refund_at is not null as guarantee_refund,
                u.name as customer_name,
-               e.booking_type
+               e.booking_type,
+               -- The fee the chain carries (0087): a reschedule copies it.
+               case when e.fee_kind = 'own_link' then e.fee_rate_bps end as own_link_rate_bps
           from earning e
           left join payments p on p.booking_id = e.id
           left join users u on u.id = e.user_id
@@ -200,6 +209,7 @@ export function payoutsReads(conn: Tx) {
         guaranteeRefund: row.guarantee_refund,
         customerName: row.customer_name,
         bookingType: row.booking_type,
+        ownLinkRateBps: row.own_link_rate_bps === null ? null : Number(row.own_link_rate_bps),
       }))
     },
 
@@ -409,6 +419,8 @@ function payoutsWrites(tx: Tx) {
         garagePromo: string
         refunds: string
         commission: string
+        /** Which fee `commission` is (0087). */
+        feeKind: BookingFeeKind
         freePosition: number | null
         garageShare: string
         heldByGarage: string
