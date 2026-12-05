@@ -59,7 +59,7 @@ test.describe('admin bookings @p0', () => {
     await expect(
       page.getByRole('link', { name: /^Open booking #/ })
     ).toHaveCount(1)
-    // Pending and paid 45 minutes ago: past the 30-minute mark, said in
+    // Pending and paid 45 minutes ago: past the 10-minute mark, said in
     // the Next step column.
     await expect(page.getByText(/Waiting\s+\d/).first()).toBeVisible()
     // The Razorpay payment id is in the side panel the row opens.

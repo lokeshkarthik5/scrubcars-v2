@@ -36,69 +36,73 @@ const calendar = (over: Partial<GarageCalendar> = {}): GarageCalendar => ({
   ...over,
 })
 
-const deadline = (from: Date, scheduledAt: Date, cal = calendar(), windowMins = 30) =>
+const deadline = (from: Date, scheduledAt: Date, cal = calendar(), windowMins = DEFAULT_RESPONSE_MINUTES) =>
   garageRespondBy({ from, scheduledAt, windowMins, calendar: cal })
 
 describe('garageRespondBy', () => {
-  test('paid while open: payment + 30 minutes', () => {
+  test('the default window is 15 minutes', () => {
+    expect(DEFAULT_RESPONSE_MINUTES).toBe(15)
+  })
+
+  test('paid while open: payment + 15 minutes', () => {
     const result = deadline(ist(MON, '10:12'), ist(TUE, '11:00'))
-    expect(result.respondBy).toEqual(ist(MON, '10:42'))
+    expect(result.respondBy).toEqual(ist(MON, '10:27'))
     expect(result.clockStartsAt).toEqual(ist(MON, '10:12'))
     expect(result.rule).toBe('opening_hours')
   })
 
-  test('paid before opening the same day: 30 minutes after it opens', () => {
+  test('paid before opening the same day: 15 minutes after it opens', () => {
     const result = deadline(ist(MON, '07:40'), ist(TUE, '11:00'))
-    expect(result.respondBy).toEqual(ist(MON, '09:30'))
+    expect(result.respondBy).toEqual(ist(MON, '09:15'))
     expect(result.clockStartsAt).toEqual(ist(MON, '09:00'))
   })
 
-  test('paid overnight, after closing: 30 minutes after the next morning opens', () => {
-    expect(deadline(ist(MON, '21:15'), ist(WED, '11:00')).respondBy).toEqual(ist(TUE, '09:30'))
+  test('paid overnight, after closing: 15 minutes after the next morning opens', () => {
+    expect(deadline(ist(MON, '21:15'), ist(WED, '11:00')).respondBy).toEqual(ist(TUE, '09:15'))
     // Just after midnight IST is already the next IST day.
-    expect(deadline(ist(TUE, '00:20'), ist(WED, '11:00')).respondBy).toEqual(ist(TUE, '09:30'))
+    expect(deadline(ist(TUE, '00:20'), ist(WED, '11:00')).respondBy).toEqual(ist(TUE, '09:15'))
   })
 
   test('paid just before closing: the clock stops at closing and runs on at opening', () => {
-    // 10 minutes tonight, 20 tomorrow morning.
+    // 10 minutes tonight, 5 tomorrow morning.
     const result = deadline(ist(MON, '17:50'), ist(WED, '11:00'))
-    expect(result.respondBy).toEqual(ist(TUE, '09:20'))
+    expect(result.respondBy).toEqual(ist(TUE, '09:05'))
     expect(result.clockStartsAt).toEqual(ist(MON, '17:50'))
   })
 
   test('exactly at closing counts as closed', () => {
-    expect(deadline(ist(MON, '18:00'), ist(WED, '11:00')).respondBy).toEqual(ist(TUE, '09:30'))
+    expect(deadline(ist(MON, '18:00'), ist(WED, '11:00')).respondBy).toEqual(ist(TUE, '09:15'))
   })
 
   test('a weekly off day is skipped', () => {
     const hours = allWeek().map((row) => (row.dayOfWeek === 2 ? { ...row, isClosed: true } : row))
     // Paid Monday night; Tuesday is off; Wednesday opens at 9.
     expect(deadline(ist(MON, '20:00'), ist('2026-10-22', '11:00'), calendar({ hours })).respondBy).toEqual(
-      ist(WED, '09:30')
+      ist(WED, '09:15')
     )
   })
 
   test('a day with no hours row is a weekly off day', () => {
     const hours = allWeek().filter((row) => row.dayOfWeek !== 2)
     expect(deadline(ist(MON, '20:00'), ist('2026-10-22', '11:00'), calendar({ hours })).respondBy).toEqual(
-      ist(WED, '09:30')
+      ist(WED, '09:15')
     )
   })
 
   test('a holiday (vendor_closures) is skipped, even when paid during its usual hours', () => {
     const result = deadline(ist(MON, '10:00'), ist(WED, '15:00'), calendar({ closures: [MON] }))
-    expect(result.respondBy).toEqual(ist(TUE, '09:30'))
+    expect(result.respondBy).toEqual(ist(TUE, '09:15'))
     expect(result.clockStartsAt).toEqual(ist(TUE, '09:00'))
   })
 
   test('hours that do not run forwards are no hours', () => {
     const hours = allWeek().map((row) => (row.dayOfWeek === 1 ? { ...row, openTime: '22:00:00', closeTime: '02:00:00' } : row))
-    expect(deadline(ist(MON, '10:00'), ist(WED, '15:00'), calendar({ hours })).respondBy).toEqual(ist(TUE, '09:30'))
+    expect(deadline(ist(MON, '10:00'), ist(WED, '15:00'), calendar({ hours })).respondBy).toEqual(ist(TUE, '09:15'))
   })
 
   test('short "HH:MM" times read like Postgres "HH:MM:SS"', () => {
     const hours = allWeek('09:00', '18:00')
-    expect(deadline(ist(MON, '10:12'), ist(TUE, '11:00'), calendar({ hours })).respondBy).toEqual(ist(MON, '10:42'))
+    expect(deadline(ist(MON, '10:12'), ist(TUE, '11:00'), calendar({ hours })).respondBy).toEqual(ist(MON, '10:27'))
   })
 
   test('paused: no next opening, so only the slot margin sets it', () => {
@@ -109,16 +113,17 @@ describe('garageRespondBy', () => {
   })
 
   test('never later than 1 hour before the slot', () => {
-    // Paid at night for 9:30 next morning: opening + 30 would be 9:30, the
-    // slot itself; the margin brings it to 8:30.
+    // Paid at night for 9:30 next morning: opening + 15 would be 9:15, a
+    // quarter of an hour before the slot; the margin brings it to 8:30.
     const result = deadline(ist(MON, '21:00'), ist(TUE, '09:30'))
     expect(result.respondBy).toEqual(ist(TUE, '08:30'))
     expect(result.rule).toBe('slot_margin')
   })
 
   test('the margin is not lifted when it still leaves 15 minutes or more', () => {
-    // Paid 10:00 for 11:20: the margin is 10:20, exactly 20 minutes on.
-    const result = deadline(ist(MON, '10:00'), ist(MON, '11:20'))
+    // A 30-minute window, paid 10:00 for 11:20: the margin is 10:20,
+    // exactly 20 minutes on.
+    const result = deadline(ist(MON, '10:00'), ist(MON, '11:20'), calendar(), 30)
     expect(result.respondBy).toEqual(ist(MON, '10:20'))
     expect(result.rule).toBe('slot_margin')
   })
@@ -152,6 +157,22 @@ describe('garageRespondBy', () => {
     expect(result.rule).toBe('opening_hours')
   })
 
+  test('the floor is never more than the window, even when the margin binds', () => {
+    // A 10-minute window, paid 10:00 for 11:05: the margin (10:05) would
+    // leave under 15 minutes, but the garage only ever gets its 10.
+    const result = deadline(ist(MON, '10:00'), ist(MON, '11:05'), calendar(), 10)
+    expect(result.respondBy).toEqual(ist(MON, '10:10'))
+    expect(result.rule).toBe('floor')
+  })
+
+  test('with the 15-minute window, the floor and the window agree', () => {
+    // Paid 10:00 for 11:14: the margin (10:14) is lifted to 10:15, which is
+    // also where the opening hours put it.
+    const result = deadline(ist(MON, '10:00'), ist(MON, '11:14'))
+    expect(result.respondBy).toEqual(ist(MON, '10:15'))
+    expect(result.rule).toBe('floor')
+  })
+
   test('shut every day until the slot: the margin sets it', () => {
     const result = deadline(ist(MON, '10:00'), ist(WED, '12:00'), calendar({ closures: [MON, TUE, WED] }))
     expect(result.respondBy).toEqual(ist(WED, '11:00'))
@@ -159,12 +180,12 @@ describe('garageRespondBy', () => {
   })
 
   test('a reschedule back to pending is measured from the move', () => {
-    // Paid on Monday morning (deadline 10:42, long gone), moved by the
-    // customer on Tuesday at 13:05: a fresh 30 minutes from the move.
+    // Paid on Monday morning (deadline 10:27, long gone), moved by the
+    // customer on Tuesday at 13:05: a fresh 15 minutes from the move.
     const paid = deadline(ist(MON, '10:12'), ist(TUE, '11:00'))
     const moved = deadline(ist(TUE, '13:05'), ist(WED, '15:00'))
-    expect(paid.respondBy).toEqual(ist(MON, '10:42'))
-    expect(moved.respondBy).toEqual(ist(TUE, '13:35'))
+    expect(paid.respondBy).toEqual(ist(MON, '10:27'))
+    expect(moved.respondBy).toEqual(ist(TUE, '13:20'))
   })
 
   test('a wider window from GARAGE_RESPONSE_MINUTES spans a closing', () => {
@@ -188,15 +209,16 @@ describe('openHoursOn and calendarRange', () => {
 })
 
 describe('switches', () => {
-  test('GARAGE_RESPONSE_MINUTES: whole minutes in range, else 30', () => {
+  test('GARAGE_RESPONSE_MINUTES: whole minutes in range, else 15', () => {
     expect(parseResponseMinutes(undefined)).toBe(DEFAULT_RESPONSE_MINUTES)
-    expect(parseResponseMinutes('')).toBe(30)
+    expect(parseResponseMinutes('')).toBe(15)
     expect(parseResponseMinutes('45')).toBe(45)
+    expect(parseResponseMinutes('30')).toBe(30)
     expect(parseResponseMinutes(' 20 ')).toBe(20)
-    expect(parseResponseMinutes('2')).toBe(30)
-    expect(parseResponseMinutes('1000')).toBe(30)
-    expect(parseResponseMinutes('12.5')).toBe(30)
-    expect(parseResponseMinutes('soon')).toBe(30)
+    expect(parseResponseMinutes('2')).toBe(15)
+    expect(parseResponseMinutes('1000')).toBe(15)
+    expect(parseResponseMinutes('12.5')).toBe(15)
+    expect(parseResponseMinutes('soon')).toBe(15)
   })
 
   test('AUTO_CANCEL_UNANSWERED is off unless exactly on', () => {

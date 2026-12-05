@@ -2,24 +2,25 @@
  * How long a garage has to answer a paid booking, as pure rules (0042).
  * Clock-free: the caller passes the moment the clock is measured from.
  *
- * Owner decision (17 Oct 2026): a garage has 30 minutes *during its opening
- * hours* to accept a paid booking (or reject it, or suggest other times);
- * otherwise it is cancelled with a full refund and the customer is pointed
- * to other garages. Read as:
+ * Owner decision (17 Oct 2026, shortened from 30 to 15 minutes on 5 Dec
+ * 2026): a garage has 15 minutes *during its opening hours* to accept a paid
+ * booking (or reject it, or suggest other times); otherwise it is cancelled
+ * with a full refund and the customer is pointed to other garages. Read as:
  *
- *   - Paid while the garage is open: by payment time + 30 minutes. The 30
+ *   - Paid while the garage is open: by payment time + 15 minutes. The 15
  *     are opening-hours minutes, so a booking paid 10 minutes before closing
- *     gets those 10 tonight and 20 more after the garage next opens: the
+ *     gets those 10 tonight and 5 more after the garage next opens: the
  *     clock stops at closing and starts again at opening.
  *   - Paid while it is shut (outside that IST day's working hours, a weekly
- *     off day, a holiday in vendor_closures, or paused): 30 minutes after it
+ *     off day, a holiday in vendor_closures, or paused): 15 minutes after it
  *     next opens. A paused garage has no next opening, so only the cap below
  *     applies.
  *   - Never later than 1 hour before the slot (SLOT_MARGIN_MS). If that cap
  *     would leave the garage less than 15 minutes from payment, it gets 15
  *     minutes from payment instead (RESPONSE_FLOOR_MS) — the floor — but
- *     never past the slot's start. The floor only lifts the cap; it never
- *     lengthens a window that the opening hours already set.
+ *     never past the slot's start, and never more than the window itself
+ *     (a 10-minute window has a 10-minute floor). The floor only lifts the
+ *     cap; it never lengthens a window that the opening hours already set.
  *   - Only paid pending bookings have a deadline. A customer's reschedule
  *     that goes back to pending gets a fresh one, measured from the move. A
  *     garage-suggested time (0041) is accepted already and has none.
@@ -27,7 +28,7 @@
  *     while it is open (its own expiry takes over). Withdrawing it leaves at
  *     least RESPONSE_FLOOR_MS to accept or decline (afterWithdraw).
  *
- * The 30 is GARAGE_RESPONSE_MINUTES (default 30); cancelling is
+ * The 15 is GARAGE_RESPONSE_MINUTES (default 15); cancelling is
  * AUTO_CANCEL_UNANSWERED=on (default off). While off the deadline is still
  * worked out, stored and shown as guidance, and nothing is refused or
  * cancelled because of it.
@@ -37,7 +38,7 @@ import { addDaysToDateKey, getDateKeyFromScheduledAt, getDayOfWeekFromDate } fro
 const MINUTE_MS = 60 * 1000
 
 /** The garage's answer window when GARAGE_RESPONSE_MINUTES is unset or junk. */
-export const DEFAULT_RESPONSE_MINUTES = 30
+export const DEFAULT_RESPONSE_MINUTES = 15
 /** The narrowest and widest window GARAGE_RESPONSE_MINUTES may set. */
 export const MIN_RESPONSE_MINUTES = 5
 export const MAX_RESPONSE_MINUTES = 240
@@ -48,7 +49,8 @@ export const SLOT_MARGIN_MS = 60 * MINUTE_MS
 /**
  * The least a garage gets from payment when the slot margin would leave it
  * less (a booking paid 1h10 before its slot), and the least it has left to
- * answer after withdrawing its suggested times. Never past the slot's start.
+ * answer after withdrawing its suggested times. Never past the slot's start,
+ * and from payment never more than the window itself.
  */
 export const RESPONSE_FLOOR_MS = 15 * MINUTE_MS
 
@@ -170,7 +172,9 @@ export function garageRespondBy(input: {
   let rule: ResponseDeadline['rule'] = 'opening_hours'
   const margin = slot - SLOT_MARGIN_MS
   if (margin < respondBy) {
-    const floor = from + RESPONSE_FLOOR_MS
+    // Never more than the window: with a window under 15 minutes the floor
+    // would otherwise give the garage longer than its opening hours allow.
+    const floor = from + Math.min(RESPONSE_FLOOR_MS, input.windowMins * MINUTE_MS)
     respondBy = Math.max(margin, floor)
     rule = margin >= floor ? 'slot_margin' : 'floor'
   }

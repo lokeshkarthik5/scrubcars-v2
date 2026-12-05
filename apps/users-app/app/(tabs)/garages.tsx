@@ -1,4 +1,4 @@
-import { parseBookingType } from '@repo/core/booking-types';
+import { bookingTypeParam, parseBookingType } from '@repo/core/booking-types';
 import { useT } from '@repo/core/i18n';
 import { cityChipName } from '@repo/core/customer-city';
 import type { BookingType } from '@repo/core/types';
@@ -9,7 +9,7 @@ import { PressScale } from '@repo/native-ui/motion';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +35,13 @@ export default function GaragesScreen() {
     const asked = parseBookingType(modeParam);
     if (asked) setMode(asked);
   }, [modeParam]);
+  // Written into the route as the web writes ?mode into the URL, so Back from a garage
+  // lands on the same At garage / Doorstep / Pickup tab, and the effect above never
+  // takes it back to the mode the list was opened with.
+  const changeMode = useCallback((next: BookingType) => {
+    setMode(next);
+    router.setParams({ mode: bookingTypeParam(next) ?? undefined });
+  }, []);
 
   const user = useAuth((s) => s.user);
   const profile = useUserStore((s) => s.profile);
@@ -102,7 +109,7 @@ export default function GaragesScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <TopGlow />
-      <GarageList mode={mode} onModeChange={setMode} onAskArea={askArea} header={header} />
+      <GarageList mode={mode} onModeChange={changeMode} onAskArea={askArea} header={header} />
       <AreaPicker open={areaOpen} onClose={() => setAreaOpen(false)} />
     </View>
   );

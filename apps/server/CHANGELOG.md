@@ -16,6 +16,8 @@ reconstructing every change in them.
 
 ## [Unreleased]
 
+- Garages now have **15 minutes** of their opening hours to answer a paid booking, down from 30: `GARAGE_RESPONSE_MINUTES` defaults to 15 (`.env.example` and `.env.e2e` too). The 15-minute floor from payment is never more than the window itself. The team's Telegram "waiting" nudge comes after 10 minutes, not 30 (`NUDGE_AFTER_MINS`; admin's red Waiting badge matches), and the garage's "Accept within N min or it's cancelled" push goes about 5 minutes before the deadline (`respond_by` in (now + 1, now + 11 min], bookings 3+ minutes old). Bookings already waiting keep their stored `respond_by`. The live server needs `GARAGE_RESPONSE_MINUTES=15` set. No migration.
+
 - Service templates (migration `0082_service_templates`, additive: a new table seeded with the built-in templates): `GET|POST /admin/service-templates`, `PATCH /admin/service-templates/:id`, `PATCH /admin/service-templates/:id/on`, `DELETE /admin/service-templates/:id`. Admin only, signed, audited, rate limited per admin per hour (`SERVICE_TEMPLATE_WRITE_RATE_LIMIT`, default 120). Descriptions are held to the description rules on save (400 `TEMPLATE_INVALID`); names are unique in any case (409 `TEMPLATE_NAME_TAKEN`).
 
 - Garage documents: a doorstep-only garage (doorstep on, at-garage off, no pickup & drop) has no shop, so its shop photo is optional. It is not needed for Documents checked, Silver or Gold, or the Missing key `documents`, and can still be uploaded, reviewed and removed. `GET /vendors/me/documents` and the admin read give `required` and `summary.required` per garage (2 instead of 3 for a doorstep-only one). Garages with a shop, or that offer pickup & drop (alone or with doorstep), are unchanged. No migration.

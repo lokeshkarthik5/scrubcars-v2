@@ -520,7 +520,7 @@ export const env = {
   /**
    * How many opening-hours minutes a garage has to accept (or reject, or
    * suggest other times for) a paid booking: GARAGE_RESPONSE_MINUTES, a whole
-   * number from 5 to 240, default 30. Never later than an hour before the
+   * number from 5 to 240, default 15. Never later than an hour before the
    * slot, with a 15-minute floor from payment; see lib/response-deadline.ts.
    */
   garageResponseMinutes: parseResponseMinutes(process.env.GARAGE_RESPONSE_MINUTES),
