@@ -1,13 +1,15 @@
 import { apiClient } from './client'
 
 /**
- * The signed-in person's own account (0066), from either app: a customer's
- * Profile → Delete account and a garage staff login's "Delete my account".
- * The account is always the session's; nothing here names one.
+ * The signed-in person's own account (0066): a customer's Profile → Delete
+ * account. The account is always the session's; nothing here names one. A
+ * garage staff login is refused (ACCOUNT_IS_GARAGE_STAFF, 0084): it asks
+ * Detlio instead (account-exit.ts).
  */
 
 export type AccountDeletionBlockerCode =
   | 'VENDOR_OWNER_ACCOUNT'
+  | 'ACCOUNT_IS_GARAGE_STAFF'
   | 'ACCOUNT_HAS_OPEN_BOOKING'
   | 'ACCOUNT_HAS_OPEN_CHECKOUT'
   | 'ACCOUNT_HAS_OPEN_CLAIM'

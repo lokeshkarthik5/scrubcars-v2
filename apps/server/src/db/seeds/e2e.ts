@@ -72,6 +72,7 @@ import {
   vehicleServiceReminders,
   leads,
   garageClosureRequests,
+  accountExitRequests,
   gifts,
   rewardChallenges,
   couponBatches,
@@ -4158,7 +4159,10 @@ async function seedCalendarRows() {
 async function seedPreiosRows() {
   const P = PREIOS
   const customers = [P.leaving, P.blocked, P.editor, P.withdrawer, P.customer]
-  const staff = [P.owner, P.leaver, P.deleter, P.noGarage, P.closer, P.answerer, P.quitter]
+  const staff = [
+    P.owner, P.leaver, P.deleter, P.noGarage, P.closer, P.answerer, P.quitter,
+    P.exitLeaver, P.exitDeleter, P.exitDeclined,
+  ]
   await db.insert(users).values([
     ...customers.map((c) => ({
       id: c.id, name: c.name, phone: c.phone, isCustomer: true, isVendorOwner: false,
@@ -4202,6 +4206,18 @@ async function seedPreiosRows() {
     { vendorId: P.garage.id, userId: P.leaver.id, role: 'vendor_operator', status: 'active' },
     { vendorId: P.garage.id, userId: P.deleter.id, role: 'vendor_operator', status: 'active' },
     { vendorId: P.garage.id, userId: P.answerer.id, role: 'vendor_operator', status: 'active' },
+    { vendorId: P.quitting.id, userId: P.exitLeaver.id, role: 'vendor_operator', status: 'active' },
+    { vendorId: P.quitting.id, userId: P.exitDeleter.id, role: 'vendor_operator', status: 'active' },
+    { vendorId: P.quitting.id, userId: P.exitDeclined.id, role: 'vendor_operator', status: 'active' },
+  ])
+  // Staff requests (0084) waiting for the team, at `quitting`.
+  await db.insert(accountExitRequests).values([
+    { id: P.exitRequests.leave.id, userId: P.exitLeaver.id, vendorId: P.quitting.id, kind: 'leave',
+      reason: P.exitRequests.leave.reason, createdAt: hoursAgo(5) },
+    { id: P.exitRequests.delete.id, userId: P.exitDeleter.id, vendorId: P.quitting.id, kind: 'delete',
+      reason: P.exitRequests.delete.reason, createdAt: hoursAgo(4) },
+    { id: P.exitRequests.declined.id, userId: P.exitDeclined.id, vendorId: P.quitting.id, kind: 'leave',
+      reason: P.exitRequests.declined.reason, createdAt: hoursAgo(3) },
   ])
   await db.insert(garageClosureRequests).values({
     id: P.closure.id, vendorId: P.closing.id, requestedBy: P.closer.id,

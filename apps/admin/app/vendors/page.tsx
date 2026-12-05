@@ -61,6 +61,7 @@ import { SendToTeamButton } from '@/components/collection/send-to-team-button'
 import { keepKnown, splitSelection } from '@/lib/admin-table'
 import { binDoneMessage, deleteDoneMessage } from '@/lib/vendor-bin'
 import { ClosureRequestsNotice } from '@/components/closure-request-card'
+import { StaffExitRequestsNotice } from '@/components/staff-exit-requests-card'
 import {
   COLOUR_STYLES,
   colourCounts,
@@ -526,6 +527,8 @@ function VendorsList() {
 
       {/* Owners asking to close their garage (0066). */}
       <ClosureRequestsNotice />
+      {/* Staff asking to leave a garage or delete their login (0084). */}
+      <StaffExitRequestsNotice />
 
       <ConfirmSheet
         open={archiveOpen}
