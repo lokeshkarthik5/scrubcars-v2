@@ -203,7 +203,7 @@ export function JobPhotos({
         return;
       }
       const prepared = await prepareForUpload(asset.uri);
-      await uploadJobPhoto(booking.id, stage, prepared.bytes, slot, galleryUploadFields(stamp));
+      await uploadJobPhoto(booking.id, stage, prepared.bytes, slot, galleryUploadFields(stamp, asset.fileSize));
     } catch (error) {
       toast.error(errorText(error, t('Upload failed')));
     } finally {

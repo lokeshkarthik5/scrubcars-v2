@@ -121,6 +121,7 @@ describe('the date rule', () => {
 
   test('the fingerprint is the stamp, the same each time', () => {
     const one = readCameraStamp(jpeg(tiff(IPHONE, TAKEN)))!
-    expect(stampFingerprint(one)).toBe('2026:12:05 09:41:07|123|Apple|iPhone 15')
+    expect(stampFingerprint(one)).toBe('2026:12:05 09:41:07|123|Apple|iPhone 15|')
+    expect(stampFingerprint(one, 2_481_337)).toBe('2026:12:05 09:41:07|123|Apple|iPhone 15|2481337')
   })
 })

@@ -4,6 +4,7 @@ import {
   decodePlusCode,
   encodePlusCodePrefix,
   findPlusCode,
+  isExactLocationText,
   looksLikeFullAddress,
   rankPlaces,
   recoverPlusCode,
@@ -69,6 +70,19 @@ describe('Plus Codes', () => {
       expect(near(back.lat, centre.lat)).toBe(true)
       expect(near(back.lng, centre.lng)).toBe(true)
     }
+  })
+})
+
+describe('text that names an exact spot', () => {
+  test('links, Plus Codes and decimal coordinates; never a typed address', () => {
+    expect(isExactLocationText('https://maps.app.goo.gl/abc123')).toBe(true)
+    expect(isExactLocationText('maps.app.goo.gl/abc123')).toBe(true)
+    expect(isExactLocationText('13.0043, 80.2554')).toBe(true)
+    expect(isExactLocationText('7CX2+X2 Adyar, Chennai')).toBe(true)
+    expect(isExactLocationText('12, 14')).toBe(false)
+    expect(isExactLocationText('12, 14th Cross Road')).toBe(false)
+    expect(isExactLocationText('13.0043, 80')).toBe(false)
+    expect(isExactLocationText('7CX2+X')).toBe(false)
   })
 })
 

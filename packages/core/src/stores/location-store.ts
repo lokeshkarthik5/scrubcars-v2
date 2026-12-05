@@ -168,43 +168,47 @@ export const useLocationStore = create<LocationState>()(
 
         set({ locating: true })
 
-        return new Promise<ActiveLocation | null>((resolve) => {
-          navigator.geolocation.getCurrentPosition(
-            (position) => {
-              const location: ActiveLocation = {
-                lat: position.coords.latitude,
-                lng: position.coords.longitude,
-                // English as stored: a screen shows t(location.label).
-                label: msg('Current location'),
-                source: 'gps',
-                updatedAt: Date.now(),
-              }
-              set({ location, permission: 'granted', locating: false })
-              resolve(location)
-            },
-            (error) => {
-              set({
-                locating: false,
-                permission:
-                  error.code === error.PERMISSION_DENIED ? 'denied' : 'prompt',
-              })
-              resolve(null)
-            },
-            precise
-              ? // Centring the map on the customer: a fresh GPS fix, worth
-                // the wait, since the map shows their street.
-                { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 }
-              : {
-                  // Sorting a list does not need a GPS lock. Wifi/cell
-                  // positioning is faster, kinder to the battery, and easily
-                  // accurate enough. A fix up to a minute old is reused (not
-                  // five: someone in a car has moved a long way by then).
-                  enableHighAccuracy: false,
-                  timeout: 10_000,
-                  maximumAge: REUSE_FIX_MS,
-                }
+        const browsing: PositionOptions = {
+          // Sorting a list does not need a GPS lock. Wifi/cell positioning is
+          // faster, kinder to the battery, and easily accurate enough. A fix
+          // up to a minute old is reused (not five: someone in a car has moved
+          // a long way by then).
+          enableHighAccuracy: false,
+          timeout: 10_000,
+          maximumAge: REUSE_FIX_MS,
+        }
+        // Centring the map on the customer: a fresh GPS fix, worth the wait,
+        // since the map shows their street.
+        const gps: PositionOptions = { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 }
+
+        const locate = (options: PositionOptions) =>
+          new Promise<GeolocationPosition | GeolocationPositionError>((resolve) =>
+            navigator.geolocation.getCurrentPosition(resolve, resolve, options)
           )
-        })
+
+        let result = await locate(precise ? gps : browsing)
+        // No GPS fix in time (indoors, a laptop): the quick one beats nothing.
+        if (precise && !('coords' in result) && result.code !== result.PERMISSION_DENIED) {
+          result = await locate(browsing)
+        }
+
+        if (!('coords' in result)) {
+          set({
+            locating: false,
+            permission: result.code === result.PERMISSION_DENIED ? 'denied' : 'prompt',
+          })
+          return null
+        }
+        const location: ActiveLocation = {
+          lat: result.coords.latitude,
+          lng: result.coords.longitude,
+          // English as stored: a screen shows t(location.label).
+          label: msg('Current location'),
+          source: 'gps',
+          updatedAt: Date.now(),
+        }
+        set({ location, permission: 'granted', locating: false })
+        return location
       },
     }),
     {

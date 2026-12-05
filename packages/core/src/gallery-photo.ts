@@ -58,9 +58,19 @@ export function stampTakenAt(stamp: CameraStamp): string | null {
   return Number.isNaN(new Date(iso).getTime()) ? null : iso
 }
 
-/** The photo's own identity, so the same one picked twice is caught. */
-export function stampFingerprint(stamp: CameraStamp): string {
-  return [stamp.dateTime.trim(), stamp.subSecond ?? '', stamp.make ?? '', stamp.model ?? '']
+/**
+ * The photo's own identity, so the same one picked twice is caught: its
+ * camera stamp and, where known, the file's size, which tells apart two
+ * shots in the same second on a phone that writes no sub-seconds.
+ */
+export function stampFingerprint(stamp: CameraStamp, size?: number | null): string {
+  return [
+    stamp.dateTime.trim(),
+    stamp.subSecond ?? '',
+    stamp.make ?? '',
+    stamp.model ?? '',
+    size ? String(size) : '',
+  ]
     .map((part) => part.replace(/\|/g, '/').trim())
     .join('|')
     .slice(0, 200)
@@ -84,11 +94,11 @@ export function checkGalleryPhoto(
 }
 
 /** What the upload sends for a gallery photo that passed the check. */
-export function galleryUploadFields(stamp: CameraStamp) {
+export function galleryUploadFields(stamp: CameraStamp, size?: number | null) {
   return {
     source: 'gallery' as const,
     takenAt: stampTakenAt(stamp) ?? undefined,
-    fingerprint: stampFingerprint(stamp),
+    fingerprint: stampFingerprint(stamp, size),
   }
 }
 

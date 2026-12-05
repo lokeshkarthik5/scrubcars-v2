@@ -135,7 +135,7 @@ beforeAll(() => {
   patch(jobPhotosRepository, 'findPhotoByKey', async (id: string, key: string) =>
     rows.find((row) => row.bookingId === id && row.storageKey === key)
   )
-  patch(jobPhotosRepository, 'findGaragePhotoByFingerprint', async (fingerprint: string) => {
+  patch(jobPhotosRepository, 'findGaragePhotoByFingerprint', async (_vendorId: string, fingerprint: string) => {
     const row = rows.find((r) => r.fingerprint === fingerprint && r.uploadedByRole === 'garage')
     return row ? { id: row.id, bookingId: row.bookingId } : null
   })

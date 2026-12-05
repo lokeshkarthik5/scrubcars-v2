@@ -7,7 +7,7 @@
 --     left overnight) and not after today: read on the phone from the date
 --     the camera stamps inside the photo, before it is shrunk for upload.
 --     A photo with no such date (a screenshot, a WhatsApp forward) is refused;
---   - the same photo is not used twice, on this job or another.
+--   - the same photo is not used twice, on this job or another of the garage's.
 --
 --   job_photos.source       'camera' or 'gallery'; null for every row before
 --                           this, and for clients that do not say (camera).
@@ -15,8 +15,9 @@
 --   job_photos.taken_at     when the camera says the gallery photo was taken
 --                           (India time when the photo carries no zone).
 --   job_photos.fingerprint  the photo's own camera stamp (date, sub-second,
---                           make, model), so picking the same gallery photo
---                           again is caught without reading the image. Not
+--                           make, model) and file size, so the garage picking
+--                           the same gallery photo again is caught without
+--                           reading the image. Not
 --                           unique: a photo deleted and picked again is fine,
 --                           and the service decides what counts as reuse.
 --

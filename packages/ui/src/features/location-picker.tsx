@@ -20,7 +20,7 @@ import {
   type GeoPlace,
   type MapsLinkWarning,
 } from '@repo/core/api/geo'
-import { findPlusCode } from '@repo/core/address-search'
+import { findPlusCode, isExactLocationText } from '@repo/core/address-search'
 import {
   CHECK_PIN_ZOOM,
   DEFAULT_CENTER,
@@ -101,21 +101,6 @@ interface LocationPickerProps {
 const DEBOUNCE_MS = 300
 const MIN_QUERY_LENGTH = 3
 
-/**
- * Text that names an exact spot by itself — a Google Maps link, raw
- * "lat, lng", or a Plus Code — rather than words to search for. Pasted into
- * the search box it is placed directly, the way the link field below does,
- * since searching it would only find look-alikes.
- */
-function isExactLocationText(text: string): boolean {
-  return (
-    /^https?:\/\//i.test(text) ||
-    /^(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps)/i.test(text) ||
-    parseCoordinatePair(text) !== null ||
-    findPlusCode(text) !== null
-  )
-}
-
 const CHECK_PIN_NOTE = msg(
   'Check the pin is on your building. If it isn’t, drag it or tap the right spot.'
 )
@@ -184,6 +169,8 @@ export function LocationPicker({
 
   // Guards against a slow earlier request overwriting a newer one's results.
   const requestSeq = useRef(0)
+  // The same for reverse lookups: the last pin placed names the address.
+  const placeSeq = useRef(0)
   const searchBoxRef = useRef<HTMLDivElement>(null)
 
 
@@ -209,6 +196,7 @@ export function LocationPicker({
    */
   const placePin = useCallback(
     async (lat: number, lng: number, source: 'gps' | 'map_pin', fromText = false) => {
+      const seq = ++placeSeq.current
       setPin({ lat, lng })
       setError(null)
       setCheckPin(fromText)
@@ -216,6 +204,7 @@ export function LocationPicker({
 
       try {
         const place = await reverseGeocode(lat, lng)
+        if (seq !== placeSeq.current) return
         setAddress(place?.formatted ?? null)
         onChange({
           lat,
@@ -226,6 +215,7 @@ export function LocationPicker({
           source,
         })
       } catch {
+        if (seq !== placeSeq.current) return
         // The pin is the thing that matters and we already have it. A failed
         // lookup costs the prefilled address text, not the coordinates, so the
         // caller still gets a usable result and the user can type the rest.
@@ -234,7 +224,7 @@ export function LocationPicker({
         setError(msg('Could not look up that address — you can type it below.'))
         onChange({ lat, lng, address: '', city: '', pincode: '', source })
       } finally {
-        setResolving(false)
+        if (seq === placeSeq.current) setResolving(false)
       }
     },
     [onChange]
@@ -286,17 +276,19 @@ export function LocationPicker({
     // outright, rather than only hiding its results, also saves a provider call
     // per selection.
     if (trimmedQuery === committedLabel) return
-    if (isExactLocationText(trimmedQuery)) {
-      ++requestSeq.current
-      setResults([])
-      setCommittedLabel(trimmedQuery)
-      void applyLink(trimmedQuery)
-      return
-    }
 
     const seq = ++requestSeq.current
 
     const timer = setTimeout(async () => {
+      // A link, a Plus Code or coordinates name an exact spot: placed
+      // directly, as the link field below does, since searching would only
+      // find look-alikes. After the debounce, so a half-typed one is not.
+      if (isExactLocationText(trimmedQuery)) {
+        setResults([])
+        setCommittedLabel(trimmedQuery)
+        void applyLink(trimmedQuery)
+        return
+      }
       // Set once the debounce has actually elapsed rather than on every
       // keystroke, so a fast typist never sees the spinner flicker.
       setSearching(true)

@@ -74,16 +74,24 @@ export const jobPhotosRepository = {
   },
 
   /**
-   * A garage photo already recorded with this camera stamp (0084), on any
-   * job: a gallery photo picked a second time. The newest one, if any.
+   * This garage's photo already recorded with this camera stamp (0084), on
+   * any of its jobs: a gallery photo picked a second time. The newest one.
    */
   async findGaragePhotoByFingerprint(
+    vendorId: string,
     fingerprint: string
   ): Promise<{ id: string; bookingId: string } | null> {
     const [row] = await db
       .select({ id: jobPhotos.id, bookingId: jobPhotos.bookingId })
       .from(jobPhotos)
-      .where(and(eq(jobPhotos.fingerprint, fingerprint), eq(jobPhotos.uploadedByRole, 'garage')))
+      .innerJoin(bookings, eq(bookings.id, jobPhotos.bookingId))
+      .where(
+        and(
+          eq(jobPhotos.fingerprint, fingerprint),
+          eq(jobPhotos.uploadedByRole, 'garage'),
+          eq(bookings.vendorId, vendorId)
+        )
+      )
       .orderBy(desc(jobPhotos.createdAt))
       .limit(1)
     return row ?? null

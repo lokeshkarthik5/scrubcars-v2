@@ -133,6 +133,22 @@ export function recoverPlusCode(
   return { lat, lng }
 }
 
+/**
+ * Text in a search box that names an exact spot by itself — a Google Maps
+ * link, a Plus Code, or coordinates with decimals ("13.0043, 80.2554") —
+ * rather than words to search for. Bare numbers ("12, 14th Cross") are an
+ * address being typed, never coordinates.
+ */
+export function isExactLocationText(text: string): boolean {
+  const value = text.trim()
+  return (
+    /^https?:\/\//i.test(value) ||
+    /^(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps)/i.test(value) ||
+    /^-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}$/.test(value) ||
+    findPlusCode(value) !== null
+  )
+}
+
 // ── Ranking ────────────────────────────────────────────────────────────────
 
 const ORDINAL_WORDS: Record<string, string> = {

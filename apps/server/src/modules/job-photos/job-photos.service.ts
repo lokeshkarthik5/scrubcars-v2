@@ -229,7 +229,7 @@ async function galleryPhotoFields(job: Job, input: RecordJobPhotoInput) {
       verdict === 'too_old' ? 'GALLERY_PHOTO_TOO_OLD' : 'GALLERY_PHOTO_IN_FUTURE'
     )
   }
-  const used = await jobPhotosRepository.findGaragePhotoByFingerprint(input.fingerprint)
+  const used = await jobPhotosRepository.findGaragePhotoByFingerprint(job.vendorId, input.fingerprint)
   if (used) {
     throw new AppError(
       409,

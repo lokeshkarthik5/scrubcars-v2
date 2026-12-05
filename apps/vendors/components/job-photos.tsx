@@ -224,7 +224,7 @@ export function JobPhotos({
         return
       }
       const prepared = await resizeForUpload(file)
-      await uploadJobPhoto(booking.id, stage, prepared, angle, galleryUploadFields(stamp))
+      await uploadJobPhoto(booking.id, stage, prepared, angle, galleryUploadFields(stamp, file.size))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Upload failed'))
     } finally {

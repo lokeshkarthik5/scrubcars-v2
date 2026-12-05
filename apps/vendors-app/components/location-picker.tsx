@@ -7,7 +7,7 @@ import {
   locatePlusCode,
   type GeoPlace,
 } from '@repo/core/api/geo';
-import { findPlusCode } from '@repo/core/address-search';
+import { findPlusCode, isExactLocationText } from '@repo/core/address-search';
 import { CHECK_PIN_ZOOM, DEFAULT_CENTER, PICKER_ZOOM } from '@repo/core/map';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
@@ -55,16 +55,6 @@ import { useT } from '@repo/core/i18n';
 export type { PickedLocation };
 
 const MAP_HEIGHT = 224;
-
-/** A Google Maps link, raw "lat, lng" or a Plus Code: text naming an exact spot by itself. */
-function isExactLocationText(text: string): boolean {
-  return (
-    /^https?:\/\//i.test(text) ||
-    /^(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps)/i.test(text) ||
-    parseCoordinatePair(text) !== null ||
-    findPlusCode(text) !== null
-  );
-}
 
 interface LocationPickerProps {
   /** Existing pin to open on, when editing rather than setting for the first time. */
@@ -228,18 +218,18 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
     if (!queryIsSearchable) return;
     // Nothing to look up for text we just wrote ourselves.
     if (trimmedQuery === committedLabel) return;
-    // A link, "lat, lng" or a Plus Code names an exact spot: placed directly, as the link field
-    // below does, since searching it would only find look-alikes.
-    if (isExactLocationText(trimmedQuery)) {
-      ++searchSeq.current;
-      setResults([]);
-      setCommittedLabel(trimmedQuery);
-      void applyLink(trimmedQuery);
-      return;
-    }
 
     const seq = ++searchSeq.current;
     const timer = setTimeout(async () => {
+      // A link, a Plus Code or coordinates name an exact spot: placed directly, as the link field
+      // below does, since searching would only find look-alikes. After the debounce, so a
+      // half-typed one is not.
+      if (isExactLocationText(trimmedQuery)) {
+        setResults([]);
+        setCommittedLabel(trimmedQuery);
+        void applyLink(trimmedQuery);
+        return;
+      }
       // Set once the debounce has actually elapsed, so a fast typist never sees a flicker.
       setSearching(true);
       try {
