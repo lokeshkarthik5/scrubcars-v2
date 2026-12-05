@@ -514,6 +514,15 @@ export const enquiriesService = {
       }
 
       if (patch.status !== undefined && patch.status !== row.status) {
+        // Booked with a job that holds its slot: the job is the truth. It is
+        // cancelled in Jobs, which sends this back to Follow up by itself.
+        if (row.garageJobId) {
+          throw new AppError(
+            409,
+            'It has a job booked. Cancel the job in Jobs first.',
+            'ENQUIRY_HAS_JOB'
+          )
+        }
         status = patch.status
         if (status === 'lost') {
           data.lostReason = patch.lostReason as LostReason

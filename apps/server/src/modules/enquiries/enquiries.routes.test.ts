@@ -837,6 +837,25 @@ describe('working one', () => {
     expect((await call('PATCH', `/${id}`, 'operator', {})).status).toBe(400)
   })
 
+  test('one booked with a job can’t be reopened or lost by hand: its job is cancelled in Jobs', async () => {
+    const id = (await add()).body.data.enquiry.id
+    enquiries[0]!.status = 'booked'
+    enquiries[0]!.garageJobId = 'e2e00000-0000-4000-8000-000000008599'
+    for (const status of ['follow_up', 'lost'] as const) {
+      const res = await call('PATCH', `/${id}`, 'owner', {
+        status,
+        ...(status === 'lost' ? { lostReason: 'price' } : {}),
+      })
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe('ENQUIRY_HAS_JOB')
+    }
+    expect(enquiries[0]!.status).toBe('booked')
+    // Its details can still be edited.
+    expect(
+      (await call('PATCH', `/${id}`, 'owner', { car: 'Creta' })).status
+    ).toBe(200)
+  })
+
   test('a new follow-up time sends its push again when due', async () => {
     const id = (await add()).body.data.enquiry.id
     enquiries[0]!.followUpSentAt = new Date()
