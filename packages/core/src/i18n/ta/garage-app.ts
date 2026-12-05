@@ -349,4 +349,9 @@ export const garageApp: Readonly<Record<string, string>> = {
   // The rest of the new words are the website's too, so their Tamil is in garage-web.ts.
   '{count} request waiting': '{count} கோரிக்கை காத்திருக்கிறது',
   '{count} requests waiting': '{count} கோரிக்கைகள் காத்திருக்கின்றன',
+  // ─── The new-booking ring (5 Dec 2026) ───
+  'New booking': 'புதிய புக்கிங்',
+  'Answer it to stop the ringing.': 'ஒலியை நிறுத்த, இதற்குப் பதில் சொல்லவும்.',
+  'New booking. Answer it to stop the ringing.': 'புதிய புக்கிங். ஒலியை நிறுத்த, இதற்குப் பதில் சொல்லவும்.',
+  '1 of {count} new bookings': '{count} புதிய புக்கிங்குகளில் 1',
 }

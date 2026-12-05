@@ -340,3 +340,113 @@ describe('keeping the phone list clean', () => {
     expect(fakePushOutbox).toHaveLength(1)
   })
 })
+
+describe('the new-booking re-ring (lib/booking-ring.ts)', () => {
+  const NOW = new Date('2026-10-17T04:00:00Z')
+  const MIN = 60 * 1000
+  let candidates: Array<Record<string, unknown>> = []
+  let ranges: Array<{ from: Date; to: Date }> = []
+  const waiting = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    vendorId: GARAGE,
+    status: 'pending',
+    bookingType: 'dropin',
+    scheduledAt: new Date(NOW.getTime() + 3 * 60 * MIN),
+    announcedAt: new Date(NOW.getTime() - 5 * MIN),
+    respondBy: new Date(NOW.getTime() + 12 * MIN),
+    paymentStatus: 'paid',
+    hasOpenProposal: false,
+    businessName: 'Marina Auto Spa',
+    serviceNames: ['Exterior Wash'],
+    ...extra,
+  })
+
+  beforeEach(() => {
+    candidates = []
+    ranges = []
+    patchForThisTest(pushRepository, 'listRingCandidates', async (input: { from: Date; to: Date }) => {
+      reads.push('ring')
+      ranges.push(input)
+      return candidates
+    })
+  })
+
+  test('a booking still waiting rings the garage’s phones again, and not its browsers', async () => {
+    candidates = [waiting('e2e00000-0000-4000-8000-000000006731')]
+    const summary = await pushService.ringWaitingBookings({ dryRun: false }, NOW)
+    expect(summary).toMatchObject({ enabled: true, rung: 1, skipped: 0, failed: 0 })
+    expect(fakePushOutbox).toHaveLength(0)
+    expect(fakeDeviceOutbox).toEqual([
+      expect.objectContaining({
+        title: 'New booking · Exterior Wash',
+        tag: 'booking:e2e00000-0000-4000-8000-000000006731',
+      }),
+    ])
+    expect(fakeDeviceOutbox[0].body).toContain('accept within 12 min')
+    // Asked only for deadlines in the next 30 minutes (the answer window).
+    expect(ranges[0].from).toEqual(NOW)
+    expect(ranges[0].to).toEqual(new Date(NOW.getTime() + 30 * MIN))
+  })
+
+  test('it goes to the New bookings channel with the ring sound', async () => {
+    candidates = [waiting('e2e00000-0000-4000-8000-000000006732')]
+    channels({ browsers: false, phones: true, fake: false })
+    const bodies: unknown[] = []
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(init.body as string))
+      return Response.json({ data: [{ status: 'ok', id: 'ticket' }] })
+    }) as unknown as typeof fetch
+    try {
+      await pushService.ringWaitingBookings({ dryRun: false }, NOW)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    expect(bodies).toEqual([
+      [
+        expect.objectContaining({
+          channelId: 'new-bookings',
+          sound: 'new_booking.wav',
+          priority: 'high',
+          interruptionLevel: 'time-sensitive',
+          data: expect.objectContaining({ kind: 'new_booking' }),
+          ttl: 90,
+        }),
+      ],
+    ])
+  })
+
+  test('a run straight after another on this server rings nothing twice', async () => {
+    candidates = [waiting('e2e00000-0000-4000-8000-000000006733')]
+    await pushService.ringWaitingBookings({ dryRun: false }, NOW)
+    const again = await pushService.ringWaitingBookings({ dryRun: false }, new Date(NOW.getTime() + 10_000))
+    expect(again).toMatchObject({ rung: 0, skipped: 1 })
+    expect(fakeDeviceOutbox).toHaveLength(1)
+    const nextMinute = await pushService.ringWaitingBookings({ dryRun: false }, new Date(NOW.getTime() + MIN))
+    expect(nextMinute).toMatchObject({ rung: 1 })
+  })
+
+  test('a row the rule refuses is skipped: just announced, answered, past its deadline', async () => {
+    candidates = [
+      waiting('e2e00000-0000-4000-8000-000000006734', { announcedAt: new Date(NOW.getTime() - 10_000) }),
+      waiting('e2e00000-0000-4000-8000-000000006735', { status: 'confirmed' }),
+      waiting('e2e00000-0000-4000-8000-000000006736', { hasOpenProposal: true }),
+      waiting('e2e00000-0000-4000-8000-000000006737', { respondBy: new Date(NOW.getTime() - 1) }),
+    ]
+    const summary = await pushService.ringWaitingBookings({ dryRun: false }, NOW)
+    expect(summary).toMatchObject({ rung: 0, skipped: 4 })
+    expect(fakeDeviceOutbox).toHaveLength(0)
+  })
+
+  test('a dry run counts and sends nothing', async () => {
+    candidates = [waiting('e2e00000-0000-4000-8000-000000006738')]
+    expect(await pushService.ringWaitingBookings({ dryRun: true }, NOW)).toMatchObject({ rung: 1 })
+    expect(fakeDeviceOutbox).toHaveLength(0)
+  })
+
+  test('without phones switched on (no Expo token) nothing is read', async () => {
+    channels({ browsers: true, phones: false })
+    expect(await pushService.ringWaitingBookings({ dryRun: false }, NOW)).toEqual({ enabled: false })
+    expect(reads).toEqual([])
+  })
+})

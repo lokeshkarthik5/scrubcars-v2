@@ -79,6 +79,30 @@ describe('the request', () => {
     const request = expoRequestMessage({ token: TOKEN, platform: 'android' }, { ...MESSAGE, category: 'reminder' })
     expect(request.channelId).toBe('reminders')
   })
+
+  test('a ring goes to the garage app’s New bookings channel with its own sound', () => {
+    const request = expoRequestMessage({ token: TOKEN, platform: 'android' }, { ...MESSAGE, urgency: 'normal', ring: true })
+    expect(request).toEqual({
+      to: TOKEN,
+      title: 'New booking',
+      body: 'Exterior Wash at 10:30 am',
+      data: { url: '/bookings/abc', tag: MESSAGE.tag, kind: 'new_booking' },
+      sound: 'new_booking.wav',
+      ttl: 14_400,
+      priority: 'high',
+      channelId: 'new-bookings',
+      interruptionLevel: 'time-sensitive',
+      collapseId: MESSAGE.tag,
+    })
+  })
+
+  test('anything else keeps the default sound and channel, with no kind', () => {
+    const request = expoRequestMessage({ token: TOKEN, platform: 'ios' }, { ...MESSAGE, ring: false })
+    expect(request.sound).toBe('default')
+    expect(request).not.toHaveProperty('channelId')
+    expect(request).not.toHaveProperty('interruptionLevel')
+    expect(request.data).toEqual({ url: '/bookings/abc', tag: MESSAGE.tag })
+  })
 })
 
 describe('what Expo’s answer means', () => {
