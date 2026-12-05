@@ -111,7 +111,7 @@ export async function getMyVendor(c: VendorsContext) {
     data: {
       ...vendor,
       garageBook: { enabled: env.garageBook },
-      // Enquiries (0087): on only with Garage Book on.
+      // Enquiries (0088): on only with Garage Book on.
       enquiries: { enabled: env.garageBook && env.enquiries },
     },
   })

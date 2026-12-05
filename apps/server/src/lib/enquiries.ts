@@ -1,5 +1,5 @@
 /**
- * Enquiries' rules (0087, modules/enquiries; ENQUIRIES-SPEC.md, 6 Dec 2026).
+ * Enquiries' rules (0088, modules/enquiries; ENQUIRIES-SPEC.md, 6 Dec 2026).
  * Pure, with the clock passed in. The apps hold the same lists and limits in
  * packages/core/src/enquiries.ts (enquiries.parity.test.ts keeps them in
  * step).

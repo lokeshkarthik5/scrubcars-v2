@@ -11,7 +11,7 @@ import {
 import { ENQUIRY_IMPORT_FIELDS } from '../../lib/enquiries-import.js'
 
 /**
- * Enquiries' requests (0087). Every body `.strict()`; the vendor is never in
+ * Enquiries' requests (0088). Every body `.strict()`; the vendor is never in
  * one (resolveTenant's alone).
  */
 

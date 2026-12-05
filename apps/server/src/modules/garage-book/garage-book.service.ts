@@ -91,7 +91,7 @@ function cleanPlate(plate: string | null | undefined): string | null {
   return text ? formatIndianPlate(text) : null
 }
 
-/** A held job's time refused by the garage's room (0087): the words "Book it" and a move both show. */
+/** A held job's time refused by the garage's room (0088): the words "Book it" and a move both show. */
 export function slotRefusal(refusal: GarageRefusal): AppError {
   if (refusal === 'closed') return new AppError(400, 'You’re closed that day. Pick another day.', 'GARAGE_CLOSED_THAT_DAY')
   if (refusal === 'paused') {
@@ -123,7 +123,7 @@ function ownJobView(viewer: Viewer, job: JobRow) {
     totalPaise: money(viewer, job.totalPaise),
     // 0074: where it came from ("From your link" on Today).
     origin: job.origin,
-    // 0087: booked from an enquiry, holding its Detlio slot for this long.
+    // 0088: booked from an enquiry, holding its Detlio slot for this long.
     enquiryId: job.enquiryId,
     holdsDetlioSlot: job.holdsDetlioSlot,
     durationMins: job.durationMins,
@@ -396,7 +396,7 @@ export const garageBookService = {
 
   /**
    * createJob's writes, in the caller's transaction. Enquiries' "Book it"
-   * (0087) runs it inside its own, after the capacity check, with `held`:
+   * (0088) runs it inside its own, after the capacity check, with `held`:
    * the job then holds its Detlio slot for `durationMins` and names the
    * enquiry it came from.
    */
@@ -506,7 +506,7 @@ export const garageBookService = {
   },
 
   async updateJob(viewer: Viewer, jobId: string, patch: UpdateJobInput, now = new Date()) {
-    // A job booked from an enquiry holds its Detlio slot (0087): what it held
+    // A job booked from an enquiry holds its Detlio slot (0088): what it held
     // before this edit, freed afterwards if it no longer holds it.
     let freed: { scheduledAt: Date; durationMins: number } | null = null
     const becameDone = await repo.transaction(async (tx) => {
@@ -1112,7 +1112,7 @@ export const garageBookService = {
       await expensesRepository.spent(vendorId, `${month}-01`, `${nextMonth(month)}-01`),
       await stockRepository.countItems(vendorId),
     ]
-    // Enquiries (0087): counts only, while it is on.
+    // Enquiries (0088): counts only, while it is on.
     const enquiries = env.enquiries ? await enquiriesRepository.adminCounts(vendorId) : null
     return {
       vendor: { id: vendor.id, name: vendor.businessName },

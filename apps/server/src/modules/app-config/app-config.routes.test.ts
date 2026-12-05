@@ -37,7 +37,7 @@ describe('GET /app-config', () => {
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(body).toEqual({
       success: true,
-      // garageBook (0072) and enquiries (0087): added; off unless set.
+      // garageBook (0072) and enquiries (0088): added; off unless set.
       data: {
         minVersion: null,
         latestVersion: null,
@@ -71,7 +71,7 @@ describe('GET /app-config', () => {
     expect(body.data.garageBook).toBe(true)
   })
 
-  test('says whether Enquiries is on, only ever with Garage Book on (0087)', async () => {
+  test('says whether Enquiries is on, only ever with Garage Book on (0088)', async () => {
     const before = { garageBook: envValues.garageBook, enquiries: envValues.enquiries }
     envValues.enquiries = true
     envValues.garageBook = false

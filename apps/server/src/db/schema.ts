@@ -5664,7 +5664,7 @@ export const garageClosureRequests = pgTable(
  * the garage may only keep a private team note on one
  * (garage_detlio_customer_notes), never a phone number. Detlio staff can
  * read all of it (admin's read-only view, logged). A walk-in never holds
- * Detlio slot capacity (decision 3), with one exception (Enquiries, 0087): a
+ * Detlio slot capacity (decision 3), with one exception (Enquiries, 0088): a
  * job booked from an enquiry "at the garage" has `holds_detlio_slot`, and
  * bookings.repository.ts listCapacityHolders counts it with the bookings.
  */
@@ -5770,7 +5770,7 @@ export const garageJobs = pgTable(
     // Where it came from (0074): added at the garage, booked on the garage's
     // own link ("From your link" on Today), or brought in from a paper book.
     origin: text('origin').$type<GarageJobOrigin>().default('walk_in').notNull(),
-    // Enquiries (0087): booked from an enquiry "at the garage", this job
+    // Enquiries (0088): booked from an enquiry "at the garage", this job
     // takes its time away from Detlio customers too, for `duration_mins`
     // (bookings.repository.ts listCapacityHolders). Every other walk-in is
     // false and never touches Detlio slots (decision 3).
@@ -6278,7 +6278,7 @@ export const garageMilestonesSeen = pgTable(
   (table) => [primaryKey({ columns: [table.vendorId, table.key] })]
 )
 
-// ─── Enquiries (0087, modules/enquiries) ─────────────────────────────────────
+// ─── Enquiries (0088, modules/enquiries) ─────────────────────────────────────
 
 export type EnquirySource =
   | 'instagram_dm'

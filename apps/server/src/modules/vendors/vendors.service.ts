@@ -1104,7 +1104,7 @@ export async function jobSlots(
       fitsInDay: true,
       fullSlots: 0,
       slots: [] as string[],
-      // Enquiries' "Book it" (0087) shows the booked-up times crossed out.
+      // Enquiries' "Book it" (0088) shows the booked-up times crossed out.
       ...(options.withTaken ? { taken: [] as string[] } : {}),
     }
   }

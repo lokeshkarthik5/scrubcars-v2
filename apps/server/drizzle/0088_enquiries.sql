@@ -1,7 +1,7 @@
 -- Enquiries, part A (modules/enquiries; ENQUIRIES-SPEC.md, 6 Dec 2026): one
 -- inbox in Garage Book for every enquiry a garage gets. In part A they are
 -- typed in by hand (a call, a walk-in, a referral) or brought in from an
--- Excel or CSV list; part B (0088) adds Instagram and WhatsApp messages into
+-- Excel or CSV list; part B (0089) adds Instagram and WhatsApp messages into
 -- the same two tables.
 --
 --   garage_enquiries          one person asking about a job

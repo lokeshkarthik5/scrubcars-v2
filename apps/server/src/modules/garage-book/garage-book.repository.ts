@@ -73,7 +73,7 @@ export interface JobRow {
   visitNumber: number
   /** Where it came from (0074): added at the garage, the garage's own link, or a paper book. */
   origin: GarageJobOrigin
-  /** 0087: booked from an enquiry, it holds its Detlio slot for durationMins. */
+  /** 0088: booked from an enquiry, it holds its Detlio slot for durationMins. */
   holdsDetlioSlot: boolean
   durationMins: number | null
   enquiryId: string | null
@@ -414,7 +414,7 @@ export const garageBookRepository = {
       createdBy: string | null
       doneAt: Date | null
       origin?: GarageJobOrigin
-      /** 0087: booked from an enquiry, holding its Detlio slot. */
+      /** 0088: booked from an enquiry, holding its Detlio slot. */
       holdsDetlioSlot?: boolean
       durationMins?: number
       enquiryId?: string
@@ -447,7 +447,7 @@ export const garageBookRepository = {
   },
 
   /**
-   * A job booked from an enquiry was cancelled (0087): the enquiry goes back
+   * A job booked from an enquiry was cancelled (0088): the enquiry goes back
    * to Follow up, unlinked from it, with a line in its thread saying so.
    */
   async enquiryJobCancelled(tx: Tx, vendorId: string, enquiryId: string, jobId: string, line: string) {
@@ -459,7 +459,7 @@ export const garageBookRepository = {
     await this.enquiryNote(tx, vendorId, enquiryId, line)
   },
 
-  /** A system line in an enquiry's thread (0087). */
+  /** A system line in an enquiry's thread (0088). */
   async enquiryNote(tx: Tx, vendorId: string, enquiryId: string, line: string) {
     await tx.execute(sql`
       INSERT INTO garage_enquiry_messages (vendor_id, enquiry_id, direction, channel, kind, body)

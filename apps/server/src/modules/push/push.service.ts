@@ -47,7 +47,7 @@ const log = logger.child({ module: 'push' })
 /** Who a notification is for. A future native-app sender takes the same. */
 /**
  * Who a message is for. A garage message goes to every seat's devices, or,
- * with `userId` (an enquiry given to one person, 0087), to that seat's only.
+ * with `userId` (an enquiry given to one person, 0088), to that seat's only.
  */
 export type PushRecipient =
   | { audience: 'customer'; userId: string }

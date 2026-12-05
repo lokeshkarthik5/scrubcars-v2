@@ -467,7 +467,7 @@ export const env = {
    */
   garageBook: (process.env.GARAGE_BOOK ?? '').trim().toLowerCase() === 'on',
   /**
-   * Enquiries (modules/enquiries, 0087): one inbox in Garage Book for the
+   * Enquiries (modules/enquiries, 0088): one inbox in Garage Book for the
    * people who asked but haven't booked (calls, walk-ins, Excel lists; part
    * B adds Instagram and WhatsApp). ENQUIRIES=on, and Garage Book must be on
    * too. While off every /vendors/me/book/enquiries route is a 404 before

@@ -386,7 +386,7 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       deleted_at: ist('st.deleted_at'),
     },
   },
-  // Enquiries (0087): the people who asked but haven't booked yet. Their
+  // Enquiries (0088): the people who asked but haven't booked yet. Their
   // threads stay in the app; the note and contact are here.
   garage_book_enquiries: {
     from: `garage_enquiries e

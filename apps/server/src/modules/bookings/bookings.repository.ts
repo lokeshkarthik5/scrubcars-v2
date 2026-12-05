@@ -427,7 +427,7 @@ export function holdsCapacity() {
 }
 
 /**
- * A Garage Book job booked from an enquiry "at the garage" (Enquiries, 0087)
+ * A Garage Book job booked from an enquiry "at the garage" (Enquiries, 0088)
  * holds the garage's room like a booking does, while it is booked or under
  * way, for its own `duration_mins` (an hour if ever unset). Every other
  * walk-in holds nothing (decision 3): `holds_detlio_slot` is false on them.
@@ -442,7 +442,7 @@ const garageJobMins = sql<number>`coalesce(${garageJobs.durationMins}, 60)`.mapW
  * The bookings that take up this garage's room on an IST day: every one
  * starting that day, plus the day before's in case one runs past midnight,
  * and the garage's own jobs that hold a slot (enquiries booked at the
- * garage, 0087), read the same way. Read with whichever executor the caller
+ * garage, 0088), read the same way. Read with whichever executor the caller
  * is in — the slot list reads it outside a transaction, the booking write
  * inside one. `excludeGarageJobId` is a held job being moved, which must not
  * count against its own new time.
@@ -492,7 +492,7 @@ export async function listCapacityHolders(
  * read each: the garage list's "Next free" (lib/next-free.ts) asks for up to
  * 20 garages a week ahead at once. Each day then keeps the rows that started
  * that day or the day before, exactly as listCapacityHolders reads one day.
- * The garages' own slot-holding jobs (0087) are among them.
+ * The garages' own slot-holding jobs (0088) are among them.
  */
 export async function listCapacityHoldersForVendors(
   vendorIds: string[],
@@ -547,7 +547,7 @@ export async function checkGarageCanTake(
     scheduledAt: Date
     durationMins: number
     excludeBookingId?: string
-    /** A garage job that holds a slot (0087), being moved: not counted against itself. */
+    /** A garage job that holds a slot (0088), being moved: not counted against itself. */
     excludeGarageJobId?: string
   }
 ): Promise<GarageRefusal | null> {
@@ -2065,7 +2065,7 @@ export const bookingsRepository = {
 
   /**
    * See checkGarageCanTake, for a caller already in a transaction: Garage
-   * Book's held jobs (Enquiries, 0087) re-check their time through here.
+   * Book's held jobs (Enquiries, 0088) re-check their time through here.
    */
   checkGarageCanTake(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

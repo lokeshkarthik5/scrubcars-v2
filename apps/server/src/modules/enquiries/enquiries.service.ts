@@ -77,7 +77,7 @@ import type {
 } from './enquiries.validation.js'
 
 /**
- * Enquiries (0087; ENQUIRIES-SPEC.md part A): the people who asked but
+ * Enquiries (0088; ENQUIRIES-SPEC.md part A): the people who asked but
  * haven't booked, in one inbox in Garage Book. Typed in by hand (a call, a
  * walk-in, a WhatsApp on the garage's own phone, a referral), or brought in
  * from an Excel or CSV list; followed up, given to someone, and turned into

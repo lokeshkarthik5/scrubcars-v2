@@ -1,5 +1,5 @@
 /**
- * A Garage Book job booked from an enquiry holds its Detlio slot (0087).
+ * A Garage Book job booked from an enquiry holds its Detlio slot (0088).
  * Editing one keeps that honest: a move is re-checked against the garage's
  * room (refused if taken meanwhile), and cancelling or moving one frees its
  * old time for the slot alerts and sends its enquiry back to Follow up.

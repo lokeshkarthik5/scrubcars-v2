@@ -162,7 +162,7 @@ export const pushRepository = {
    * while the garage is out of the Bin. A seat removed or suspended, or the
    * garage binned, and that device hears nothing more about it.
    */
-  /** Every seat's, or with `userId` that one seat's (0087). */
+  /** Every seat's, or with `userId` that one seat's (0088). */
   async listGarageSubscriptions(vendorId: string, userId?: string): Promise<SubscriptionRow[]> {
     const rows = await db.execute<SubscriptionRow>(sql`
       SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
@@ -272,7 +272,7 @@ export const pushRepository = {
    * on for this garage by someone who still holds an active seat there, while
    * the garage is out of the Bin.
    */
-  /** Every seat's, or with `userId` that one seat's (0087). */
+  /** Every seat's, or with `userId` that one seat's (0088). */
   async listGarageDevices(vendorId: string, userId?: string): Promise<DeviceRow[]> {
     const rows = await db.execute<DeviceRow>(sql`
       SELECT pd.id, pd.token, pd.platform

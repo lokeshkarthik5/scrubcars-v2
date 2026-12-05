@@ -224,7 +224,7 @@ vendorsRoutes.route('/me/reviews', garageReviewRoutes)
 // the owner seat's. Every route a 404 while GARAGE_BOOK is off.
 vendorsRoutes.route('/me/book', garageBookRoutes)
 
-// Enquiries (0087): the people who asked but haven't booked, inside Garage
+// Enquiries (0088): the people who asked but haven't booked, inside Garage
 // Book. Every route a 404 unless GARAGE_BOOK and ENQUIRIES are both on.
 vendorsRoutes.route('/me/book/enquiries', enquiriesRoutes)
 

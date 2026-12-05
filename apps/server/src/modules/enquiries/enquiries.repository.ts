@@ -14,7 +14,7 @@ import { OPEN_STATUSES } from '../../lib/enquiries.js'
 import { num, type Tx } from '../garage-book/garage-book.repository.js'
 
 /**
- * Enquiries' reads and writes (0087). Every read is scoped to the garage
+ * Enquiries' reads and writes (0088). Every read is scoped to the garage
  * resolveTenant produced, and one runs at a time (never Promise.all: see
  * one-read-at-a-time.test.ts).
  */

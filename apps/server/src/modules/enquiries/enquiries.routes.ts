@@ -24,7 +24,7 @@ import {
 } from './enquiries.validation.js'
 
 /**
- * Enquiries (0087), at /api/v1/vendors/me/book/enquiries. Every route a 404
+ * Enquiries (0088), at /api/v1/vendors/me/book/enquiries. Every route a 404
  * before auth unless both GARAGE_BOOK and ENQUIRIES are on.
  *
  * Any seat (`seat`) works the inbox: adds, follows up, gives to someone,
