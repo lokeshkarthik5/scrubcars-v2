@@ -2764,3 +2764,37 @@ export const OWN_LINK = {
   /** The Detlio customer's paid, finished booking a month ago. */
   priorBooking: id(8607),
 } as const
+
+/**
+ * Enquiries part B: Instagram and WhatsApp (0089; ids 8700–8799, phones
+ * 90000087xx). Two garages of their own, both in the Enquiries pilot, each
+ * with an owner seat and one service, pinned far from every other fixture:
+ *
+ *   open    open 00:00–23:59 every day (so no closed-hours reply gets in the
+ *           way), Instagram account `igAccount` and WhatsApp number
+ *           `waPhoneId` (WABA `waba`) connected by the spec
+ *   closed  closed every day, Instagram account `igAccount`: the
+ *           closed-hours reply, then Meta's data deletion
+ *
+ * Meta's side is the API's own fake (META_FAKE, .env.e2e). Only
+ * specs/vendors/enquiries-channels-api.spec.ts uses them; the contacts it
+ * makes carry ids stamped per try.
+ */
+export const CHANNELS = {
+  // Guwahati: over 900 km from every other fixture.
+  pin: { lat: 26.14, lng: 91.74 },
+  open: {
+    owner: { id: id(8700), phone: '9000008700', name: 'Channel Owner Charu' },
+    garage: { id: id(8710), name: 'Channel Car Care' },
+    wash: { id: id(8720), name: 'Channel Foam Wash', price: '600.00', durationMins: 60 },
+    igAccount: '17841487000000010',
+    waba: '1087000000000010',
+    waPhoneId: '1087000000000011',
+  },
+  closed: {
+    owner: { id: id(8701), phone: '9000008701', name: 'Closed Owner Kavin' },
+    garage: { id: id(8711), name: 'Shut Shop Detailing' },
+    wash: { id: id(8721), name: 'Shut Shop Wash', price: '450.00', durationMins: 45 },
+    igAccount: '17841487000000020',
+  },
+} as const

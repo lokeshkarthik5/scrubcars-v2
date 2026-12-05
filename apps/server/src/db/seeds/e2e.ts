@@ -157,6 +157,7 @@ import {
   GOOGLE_RATINGS,
   PHOTO_ORDER,
   ENQUIRIES,
+  CHANNELS,
   OWN_LINK,
 } from './e2e-ids.js'
 import { hashPassword } from '../../lib/passwords.js'
@@ -4828,6 +4829,8 @@ async function main() {
   await seedEnquiryRows()
   console.log('[e2e-seed] online payment fee…')
   await seedOwnLinkRows()
+  console.log('[e2e-seed] enquiry channels…')
+  await seedChannelRows()
   console.log('[e2e-seed] done')
   process.exit(0)
 }
@@ -5351,6 +5354,8 @@ async function seedEnquiryRows() {
     lat: E.pin.lat, lng: E.pin.lng, geoSource: 'map_pin', geoConfirmedAt: now,
     vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 1, slotIntervalMins: 30,
     status: 'active', isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+    // In the Enquiries pilot (0089): every Enquiries route is a 404 for a garage that isn't.
+    enquiriesEnabled: true,
   })
   await db.insert(userMemberMapping).values([
     { vendorId: E.garage.id, userId: E.owner.id, role: 'vendor_admin' as const, status: 'active' as const },
@@ -5372,6 +5377,47 @@ async function seedEnquiryRows() {
     completedAt: daysAgo(10),
     payment: { status: 'paid', txnId: 'pay_e2e_enquiries_paid_before', gatewayMode: 'fake', paidAt: daysAgo(11) },
   })
+}
+
+/**
+ * Enquiries part B (CHANNELS, ids 8700–8799, phones 90000087xx): see
+ * CHANNELS in e2e-ids.ts. Two garages in the Enquiries pilot, one open round
+ * the clock and one closed every day, each with its owner and one service.
+ * Their Instagram and WhatsApp are connected by the spec, through the fake.
+ */
+async function seedChannelRows() {
+  const C = CHANNELS
+  const shops = [C.open, C.closed]
+  await db.insert(users).values(
+    shops.map((shop) => ({
+      id: shop.owner.id, name: shop.owner.name, phone: shop.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const,
+    }))
+  )
+  await db.insert(vendors).values(
+    shops.map((shop, i) => ({
+      id: shop.garage.id, ownerId: shop.owner.id, businessName: shop.garage.name, phone: shop.owner.phone,
+      address: `87${i}, Channel Road, Guwahati`, city: 'Guwahati', pincode: '781001',
+      lat: C.pin.lat + i * 0.01, lng: C.pin.lng, geoSource: 'map_pin' as const, geoConfirmedAt: now,
+      vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 2, slotIntervalMins: 30,
+      status: 'active' as const, isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+      enquiriesEnabled: true,
+    }))
+  )
+  await db.insert(userMemberMapping).values(
+    shops.map((shop) => ({ vendorId: shop.garage.id, userId: shop.owner.id, role: 'vendor_admin' as const, status: 'active' as const }))
+  )
+  await db.insert(vendorWorkingHours).values([
+    ...hoursFor(C.open.garage.id, '00:00:00', '23:59:00'),
+    ...hoursFor(C.closed.garage.id, '09:00:00', '19:00:00').map((day) => ({ ...day, isClosed: true })),
+  ])
+  await db.insert(services).values(
+    shops.map((shop) => ({
+      id: shop.wash.id, vendorId: shop.garage.id, name: shop.wash.name, description: 'An enquiry channels fixture service.',
+      category: 'car_wash' as const, pricingType: 'flat' as const, price: shop.wash.price,
+      durationMins: shop.wash.durationMins, isActive: true,
+    }))
+  )
 }
 
 /**

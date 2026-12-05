@@ -362,6 +362,8 @@ test.describe('enquiries API', () => {
     expect(link.url).toContain(`/book/${ENQUIRIES.garage.id}?`)
     expect(link.url).toContain(`service=${ENQUIRIES.wash.id}`)
     expect(link.url).toContain(`date=${day}`)
+    // Signed (0087): the booking it makes is charged the online fee, not commission.
+    expect(link.url).toContain('own=')
     expect(link.whatsAppUrl).toContain(`wa.me/91${ENQUIRIES.paidBefore.phone}`)
     expect(link.message).toContain(link.url)
     expect(link.enquiry.status).toBe('replied')
