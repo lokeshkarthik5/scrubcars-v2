@@ -1,4 +1,4 @@
-import { isAnyPushEnabled } from '../../lib/env.js'
+import { env, isAnyPushEnabled } from '../../lib/env.js'
 import { AppError } from '../../lib/errors.js'
 import {
   DEFAULT_INTERVAL_DAYS,
@@ -28,10 +28,14 @@ import {
   type JobPayment,
   type JobStatus,
 } from '../../lib/garage-book.js'
+import { DEFAULT_JOB_MINS, jobCancelledLine, jobMovedLine } from '../../lib/enquiries.js'
 import { addDays, istDateKey } from '../../lib/ist.js'
 import { logger } from '../../lib/logger.js'
 import { buildXlsx } from '../../lib/xlsx.js'
+import { bookingsRepository, type GarageRefusal } from '../bookings/bookings.repository.js'
 import { pushService } from '../push/push.service.js'
+import { slotAlertsService } from '../slot-alerts/slot-alerts.service.js'
+import { enquiriesRepository } from '../enquiries/enquiries.repository.js'
 import { garageBookRepository as repo, type CarRow, type DetlioJobRow, type JobRow, type Tx } from './garage-book.repository.js'
 import type {
   CarInput,
@@ -87,6 +91,15 @@ function cleanPlate(plate: string | null | undefined): string | null {
   return text ? formatIndianPlate(text) : null
 }
 
+/** A held job's time refused by the garage's room (0087): the words "Book it" and a move both show. */
+export function slotRefusal(refusal: GarageRefusal): AppError {
+  if (refusal === 'closed') return new AppError(400, 'You’re closed that day. Pick another day.', 'GARAGE_CLOSED_THAT_DAY')
+  if (refusal === 'paused') {
+    return new AppError(409, 'New bookings are paused. Resume them in Settings first.', 'GARAGE_PAUSED')
+  }
+  return new AppError(409, 'That time was just taken. Pick another.', 'ENQUIRY_SLOT_TAKEN')
+}
+
 function ownJobView(viewer: Viewer, job: JobRow) {
   return {
     source: 'own' as const,
@@ -110,6 +123,10 @@ function ownJobView(viewer: Viewer, job: JobRow) {
     totalPaise: money(viewer, job.totalPaise),
     // 0074: where it came from ("From your link" on Today).
     origin: job.origin,
+    // 0087: booked from an enquiry, holding its Detlio slot for this long.
+    enquiryId: job.enquiryId,
+    holdsDetlioSlot: job.holdsDetlioSlot,
+    durationMins: job.durationMins,
   }
 }
 
@@ -365,90 +382,110 @@ export const garageBookService = {
     const scheduledAt = new Date(input.scheduledAt)
     checkWhen(scheduledAt, now)
 
-    const result = await repo.transaction(async (tx) => {
-      await repo.lockClientId(tx, viewer.vendorId, input.clientId)
-      const existing = await repo.jobByClientId(viewer.vendorId, input.clientId, tx)
-      if (existing) return { jobId: existing.id, created: false }
+    const result = await repo.transaction((tx) => this.writeJob(tx, viewer, input, now))
+    return this.afterWrite(viewer, result)
+  },
 
-      // Who it is for: one of the garage's own customers, or a new one.
-      let customerId: string
-      if ('id' in input.customer) {
-        const ref = parseCustomerRef(input.customer.id) ?? parseCustomerRef(`own:${input.customer.id}`)
-        // A walk-in is only ever for the garage's own customer: a Detlio
-        // customer coming in off Detlio would go round the booking.
-        if (!ref || ref.kind !== 'own') notFound()
-        const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
-        if (!customer) notFound()
-        customerId = customer.id
-      } else {
-        const typedPhone = normalisePhone(input.customer.phone)
-        if (typedPhone) await repo.lockPhone(tx, viewer.vendorId, typedPhone)
-        const known = typedPhone ? await repo.ownCustomerByPhone(tx, viewer.vendorId, typedPhone) : null
-        if (known) customerId = known.id
-        else {
-          const plate = cleanPlate(input.customer.plate)
-          const label = input.customer.name?.trim() || plate || carLabel(input.customer) || 'Walk-in'
-          const created = await repo.insertCustomer(tx, {
-            vendorId: viewer.vendorId,
-            name: label.slice(0, GARAGE_BOOK_LIMITS.nameMax),
-            phone: typedPhone,
-          })
-          customerId = created.id
-        }
-      }
-
-      // Which car: one of theirs, the one with this plate, or a new one.
-      const cars = (await repo.cars([customerId], tx)).get(customerId) ?? []
-      let carId: string | null = null
-      if (input.carId) {
-        if (!cars.some((car) => car.id === input.carId)) notFound('Car')
-        carId = input.carId
-      } else if (!('id' in input.customer) && (input.customer.plate || input.customer.make || input.customer.model)) {
-        const plate = cleanPlate(input.customer.plate)
-        const same = plate ? cars.find((car) => car.plate && plateKey(car.plate) === plateKey(plate)) : undefined
-        carId =
-          same?.id ??
-          (
-            await repo.insertCar(tx, {
-              vendorId: viewer.vendorId,
-              garageCustomerId: customerId,
-              plate,
-              make: input.customer.make?.trim() || null,
-              model: input.customer.model?.trim() || null,
-            })
-          ).id
-      } else if (cars.length === 1) {
-        carId = cars[0]!.id
-      }
-
-      const lines = await resolveLines(viewer.vendorId, input.lines)
-      const totalPaise = total(lines)
-      const status: JobStatus = input.status
-      const job = await repo.insertJob(
-        tx,
-        {
-          vendorId: viewer.vendorId,
-          clientId: input.clientId,
-          garageCustomerId: customerId,
-          carId,
-          scheduledAt,
-          status,
-          paymentMethod: input.payment,
-          totalPaise,
-          remindInDays: input.remindInDays ?? null,
-          createdBy: viewer.userId,
-          doneAt: status === 'done' ? now : null,
-        },
-        lines
-      )
-      await syncOwed(tx, viewer, { id: job.id, garageCustomerId: customerId, status, payment: input.payment, totalPaise })
-      return { jobId: job.id, created: true }
-    })
-
+  /** What createJob answers once its transaction is in: the job as the book shows it. */
+  async afterWrite(viewer: Viewer, result: { jobId: string; created: boolean }) {
     const job = await repo.job(viewer.vendorId, result.jobId)
     if (!job) notFound('Job')
     const finished = result.created && job.status === 'done' ? await this.afterDone(viewer, job) : {}
     return { job: { ...ownJobView(viewer, job), ...finished }, created: result.created }
+  },
+
+  /**
+   * createJob's writes, in the caller's transaction. Enquiries' "Book it"
+   * (0087) runs it inside its own, after the capacity check, with `held`:
+   * the job then holds its Detlio slot for `durationMins` and names the
+   * enquiry it came from.
+   */
+  async writeJob(
+    tx: Tx,
+    viewer: Viewer,
+    input: CreateJobInput,
+    now: Date,
+    held?: { durationMins: number; enquiryId: string }
+  ): Promise<{ jobId: string; created: boolean; garageCustomerId: string }> {
+    const scheduledAt = new Date(input.scheduledAt)
+    await repo.lockClientId(tx, viewer.vendorId, input.clientId)
+    const existing = await repo.jobByClientId(viewer.vendorId, input.clientId, tx)
+    if (existing) return { jobId: existing.id, created: false, garageCustomerId: existing.garageCustomerId }
+
+    // Who it is for: one of the garage's own customers, or a new one.
+    let customerId: string
+    if ('id' in input.customer) {
+      const ref = parseCustomerRef(input.customer.id) ?? parseCustomerRef(`own:${input.customer.id}`)
+      // A walk-in is only ever for the garage's own customer: a Detlio
+      // customer coming in off Detlio would go round the booking.
+      if (!ref || ref.kind !== 'own') notFound()
+      const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
+      if (!customer) notFound()
+      customerId = customer.id
+    } else {
+      const typedPhone = normalisePhone(input.customer.phone)
+      if (typedPhone) await repo.lockPhone(tx, viewer.vendorId, typedPhone)
+      const known = typedPhone ? await repo.ownCustomerByPhone(tx, viewer.vendorId, typedPhone) : null
+      if (known) customerId = known.id
+      else {
+        const plate = cleanPlate(input.customer.plate)
+        const label = input.customer.name?.trim() || plate || carLabel(input.customer) || 'Walk-in'
+        const created = await repo.insertCustomer(tx, {
+          vendorId: viewer.vendorId,
+          name: label.slice(0, GARAGE_BOOK_LIMITS.nameMax),
+          phone: typedPhone,
+        })
+        customerId = created.id
+      }
+    }
+
+    // Which car: one of theirs, the one with this plate, or a new one.
+    const cars = (await repo.cars([customerId], tx)).get(customerId) ?? []
+    let carId: string | null = null
+    if (input.carId) {
+      if (!cars.some((car) => car.id === input.carId)) notFound('Car')
+      carId = input.carId
+    } else if (!('id' in input.customer) && (input.customer.plate || input.customer.make || input.customer.model)) {
+      const plate = cleanPlate(input.customer.plate)
+      const same = plate ? cars.find((car) => car.plate && plateKey(car.plate) === plateKey(plate)) : undefined
+      carId =
+        same?.id ??
+        (
+          await repo.insertCar(tx, {
+            vendorId: viewer.vendorId,
+            garageCustomerId: customerId,
+            plate,
+            make: input.customer.make?.trim() || null,
+            model: input.customer.model?.trim() || null,
+          })
+        ).id
+    } else if (cars.length === 1) {
+      carId = cars[0]!.id
+    }
+
+    const lines = await resolveLines(viewer.vendorId, input.lines)
+    const totalPaise = total(lines)
+    const status: JobStatus = input.status
+    const job = await repo.insertJob(
+      tx,
+      {
+        vendorId: viewer.vendorId,
+        clientId: input.clientId,
+        garageCustomerId: customerId,
+        carId,
+        scheduledAt,
+        status,
+        paymentMethod: input.payment,
+        totalPaise,
+        remindInDays: input.remindInDays ?? null,
+        createdBy: viewer.userId,
+        doneAt: status === 'done' ? now : null,
+        ...(held ? { holdsDetlioSlot: true, durationMins: held.durationMins, enquiryId: held.enquiryId } : {}),
+      },
+      lines
+    )
+    await syncOwed(tx, viewer, { id: job.id, garageCustomerId: customerId, status, payment: input.payment, totalPaise })
+    return { jobId: job.id, created: true, garageCustomerId: customerId }
   },
 
   /**
@@ -469,12 +506,14 @@ export const garageBookService = {
   },
 
   async updateJob(viewer: Viewer, jobId: string, patch: UpdateJobInput, now = new Date()) {
+    // A job booked from an enquiry holds its Detlio slot (0087): what it held
+    // before this edit, freed afterwards if it no longer holds it.
+    let freed: { scheduledAt: Date; durationMins: number } | null = null
     const becameDone = await repo.transaction(async (tx) => {
       // Locked before it is read, so two edits at once can't write back a stale status.
       await repo.lockJob(tx, jobId)
       const job = await repo.job(viewer.vendorId, jobId, tx)
       if (!job) notFound('Job')
-      await repo.lockCustomer(tx, job.garageCustomerId)
       // A finished or cancelled job's money is settled: its payment and lines stay as they were
       // (a paid-back record may already stand against a Pay later job).
       const settled = job.status === 'done' || job.status === 'cancelled'
@@ -494,6 +533,29 @@ export const garageBookService = {
         scheduledAt = new Date(patch.scheduledAt)
         checkWhen(scheduledAt, now)
       }
+      const holding = job.holdsDetlioSlot && (job.status === 'booked' || job.status === 'in_progress')
+      const stillHolding = job.holdsDetlioSlot && (status === 'booked' || status === 'in_progress')
+      const moved = scheduledAt !== undefined && scheduledAt.getTime() !== job.scheduledAt.getTime()
+      if (stillHolding && moved) {
+        // Its new time must have room for it, as a Detlio booking's would.
+        const refusal = await bookingsRepository.checkGarageCanTake(tx, {
+          vendorId: viewer.vendorId,
+          scheduledAt: scheduledAt!,
+          durationMins: job.durationMins ?? DEFAULT_JOB_MINS,
+          excludeGarageJobId: job.id,
+        })
+        if (refusal) throw slotRefusal(refusal)
+      }
+      // After the day's room (lock order: job → vendor-day → customer, as "Book it" takes them).
+      await repo.lockCustomer(tx, job.garageCustomerId)
+      if (holding && (!stillHolding || moved)) {
+        freed = { scheduledAt: job.scheduledAt, durationMins: job.durationMins ?? DEFAULT_JOB_MINS }
+      }
+      if (job.enquiryId && status === 'cancelled' && job.status !== 'cancelled') {
+        await repo.enquiryJobCancelled(tx, viewer.vendorId, job.enquiryId, job.id, jobCancelledLine(job.scheduledAt))
+      } else if (job.enquiryId && moved && status !== 'cancelled') {
+        await repo.enquiryNote(tx, viewer.vendorId, job.enquiryId, jobMovedLine(scheduledAt!))
+      }
       if (patch.lines) await repo.replaceLines(tx, job.id, lines)
       await repo.updateJob(tx, viewer.vendorId, job.id, {
         status,
@@ -505,6 +567,11 @@ export const garageBookService = {
       await syncOwed(tx, viewer, { id: job.id, garageCustomerId: job.garageCustomerId, status, payment, totalPaise })
       return job.status !== 'done' && status === 'done'
     })
+    // After the commit, so the re-check sees the time free (never fails the edit).
+    if (freed) {
+      const was = freed as { scheduledAt: Date; durationMins: number }
+      slotAlertsService.capacityFreed({ vendorId: viewer.vendorId, ...was }, 'garage_job_freed')
+    }
     const job = await repo.job(viewer.vendorId, jobId)
     if (!job) notFound('Job')
     const finished = becameDone ? await this.afterDone(viewer, job) : {}
@@ -1045,6 +1112,8 @@ export const garageBookService = {
       await expensesRepository.spent(vendorId, `${month}-01`, `${nextMonth(month)}-01`),
       await stockRepository.countItems(vendorId),
     ]
+    // Enquiries (0087): counts only, while it is on.
+    const enquiries = env.enquiries ? await enquiriesRepository.adminCounts(vendorId) : null
     return {
       vendor: { id: vendor.id, name: vendor.businessName },
       counts: customers.counts,
@@ -1056,6 +1125,7 @@ export const garageBookService = {
       team: { members: teamCount },
       expenses: { month, count: spent.count, spentPaise: spent.totalPaise },
       stock: { items: stock.items, low: stock.low },
+      enquiries,
     }
   },
 }

@@ -11,6 +11,7 @@ import {
   bookings,
   discountRedemptions,
   discounts,
+  garageJobs,
   jobPhotos,
   payments,
   receiptCounters,
@@ -426,15 +427,30 @@ export function holdsCapacity() {
 }
 
 /**
+ * A Garage Book job booked from an enquiry "at the garage" (Enquiries, 0087)
+ * holds the garage's room like a booking does, while it is booked or under
+ * way, for its own `duration_mins` (an hour if ever unset). Every other
+ * walk-in holds nothing (decision 3): `holds_detlio_slot` is false on them.
+ */
+function heldByGarageJob() {
+  return and(eq(garageJobs.holdsDetlioSlot, true), inArray(garageJobs.status, ['booked', 'in_progress']))
+}
+
+const garageJobMins = sql<number>`coalesce(${garageJobs.durationMins}, 60)`.mapWith(Number)
+
+/**
  * The bookings that take up this garage's room on an IST day: every one
- * starting that day, plus the day before's in case one runs past midnight.
- * Read with whichever executor the caller is in — the slot list reads it
- * outside a transaction, the booking write inside one.
+ * starting that day, plus the day before's in case one runs past midnight,
+ * and the garage's own jobs that hold a slot (enquiries booked at the
+ * garage, 0087), read the same way. Read with whichever executor the caller
+ * is in — the slot list reads it outside a transaction, the booking write
+ * inside one. `excludeGarageJobId` is a held job being moved, which must not
+ * count against its own new time.
  */
 export async function listCapacityHolders(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   executor: PgTransaction<any, any, any> | typeof db,
-  params: { vendorId: string; date: string; excludeBookingId?: string }
+  params: { vendorId: string; date: string; excludeBookingId?: string; excludeGarageJobId?: string }
 ): Promise<BusyInterval[]> {
   const from = istDayBounds(addDaysToDateKey(params.date, -1)).start
   const to = istDayBounds(params.date).end
@@ -454,14 +470,29 @@ export async function listCapacityHolders(
       )
     )
 
-  return rows
+  // One read after the other, never together (one-read-at-a-time.test.ts).
+  const held = await executor
+    .select({ start: garageJobs.scheduledAt, durationMins: garageJobMins })
+    .from(garageJobs)
+    .where(
+      and(
+        eq(garageJobs.vendorId, params.vendorId),
+        heldByGarageJob(),
+        params.excludeGarageJobId ? ne(garageJobs.id, params.excludeGarageJobId) : undefined,
+        sql`${garageJobs.scheduledAt} >= ${from.toISOString()}::timestamptz`,
+        sql`${garageJobs.scheduledAt} < ${to.toISOString()}::timestamptz`
+      )
+    )
+
+  return [...rows, ...held]
 }
 
 /**
  * The same capacity holders for several garages over a range of days, in one
- * read: the garage list's "Next free" (lib/next-free.ts) asks for up to 20
- * garages a week ahead at once. Each day then keeps the rows that started
+ * read each: the garage list's "Next free" (lib/next-free.ts) asks for up to
+ * 20 garages a week ahead at once. Each day then keeps the rows that started
  * that day or the day before, exactly as listCapacityHolders reads one day.
+ * The garages' own slot-holding jobs (0087) are among them.
  */
 export async function listCapacityHoldersForVendors(
   vendorIds: string[],
@@ -469,7 +500,7 @@ export async function listCapacityHoldersForVendors(
   to: Date
 ): Promise<Array<BusyInterval & { vendorId: string }>> {
   if (vendorIds.length === 0) return []
-  return db
+  const rows = await db
     .select({ vendorId: bookings.vendorId, start: bookings.scheduledAt, durationMins: bookings.durationMins })
     .from(bookings)
     .where(
@@ -480,6 +511,18 @@ export async function listCapacityHoldersForVendors(
         sql`${bookings.scheduledAt} < ${to.toISOString()}::timestamptz`
       )
     )
+  const held = await db
+    .select({ vendorId: garageJobs.vendorId, start: garageJobs.scheduledAt, durationMins: garageJobMins })
+    .from(garageJobs)
+    .where(
+      and(
+        inArray(garageJobs.vendorId, vendorIds),
+        heldByGarageJob(),
+        sql`${garageJobs.scheduledAt} >= ${from.toISOString()}::timestamptz`,
+        sql`${garageJobs.scheduledAt} < ${to.toISOString()}::timestamptz`
+      )
+    )
+  return [...rows, ...held]
 }
 
 /** Why a garage would not take a booking at the moment it is written. */
@@ -504,6 +547,8 @@ export async function checkGarageCanTake(
     scheduledAt: Date
     durationMins: number
     excludeBookingId?: string
+    /** A garage job that holds a slot (0087), being moved: not counted against itself. */
+    excludeGarageJobId?: string
   }
 ): Promise<GarageRefusal | null> {
   const date = getDateKeyFromScheduledAt(params.scheduledAt)
@@ -542,6 +587,7 @@ export async function checkGarageCanTake(
     vendorId: params.vendorId,
     date,
     excludeBookingId: params.excludeBookingId,
+    excludeGarageJobId: params.excludeGarageJobId,
   })
 
   return hasCapacity(params.scheduledAt, {
@@ -2015,6 +2061,18 @@ export const bookingsRepository = {
   /** See listCapacityHoldersForVendors: several garages, several days, one read. */
   listCapacityHoldersForVendors(vendorIds: string[], from: Date, to: Date) {
     return listCapacityHoldersForVendors(vendorIds, from, to)
+  },
+
+  /**
+   * See checkGarageCanTake, for a caller already in a transaction: Garage
+   * Book's held jobs (Enquiries, 0087) re-check their time through here.
+   */
+  checkGarageCanTake(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tx: PgTransaction<any, any, any>,
+    params: Parameters<typeof checkGarageCanTake>[1]
+  ) {
+    return checkGarageCanTake(tx, params)
   },
 
   /** See listCapacityHolders: the bookings taking up the garage's room that day. */

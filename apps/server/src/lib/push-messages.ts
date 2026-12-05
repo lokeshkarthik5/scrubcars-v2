@@ -15,6 +15,7 @@
  */
 import { bookingTypeLabel, isBookingType } from './booking-types.js'
 import { formatComplaintNumber } from './complaints.js'
+import { bookedPushBody, enquiryPath, FOLLOW_UP_PUSH } from './enquiries.js'
 import { BANK_DAYS, CREDIT_PATH, MY_COMPLAINTS_PATH, REPORT_REWARD_BODY, reportRewardTitle, rupees } from './home-updates.js'
 import { serviceLabelOf } from './home-cards.js'
 import { istDateKey, istSlotShortLabel, istTimeLabel } from './ist.js'
@@ -849,4 +850,34 @@ export function garageLuxuryDecision(decision: 'approve' | 'more' | 'decline' | 
     remove: { title: 'Your Luxury specialist badge was removed', body: 'Open Luxury car specialist to see why.' },
   }[decision]
   return message({ ...words, url: GARAGE_LUXURY_PATH, tag: 'luxury-specialist' })
+}
+
+// ─── Enquiries (0087) ────────────────────────────────────────────────────────
+
+/**
+ * An enquiry's follow-up came due. The same words for every one: never the
+ * customer's name, phone, car or what they asked for.
+ */
+export function garageEnquiryFollowUp(enquiryId: string): PushMessage {
+  return message({ ...FOLLOW_UP_PUSH, url: enquiryPath(enquiryId), tag: `enquiry-${enquiryId}` })
+}
+
+/** An enquiry was given to this seat ("Give to"). */
+export function garageEnquiryGiven(enquiryId: string): PushMessage {
+  return message({
+    title: 'An enquiry for you',
+    body: 'Open it to call or message them.',
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
+}
+
+/** An enquiry was booked at the garage with this seat on the job: the time only. */
+export function garageEnquiryBooked(enquiryId: string, at: Date, now: Date): PushMessage {
+  return message({
+    title: 'A job for you',
+    body: bookedPushBody(at, now),
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
 }

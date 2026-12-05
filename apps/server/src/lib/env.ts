@@ -467,6 +467,15 @@ export const env = {
    */
   garageBook: (process.env.GARAGE_BOOK ?? '').trim().toLowerCase() === 'on',
   /**
+   * Enquiries (modules/enquiries, 0087): one inbox in Garage Book for the
+   * people who asked but haven't booked (calls, walk-ins, Excel lists; part
+   * B adds Instagram and WhatsApp). ENQUIRIES=on, and Garage Book must be on
+   * too. While off every /vendors/me/book/enquiries route is a 404 before
+   * auth, the follow-up sweep reads nothing, and GET /vendors/me and
+   * /app-config say `enquiries` is off, so the apps show nothing of it.
+   */
+  enquiries: (process.env.ENQUIRIES ?? '').trim().toLowerCase() === 'on',
+  /**
    * The customer site Garage Book's public pages live on (0074): a bill at
    * `<site>/b/<token>`, a garage's booking page at `<site>/g/<slug>`, and a
    * garage's Detlio page at `<site>/garage/<id>`. GARAGE_BOOK_SITE_URL,

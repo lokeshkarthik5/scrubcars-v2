@@ -1058,7 +1058,7 @@ export async function jobSlots(
     jobsPerDay: number | null
   },
   job: { date: string; bookingType: BookingTypeForSlots; durationMins: number; serviceIds: string[] },
-  options: { excludeBookingId?: string } = {}
+  options: { excludeBookingId?: string; withTaken?: boolean } = {}
 ) {
   const durationMins = job.durationMins
   const dayOfWeek = getDayOfWeekFromDate(job.date)
@@ -1104,6 +1104,8 @@ export async function jobSlots(
       fitsInDay: true,
       fullSlots: 0,
       slots: [] as string[],
+      // Enquiries' "Book it" (0087) shows the booked-up times crossed out.
+      ...(options.withTaken ? { taken: [] as string[] } : {}),
     }
   }
 
@@ -1138,6 +1140,7 @@ export async function jobSlots(
     fitsInDay: allDay.length > 0,
     fullSlots: noticed.length - slots.length,
     slots,
+    ...(options.withTaken ? { taken: noticed.filter((slot) => !slots.includes(slot)) } : {}),
   }
 }
 

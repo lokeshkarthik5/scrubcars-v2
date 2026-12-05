@@ -162,7 +162,8 @@ export const pushRepository = {
    * while the garage is out of the Bin. A seat removed or suspended, or the
    * garage binned, and that device hears nothing more about it.
    */
-  async listGarageSubscriptions(vendorId: string): Promise<SubscriptionRow[]> {
+  /** Every seat's, or with `userId` that one seat's (0087). */
+  async listGarageSubscriptions(vendorId: string, userId?: string): Promise<SubscriptionRow[]> {
     const rows = await db.execute<SubscriptionRow>(sql`
       SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
         FROM push_subscriptions ps
@@ -174,6 +175,7 @@ export const pushRepository = {
         JOIN vendors v ON v.id = ps.vendor_id
        WHERE ps.vendor_id = ${vendorId}
          AND ps.audience = 'garage'
+         AND ${userId ? sql`ps.user_id = ${userId}` : sql`true`}
          AND ${NOT_IN_BIN}
     `)
     return Array.from(rows)
@@ -270,7 +272,8 @@ export const pushRepository = {
    * on for this garage by someone who still holds an active seat there, while
    * the garage is out of the Bin.
    */
-  async listGarageDevices(vendorId: string): Promise<DeviceRow[]> {
+  /** Every seat's, or with `userId` that one seat's (0087). */
+  async listGarageDevices(vendorId: string, userId?: string): Promise<DeviceRow[]> {
     const rows = await db.execute<DeviceRow>(sql`
       SELECT pd.id, pd.token, pd.platform
         FROM push_devices pd
@@ -282,6 +285,7 @@ export const pushRepository = {
         JOIN vendors v ON v.id = pd.vendor_id
        WHERE pd.vendor_id = ${vendorId}
          AND pd.audience = 'garage'
+         AND ${userId ? sql`pd.user_id = ${userId}` : sql`true`}
          AND ${NOT_IN_BIN}
     `)
     return Array.from(rows)

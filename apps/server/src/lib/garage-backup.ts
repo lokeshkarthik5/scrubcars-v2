@@ -44,7 +44,7 @@ export const BACKUP_GROUPS = [
   { key: 'bookings', label: 'Bookings', short: 'Bookings' },
   { key: 'reviews', label: 'Reviews', short: 'Reviews' },
   { key: 'payouts', label: 'Payouts', short: 'Payouts' },
-  { key: 'garage_book', label: 'Garage Book: customers, bills, expenses, stock', short: 'Garage Book' },
+  { key: 'garage_book', label: 'Garage Book: customers, bills, expenses, stock, enquiries', short: 'Garage Book' },
   { key: 'documents', label: 'Documents (links)', short: 'Documents' },
 ] as const
 
@@ -411,6 +411,31 @@ export const BACKUP_TABLES = [
       col('supplier_name', 'Supplier', 'Who the garage buys it from.', 'text'),
       col('supplier_phone', 'Supplier phone', "The supplier's phone number.", 'phone'),
       col('added_at', 'Added', 'When the garage added it.'),
+      col('deleted_at', 'Deleted', 'When the garage removed it.')
+    ),
+  },
+  {
+    key: 'garage_book_enquiries',
+    file: 'garage-book-enquiries.csv',
+    group: 'garage_book',
+    about: 'Garage Book: one row per enquiry (someone who asked but had not booked yet), however it came in.',
+    columns: withGarage(
+      col('enquiry_id', 'Enquiry ID', 'The enquiry’s ID in the Garage Book.'),
+      col('source', 'Came in by', 'call, walk_in, whatsapp, referral, other, shared, import, instagram_dm or instagram_comment.'),
+      col('status', 'Status', 'new, replied, follow_up, booked or lost.'),
+      col('lost_reason', 'Why lost', 'price, quiet, area or other, when it was lost.', 'text'),
+      col('name', 'Name', 'Who asked.', 'text'),
+      col('phone', 'Phone', 'Their phone number.', 'phone'),
+      col('instagram', 'Instagram', 'Their Instagram username, when it came from Instagram.', 'text'),
+      col('car', 'Car', 'Their car, as written.', 'text'),
+      col('service', 'Service', 'What they asked about.', 'text'),
+      col('wanted', 'When', 'When they wanted it, as written.', 'text'),
+      col('note', 'Note', "The garage's note.", 'text'),
+      col('follow_up_at', 'Follow up', 'When to follow up.'),
+      col('given_to', 'Given to', 'Who follows it up.', 'text'),
+      col('job_id', 'Job ID', 'The job it was booked as, in garage-book-bills.csv.'),
+      col('booking_id', 'Booking ID', 'The Detlio booking it became, in bookings.csv.'),
+      col('asked_at', 'Asked', 'When they asked.'),
       col('deleted_at', 'Deleted', 'When the garage removed it.')
     ),
   },

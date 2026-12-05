@@ -386,6 +386,36 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       deleted_at: ist('st.deleted_at'),
     },
   },
+  // Enquiries (0087): the people who asked but haven't booked yet. Their
+  // threads stay in the app; the note and contact are here.
+  garage_book_enquiries: {
+    from: `garage_enquiries e
+      join vendors v on v.id = e.vendor_id
+      left join users au on au.id = e.assigned_user_id
+      left join garage_team_members am on am.id = e.assigned_member_id`,
+    cursor: 'e.id',
+    count: '(select count(*) from garage_enquiries)',
+    select: {
+      ...GARAGE,
+      enquiry_id: 'e.id::text',
+      source: 'e.source',
+      status: 'e.status',
+      lost_reason: 'e.lost_reason',
+      name: 'e.contact_name',
+      phone: 'e.phone',
+      instagram: 'e.handle',
+      car: 'e.car',
+      service: 'e.service',
+      wanted: 'e.wanted',
+      note: 'e.note',
+      follow_up_at: ist('e.follow_up_at'),
+      given_to: 'coalesce(au.name, am.name)',
+      job_id: 'e.garage_job_id::text',
+      booking_id: 'e.booking_id::text',
+      asked_at: ist('e.created_at'),
+      deleted_at: ist('e.deleted_at'),
+    },
+  },
   documents: {
     from: 'vendor_documents d join vendors v on v.id = d.vendor_id',
     cursor: 'd.id',

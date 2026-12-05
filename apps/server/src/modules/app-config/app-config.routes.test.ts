@@ -37,8 +37,15 @@ describe('GET /app-config', () => {
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(body).toEqual({
       success: true,
-      // garageBook (0072): added; GARAGE_BOOK is off unless set.
-      data: { minVersion: null, latestVersion: null, updateRequired: false, storeUrl: null, garageBook: false },
+      // garageBook (0072) and enquiries (0087): added; off unless set.
+      data: {
+        minVersion: null,
+        latestVersion: null,
+        updateRequired: false,
+        storeUrl: null,
+        garageBook: false,
+        enquiries: false,
+      },
     })
   })
 
@@ -52,6 +59,7 @@ describe('GET /app-config', () => {
       updateRequired: true,
       storeUrl: 'https://play.google.com/x',
       garageBook: false,
+      enquiries: false,
     })
   })
 
@@ -61,6 +69,18 @@ describe('GET /app-config', () => {
     const { body } = await get('?app=garage&platform=ios&version=1.0.0')
     envValues.garageBook = before
     expect(body.data.garageBook).toBe(true)
+  })
+
+  test('says whether Enquiries is on, only ever with Garage Book on (0087)', async () => {
+    const before = { garageBook: envValues.garageBook, enquiries: envValues.enquiries }
+    envValues.enquiries = true
+    envValues.garageBook = false
+    const off = (await get('?app=garage&platform=ios&version=1.0.0')).body
+    envValues.garageBook = true
+    const on = (await get('?app=garage&platform=ios&version=1.0.0')).body
+    Object.assign(envValues, before)
+    expect(off.data.enquiries).toBe(false)
+    expect(on.data.enquiries).toBe(true)
   })
 
   test('an app at or above the minimum is not required', async () => {

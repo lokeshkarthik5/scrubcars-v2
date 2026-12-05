@@ -108,7 +108,12 @@ export async function getMyVendor(c: VendorsContext) {
     success: true,
     // Garage Book (0072): whether the apps show the book's tabs. Added, so
     // every existing field is as it was.
-    data: { ...vendor, garageBook: { enabled: env.garageBook } },
+    data: {
+      ...vendor,
+      garageBook: { enabled: env.garageBook },
+      // Enquiries (0087): on only with Garage Book on.
+      enquiries: { enabled: env.garageBook && env.enquiries },
+    },
   })
 }
 

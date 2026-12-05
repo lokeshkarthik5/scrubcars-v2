@@ -185,13 +185,13 @@ describe('the manifest', () => {
       'Bookings',
       'Reviews',
       'Payouts',
-      'Garage Book: customers, bills, expenses, stock',
+      'Garage Book: customers, bills, expenses, stock, enquiries',
       'Documents (links)',
     ])
     const garages = data.groups[0].tables[0]
     expect(garages).toMatchObject({ key: 'garages', file: 'garages.csv', rows: 3 })
     expect(garages.columns[0]).toEqual({ header: 'Garage ID', about: expect.any(String) })
-    expect(data.groups[8].tables).toHaveLength(4)
+    expect(data.groups[8].tables).toHaveLength(5)
   })
 })
 

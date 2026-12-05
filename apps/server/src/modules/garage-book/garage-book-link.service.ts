@@ -38,7 +38,10 @@ const log = logger.child({ module: 'garage-book-link' })
  *
  * Walk-ins never change Detlio slots (decision 3), so the page's times are
  * a plain list from opening hours and the garage confirms on WhatsApp. A
- * link booking lands on Today like a walk-in, marked "From your link".
+ * link booking lands on Today like a walk-in, marked "From your link". The
+ * one job that does hold a Detlio slot is one booked from an enquiry
+ * (Enquiries' "Book it", 0087: garage_jobs.holds_detlio_slot); a link
+ * booking never does.
  */
 
 export function linkUrl(slug: string) {

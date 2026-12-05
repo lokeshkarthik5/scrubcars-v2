@@ -24,6 +24,9 @@ import {
   customerSlotOpened,
   customerTimesSuggested,
   garageCustomerCancelled,
+  garageEnquiryBooked,
+  garageEnquiryFollowUp,
+  garageEnquiryGiven,
   garageExtraWorkDeclined,
   garageExtraWorkPaid,
   garageNewBooking,
@@ -120,6 +123,9 @@ const request = {
 }
 
 const ALL: Array<[string, PushMessage]> = [
+  ['garage enquiry follow-up', garageEnquiryFollowUp('e2e00000-0000-4000-8000-000000008501')],
+  ['garage enquiry given', garageEnquiryGiven('e2e00000-0000-4000-8000-000000008501')],
+  ['garage enquiry booked', garageEnquiryBooked('e2e00000-0000-4000-8000-000000008501', IST('2026-10-17T10:00:00'), NOW)],
   ['garage request booked', garageRequestBooked({ ...booking, status: 'confirmed' })],
   ['garage new request', garageNewRequest(request, '3.9 km beyond your 5 km', IST('2026-10-16T20:00:00'), NOW)],
   ['customer request accepted', customerRequestAccepted(request, 'Marina Auto Spa', IST('2026-10-17T10:00:00'), IST('2026-10-16T20:00:00'), NOW)],

@@ -401,7 +401,9 @@ function istInstant(dateKey: string, minutes: number): Date {
 /**
  * Whether the garage is open at `now` (IST): today's hours, not a closed
  * day. Walk-ins and link bookings never change Detlio slots (decision 3), so
- * this reads the hours alone.
+ * this reads the hours alone. (The one exception, a job booked from an
+ * enquiry with holds_detlio_slot (0087), is counted by the slot list itself:
+ * bookings.repository listCapacityHolders.)
  */
 export function openNow(hours: readonly WeekHours[], closures: ReadonlySet<string>, now: Date): boolean {
   const today = istDateKey(now)
