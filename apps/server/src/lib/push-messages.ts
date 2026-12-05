@@ -881,3 +881,36 @@ export function garageEnquiryBooked(enquiryId: string, at: Date, now: Date): Pus
     tag: `enquiry-${enquiryId}`,
   })
 }
+
+// ─── Enquiries from Instagram and WhatsApp (0089) ───────────────────────────
+
+/**
+ * A message came in on the garage's connected Instagram or WhatsApp: a new
+ * enquiry, or more on an open one. Only the channel: never who wrote or what
+ * they wrote. One tag per enquiry, so a burst of messages is one
+ * notification on the phone (the server sends at most one per 5 minutes).
+ */
+export function garageEnquiryMessage(
+  enquiryId: string,
+  channel: 'instagram' | 'whatsapp',
+  isNew: boolean
+): PushMessage {
+  const where = channel === 'instagram' ? 'Instagram' : 'WhatsApp'
+  return message({
+    title: isNew ? `New enquiry on ${where}` : `New message on ${where}`,
+    body: 'Open it to reply.',
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
+}
+
+/** An Instagram or WhatsApp enquiry has waited 20 hours: about 4 hours left to reply in the app. */
+export function garageEnquiryNudge(enquiryId: string, channel: 'instagram' | 'whatsapp'): PushMessage {
+  const where = channel === 'instagram' ? 'Instagram' : 'WhatsApp'
+  return message({
+    title: 'An enquiry is waiting',
+    body: `About 4 hours left to reply on ${where}.`,
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
+}
