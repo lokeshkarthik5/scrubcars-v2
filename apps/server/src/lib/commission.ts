@@ -354,11 +354,14 @@ export function chainOnlinePaymentFee(booking: CommissionBooking): number {
 export interface CommissionActiveGarage {
   vendorId: string
   name: string
-  /** Paid bookings made in the period. */
+  /** Paid bookings made in the period that carry commission (pay-link ones apart). */
   bookings: number
   commission: number
   /** The day its 26th booking was made, when that was in the period. */
   activeSince: string | null
+  /** Paid pay-link bookings of its own customers in the period (0087), and their online payment fees, rupees. */
+  ownLinkBookings: number
+  onlinePaymentFees: number
 }
 
 /** A garage still inside its free 25 at the end of the period. */
@@ -383,6 +386,14 @@ export interface PeriodChain {
   vendorId: string
   paid: boolean
   commission: number
+  /**
+   * A garage's own customer's pay-link booking (0087): counted apart, so a
+   * garage's `bookings` are the ones its `commission` is on. Optional:
+   * absent is false.
+   */
+  ownLink?: boolean
+  /** Its online payment fee, rupees, when `ownLink`. */
+  onlinePaymentFee?: number
 }
 
 /**
@@ -413,11 +424,18 @@ export function garageCommissionStatus(
     garages.set(chain.vendorId, garage)
   }
 
-  const inPeriod = new Map<string, { bookings: number; paise: number }>()
+  const inPeriod = new Map<string, { bookings: number; paise: number; ownLinkBookings: number; feePaise: number }>()
+  const none = () => ({ bookings: 0, paise: 0, ownLinkBookings: 0, feePaise: 0 })
   for (const chain of period) {
-    const figures = inPeriod.get(chain.vendorId) ?? { bookings: 0, paise: 0 }
-    if (chain.paid) figures.bookings++
-    figures.paise += Math.round(chain.commission * 100)
+    const figures = inPeriod.get(chain.vendorId) ?? none()
+    if (chain.ownLink) {
+      // Its fee, not commission (0087): counted apart so N and ₹ line up.
+      if (chain.paid) figures.ownLinkBookings++
+      figures.feePaise += Math.round((chain.onlinePaymentFee ?? 0) * 100)
+    } else {
+      if (chain.paid) figures.bookings++
+      figures.paise += Math.round(chain.commission * 100)
+    }
     inPeriod.set(chain.vendorId, figures)
   }
 
@@ -425,13 +443,15 @@ export function garageCommissionStatus(
   const free: CommissionFreeGarage[] = []
   for (const [vendorId, garage] of garages) {
     if (garage.used > FREE_BOOKINGS) {
-      const figures = inPeriod.get(vendorId) ?? { bookings: 0, paise: 0 }
+      const figures = inPeriod.get(vendorId) ?? none()
       active.push({
         vendorId,
         name: garage.name,
         bookings: figures.bookings,
         commission: figures.paise / 100,
         activeSince: garage.activeSince,
+        ownLinkBookings: figures.ownLinkBookings,
+        onlinePaymentFees: figures.feePaise / 100,
       })
     } else {
       free.push({ vendorId, name: garage.name, used: garage.used, left: FREE_BOOKINGS - garage.used })

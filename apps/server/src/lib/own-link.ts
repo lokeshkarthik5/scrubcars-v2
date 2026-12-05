@@ -28,6 +28,7 @@
  * Pure: the caller passes the secret, the clock and the rows.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { normalisePhone } from './leads.js'
 
 /** How long a pay link works after it is made. */
 export const OWN_LINK_TTL_DAYS = 14
@@ -277,4 +278,41 @@ export function checkoutFee(input: {
   if (input.used) return { kind: 'commission', refusal: 'own_link_used' }
   if (input.detlioCustomer) return { kind: 'commission', refusal: 'own_link_detlio_customer' }
   return { kind: 'own_link', rateBps: garageOwnLinkBps(input.garageBps, input.defaultBps), linkId: verdict.linkId }
+}
+
+/**
+ * How far back a customer reach request or a repair-quote request a customer
+ * sent the garage (or its branch group) through Detlio makes them one Detlio
+ * brought, even if they never paid (owner, 6 Dec 2026: Detlio-brought
+ * customers always pay commission).
+ */
+export const DETLIO_CUSTOMER_WINDOW_DAYS = 180
+
+/** Why a customer counts as one Detlio brought: the log's code, never shown to anyone. */
+export type DetlioCustomerReason = 'paid_booking' | 'request' | 'repair_quote'
+
+/**
+ * The ways one phone number may be written on an account: its ten digits,
+ * with +91, 91 or a leading 0. Matched exactly against users.phone (indexed)
+ * rather than normalising every row. None for no usable number (a deleted
+ * account's placeholder, say).
+ */
+export function phoneVariants(phone: string | null | undefined): string[] {
+  const digits = normalisePhone(phone)
+  if (!digits || digits.length !== 10) return []
+  return [digits, `+91${digits}`, `91${digits}`, `0${digits}`]
+}
+
+/**
+ * The fee a booking copied from another carries (a reschedule, a Guarantee
+ * redo): the same kind and rate, never re-read from the garage's setting.
+ * The pay link's id stays on the booking it paid for.
+ */
+export function carriedFee(source: { feeKind: BookingFeeKind; feeRateBps: number | null }): {
+  feeKind: BookingFeeKind
+  feeRateBps: number | null
+} {
+  return source.feeKind === 'own_link'
+    ? { feeKind: 'own_link', feeRateBps: source.feeRateBps ?? 0 }
+    : { feeKind: 'commission', feeRateBps: null }
 }

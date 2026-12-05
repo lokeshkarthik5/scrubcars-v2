@@ -14,6 +14,8 @@ import {
   readOwnLinkSecret,
   signOwnLink,
   verifyOwnLink,
+  carriedFee,
+  phoneVariants,
 } from './own-link.js'
 
 const SECRET = 'e2e-own-link-secret-0123456789abcdef'
@@ -258,5 +260,30 @@ describe('which fee a checkout carries', () => {
       kind: 'commission',
       refusal: 'own_link_expired',
     })
+  })
+})
+
+describe('who counts as the same customer (0087)', () => {
+  test('one number, however an account holds it', () => {
+    expect(phoneVariants('9876543210')).toEqual(['9876543210', '+919876543210', '919876543210', '09876543210'])
+    expect(phoneVariants('+91 98765 43210')).toEqual(phoneVariants('9876543210'))
+    expect(phoneVariants('098765-43210')).toEqual(phoneVariants('9876543210'))
+  })
+
+  test('no number to match: a deleted account, nothing, a short one', () => {
+    expect(phoneVariants('deleted-3f2a9c1b')).toEqual([])
+    expect(phoneVariants(null)).toEqual([])
+    expect(phoneVariants('12345')).toEqual([])
+  })
+})
+
+describe('the fee a copied booking carries (a reschedule, a Guarantee redo)', () => {
+  test('a pay-link booking stays one, at its own rate', () => {
+    expect(carriedFee({ feeKind: 'own_link', feeRateBps: 300 })).toEqual({ feeKind: 'own_link', feeRateBps: 300 })
+    expect(carriedFee({ feeKind: 'own_link', feeRateBps: 0 })).toEqual({ feeKind: 'own_link', feeRateBps: 0 })
+  })
+
+  test('a commission booking stays commission, with no rate', () => {
+    expect(carriedFee({ feeKind: 'commission', feeRateBps: null })).toEqual({ feeKind: 'commission', feeRateBps: null })
   })
 })

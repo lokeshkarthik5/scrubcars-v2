@@ -9,6 +9,7 @@ import {
   discountRedemptions,
   discounts,
   payments,
+  users,
   vendors,
   type GatewayMode,
 } from '../../db/schema.js'
@@ -29,6 +30,7 @@ import {
 } from '../gift-credit/gift-credit.repository.js'
 import { paise, rupees } from '../../lib/gift-credit.js'
 import { nothingPaidCheckoutKind } from '../../lib/pricing.js'
+import { DETLIO_CUSTOMER_WINDOW_DAYS, phoneVariants, type DetlioCustomerReason } from '../../lib/own-link.js'
 
 export type BookingIntentRecord = typeof bookingIntents.$inferSelect
 type BookingIntentInsert = typeof bookingIntents.$inferInsert
@@ -81,16 +83,25 @@ export type ConsumeIntentResult =
 export const bookingIntentsRepository = {
   /**
    * What the online payment fee (0087) needs to know about a pay link at
-   * checkout, read one after another: the garage's own rate, whether the
-   * link already paid for a booking, and whether this customer is one
-   * Detlio brought to this garage: a paid (or collected, or since refunded)
-   * booking there that carries commission, by this account or by any
-   * account with the same phone. Test-marked bookings and free redos are
-   * not counted. Only whether one exists: nothing about the customer is read.
+   * checkout, read one after another (never Promise.all): the garage's own
+   * rate and branch group, whether the link already paid for a booking, and
+   * whether this customer is one Detlio brought (owner: they always pay
+   * commission). Detlio brought them when, at this garage or any branch of
+   * its group, by this account or any account with the same phone:
+   *
+   *   paid_booking  a paid (or collected, or since refunded) booking that
+   *                 carries commission (not a Test one, not a free redo)
+   *   request       a customer reach request (0062) in the last 180 days,
+   *                 answered or not, paid or not
+   *   repair_quote  a repair & bodywork quote request (0076) the garage was
+   *                 asked about in the last 180 days
+   *
+   * Only whether one exists, and which: nothing about the customer is read
+   * out, and the customer is never told (the booking just takes commission).
    */
-  async ownLinkFacts(params: { vendorId: string; userId: string; linkId: string }) {
+  async ownLinkFacts(params: { vendorId: string; userId: string; linkId: string; now?: Date }) {
     const [garage] = await db
-      .select({ ownLinkFeeBps: vendors.ownLinkFeeBps })
+      .select({ ownLinkFeeBps: vendors.ownLinkFeeBps, groupId: vendors.groupId })
       .from(vendors)
       .where(eq(vendors.id, params.vendorId))
       .limit(1)
@@ -99,29 +110,60 @@ export const bookingIntentsRepository = {
       .from(bookings)
       .where(eq(bookings.ownLinkId, params.linkId))
       .limit(1)
-    const rows = await db.execute<{ found: boolean }>(sql`
-      select exists (
-        select 1
-          from bookings b
-          join users u on u.id = b.user_id
-         where b.vendor_id = ${params.vendorId}
-           and b.fee_kind = 'commission'
-           and not b.guarantee_redo
-           and b.marked_test_at is null
-           and (
-             b.user_id = ${params.userId}
-             or (u.phone is not null and u.phone = (select me.phone from users me where me.id = ${params.userId}))
-           )
-           and exists (
-             select 1 from payments p
-              where p.booking_id = b.id and p.status in ('paid', 'collected', 'refunded')
-           )
-      ) as found
+    const [me] = await db.select({ phone: users.phone }).from(users).where(eq(users.id, params.userId)).limit(1)
+
+    const variants = phoneVariants(me?.phone)
+    const since = new Date((params.now ?? new Date()).getTime() - DETLIO_CUSTOMER_WINDOW_DAYS * 86_400_000)
+    // This garage, or every branch of its group (0081).
+    const garages = garage?.groupId
+      ? sql`(select g.id from vendors g where g.group_id = ${garage.groupId} or g.id = ${params.vendorId})`
+      : sql`(${params.vendorId}::uuid)`
+    // This account, or any live account on the same number however written.
+    const people = variants.length
+      ? sql`(select p.id from users p where p.id = ${params.userId}
+              or p.phone in (${sql.join(variants.map((v) => sql`${v}`), sql`, `)}))`
+      : sql`(${params.userId}::uuid)`
+    const rows = await db.execute<{ paid_booking: boolean; request: boolean; repair_quote: boolean }>(sql`
+      select
+        exists (
+          select 1 from bookings b
+           where b.vendor_id in ${garages}
+             and b.user_id in ${people}
+             and b.fee_kind = 'commission'
+             and not b.guarantee_redo
+             and b.marked_test_at is null
+             and exists (
+               select 1 from payments p
+                where p.booking_id = b.id and p.status in ('paid', 'collected', 'refunded')
+             )
+        ) as paid_booking,
+        exists (
+          select 1 from booking_requests r
+           where r.vendor_id in ${garages}
+             and r.user_id in ${people}
+             and r.created_at >= ${since.toISOString()}::timestamptz
+        ) as request,
+        exists (
+          select 1 from repair_quotes q
+            join repair_quote_requests rq on rq.id = q.request_id
+           where q.vendor_id in ${garages}
+             and rq.user_id in ${people}
+             and rq.created_at >= ${since.toISOString()}::timestamptz
+        ) as repair_quote
     `)
+    const found = Array.from(rows)[0]
+    const detlioReason: DetlioCustomerReason | null = found?.paid_booking
+      ? 'paid_booking'
+      : found?.request
+        ? 'request'
+        : found?.repair_quote
+          ? 'repair_quote'
+          : null
     return {
       garageBps: garage?.ownLinkFeeBps ?? null,
       used: Boolean(used),
-      detlioCustomer: Boolean(Array.from(rows)[0]?.found),
+      detlioCustomer: detlioReason !== null,
+      detlioReason,
     }
   },
 

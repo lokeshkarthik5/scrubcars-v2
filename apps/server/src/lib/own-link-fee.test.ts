@@ -22,7 +22,14 @@ import {
   type EarningChain,
   type SettledPart,
 } from './payouts.js'
-import { commissionByChain, onlinePaymentFees, type StatsChainRow, type StatsItemRow } from './stats.js'
+import {
+  commissionByChain,
+  onlinePaymentFeeByChain,
+  onlinePaymentFees,
+  summariseKpis,
+  type StatsChainRow,
+  type StatsItemRow,
+} from './stats.js'
 
 const DONE = new Date('2026-12-06T06:00:00.000Z')
 const SLOT = new Date('2026-12-06T04:30:00.000Z')
@@ -295,5 +302,51 @@ describe('Statistics keep the fee apart from commission', () => {
     expect(commission.get('a')).toBe(749.95)
     expect(commission.get('b')).toBe(0)
     expect(onlinePaymentFees(rows, items)).toBe(449.97)
+  })
+
+  test('the tiles count pay-link bookings apart, so each count lines up with its ₹', () => {
+    const rows = [row('a'), row('b'), row('c', OWN), row('d', { ...OWN, status: 'confirmed', paymentStatus: 'pending' })]
+    const items = new Map(['a', 'b', 'c', 'd'].map((id) => [id, [item(id)]]))
+    const commission = commissionByChain(rows, items, new Map([['a', PAYING], ['b', PAYING]]))
+    const kpis = summariseKpis(rows, { pending: 0, failed: 0 }, commission, onlinePaymentFeeByChain(rows, items))
+    // Three paid: two at commission (2 × ₹749.95), one at the fee (₹449.97).
+    expect(kpis.bookings).toBe(3)
+    expect(kpis.commission).toBe(1499.9)
+    expect(kpis.ownLinkBookings).toBe(1)
+    expect(kpis.onlinePaymentFees).toBe(449.97)
+  })
+
+  test('per garage: its bookings are the ones its commission is on; pay-link ones beside them', () => {
+    const queue: GarageQueueChain[] = Array.from({ length: 27 }, (_, i) => ({
+      rootId: `q${i}`,
+      vendorId: 'velan',
+      vendorName: 'Velan Car Care',
+      bookedDay: '2026-12-06',
+      bookedAt: new Date(Date.UTC(2026, 11, 6, 0, i)),
+      markedTest: false,
+      status: 'completed',
+      acceptedBy: null,
+      paymentStatus: 'paid',
+      ownLink: i === 26,
+    }))
+    const { active } = garageCommissionStatus(
+      queue,
+      [
+        { rootId: 'q25', vendorId: 'velan', paid: true, commission: 749.95 },
+        { rootId: 'q26', vendorId: 'velan', paid: true, commission: 0, ownLink: true, onlinePaymentFee: 449.97 },
+      ],
+      { from: '2026-12-06', to: '2026-12-06' }
+    )
+    expect(active).toEqual([
+      {
+        vendorId: 'velan',
+        name: 'Velan Car Care',
+        bookings: 1,
+        commission: 749.95,
+        activeSince: '2026-12-06',
+        ownLinkBookings: 1,
+        onlinePaymentFees: 449.97,
+      },
+    ])
   })
 })

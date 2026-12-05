@@ -73,7 +73,9 @@ export function failureMessage(reason: string | null): string {
  * The fee a checkout carries (0087, lib/own-link.ts): the garage's online
  * payment fee when it was opened on a good pay link of this garage's that
  * hasn't paid for a booking yet, and the customer isn't one Detlio brought
- * here; commission otherwise. A token that doesn't hold up never stops the
+ * to this garage or its branch group (a paid commission booking, or a
+ * request or repair-quote request in the last 180 days: ownLinkFacts);
+ * commission otherwise. A token that doesn't hold up never stops the
  * checkout: it is logged with its code (never the token, never the
  * customer) and the booking takes commission.
  */
@@ -86,13 +88,23 @@ export async function decideCheckoutFee(
   if (!token) return { kind: 'commission', refusal: null }
   const verdict = verifyOwnLink(token, now, env.ownLinkSecret)
   const facts = verdict.ok
-    ? await bookingIntentsRepository.ownLinkFacts({ vendorId, userId, linkId: verdict.linkId })
-    : { garageBps: null, used: false, detlioCustomer: false }
-  const fee = checkoutFee({ verdict, vendorId, ...facts, defaultBps: env.ownLinkFeeDefaultBps })
+    ? await bookingIntentsRepository.ownLinkFacts({ vendorId, userId, linkId: verdict.linkId, now })
+    : { garageBps: null, used: false, detlioCustomer: false, detlioReason: null }
+  const fee = checkoutFee({
+    verdict,
+    vendorId,
+    used: facts.used,
+    detlioCustomer: facts.detlioCustomer,
+    garageBps: facts.garageBps,
+    defaultBps: env.ownLinkFeeDefaultBps,
+  })
   if (fee.kind === 'own_link') {
     log.info({ vendorId, linkId: fee.linkId, rateBps: fee.rateBps }, 'own_link:checkout_fee')
   } else {
-    log.warn({ vendorId, code: fee.refusal }, 'own_link:commission_instead')
+    // Codes only: why (own_link_detlio_customer: paid_booking, request or
+    // repair_quote), never the customer.
+    const reason = fee.refusal === 'own_link_detlio_customer' ? facts.detlioReason : undefined
+    log.warn({ vendorId, code: fee.refusal, ...(reason && { reason }) }, 'own_link:commission_instead')
   }
   return fee
 }

@@ -1146,6 +1146,13 @@ export interface StatsKpis {
   bookings: number
   collected: number
   commission: number
+  /**
+   * Of `bookings`, the pay-link bookings of garages' own customers (0087):
+   * no commission on them, `onlinePaymentFees` instead (rupees). Absent from
+   * an older API.
+   */
+  ownLinkBookings?: number
+  onlinePaymentFees?: number
   averageBooking: number | null
   checkoutsStarted: number
   paidOfStarted: number | null
@@ -1244,13 +1251,19 @@ export interface StatsCommission {
    * own customers: charged instead of commission, not part of `commission`.
    */
   onlinePaymentFees?: number
+  /** The paid pay-link bookings those fees are on (0087); `bookings` counts every paid one. */
+  onlinePaymentFeeBookings?: number
   collected: number
   bookings: number
   active: Array<{
     vendorId: string
     name: string
+    /** Paid bookings carrying commission (pay-link ones apart, 0087). */
     bookings: number
     commission: number
+    /** Its paid pay-link bookings in the period and their online payment fees (0087). */
+    ownLinkBookings?: number
+    onlinePaymentFees?: number
     /** The day its 26th booking was made, when that was in the period. */
     activeSince: string | null
   }>

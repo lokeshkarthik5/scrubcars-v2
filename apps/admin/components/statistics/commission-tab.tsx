@@ -114,6 +114,13 @@ function Month({
           <span className="font-numeric text-text-primary">
             {rupees(commission.onlinePaymentFees ?? 0)}
           </span>
+          {commission.onlinePaymentFeeBookings !== undefined && (
+            <>
+              {' '}
+              on{' '}
+              {plural(commission.onlinePaymentFeeBookings, 'pay-link booking', 'pay-link bookings')}
+            </>
+          )}
         </p>
       )}
 
@@ -137,6 +144,11 @@ function Month({
                     {plural(garage.bookings, 'booking', 'bookings')}
                     {garage.activeSince &&
                       ` · active since ${dayLabel(garage.activeSince)}`}
+                    {/* Its own customers' pay-link bookings, apart (0087). */}
+                    {(garage.ownLinkBookings ?? 0) > 0 &&
+                      ` · ${plural(garage.ownLinkBookings ?? 0, 'pay-link booking', 'pay-link bookings')}, ${rupees(
+                        garage.onlinePaymentFees ?? 0
+                      )} online payment fees`}
                   </small>
                 </span>
                 <span className="shrink-0 font-numeric text-[14px] font-medium tabular-nums text-text-primary">

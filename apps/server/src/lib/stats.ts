@@ -280,17 +280,29 @@ export function commissionBooking(row: StatsChainRow, items: CommissionItem[]): 
   }
 }
 
+/** Whether a chain is a garage's own customer's pay-link booking (0087). */
+export function isOwnLinkChain(row: Pick<StatsChainRow, 'ownLinkRateBps'>): boolean {
+  return typeof row.ownLinkRateBps === 'number'
+}
+
+/** The online payment fee on each chain in `rows` (0 on a commission chain), keyed by its root. */
+export function onlinePaymentFeeByChain(
+  rows: StatsChainRow[],
+  items: Map<string, StatsItemRow[]>
+): Map<string, number> {
+  return new Map(
+    rows.map((row) => [row.rootId, chainOnlinePaymentFee(commissionBooking(row, items.get(row.rootId) ?? []))])
+  )
+}
+
 /**
  * The online payment fees (0087) on the period's pay-link bookings, rupees:
  * Detlio's fee on a garage's own customers, kept apart from commission.
  * Test-marked chains are left out, as from every figure.
  */
 export function onlinePaymentFees(rows: StatsChainRow[], items: Map<string, StatsItemRow[]>): number {
-  const paise = counted(rows).reduce(
-    (sum, row) =>
-      sum + Math.round(chainOnlinePaymentFee(commissionBooking(row, items.get(row.rootId) ?? [])) * 100),
-    0
-  )
+  const fees = onlinePaymentFeeByChain(rows, items)
+  const paise = counted(rows).reduce((sum, row) => sum + Math.round((fees.get(row.rootId) ?? 0) * 100), 0)
   return paise / 100
 }
 
@@ -316,6 +328,14 @@ export interface StatsKpis {
   /** Detlio's commission on the period's bookings, rupees (lib/commission.ts). */
   commission: number
   /**
+   * Of `bookings`, the paid pay-link bookings of garages' own customers
+   * (0087), which carry no commission: `bookings − ownLinkBookings` are the
+   * ones `commission` is on, and these are the ones `onlinePaymentFees` is on.
+   */
+  ownLinkBookings: number
+  /** Detlio's online payment fees on them, rupees; not part of `commission`. */
+  onlinePaymentFees: number
+  /**
    * Collected over bookings, leaving out no-fee inspections whose bill isn't
    * paid yet (awaitingInspectionPrice); null with none to average.
    */
@@ -333,7 +353,8 @@ export interface StatsKpis {
 export function summariseKpis(
   chains: StatsChainRow[],
   open: OpenCheckouts,
-  commission: Map<string, number>
+  commission: Map<string, number>,
+  onlineFees: Map<string, number> = new Map()
 ): StatsKpis {
   const rows = counted(chains)
   const paid = rows.filter(isPaid)
@@ -343,6 +364,7 @@ export function summariseKpis(
     (sum, row) => sum + Math.round((commission.get(row.rootId) ?? 0) * 100),
     0
   )
+  const feesPaise = rows.reduce((sum, row) => sum + Math.round((onlineFees.get(row.rootId) ?? 0) * 100), 0)
   const cancelled = paid.filter((row) => outcomeOf(row) === 'cancelled').length
   const checkoutsStarted = rows.length + open.pending + open.failed
 
@@ -350,6 +372,8 @@ export function summariseKpis(
     bookings: paid.length,
     collected: collected / 100,
     commission: commissionPaise / 100,
+    ownLinkBookings: paid.filter(isOwnLinkChain).length,
+    onlinePaymentFees: feesPaise / 100,
     averageBooking: priced > 0 ? Math.round(collected / priced) / 100 : null,
     checkoutsStarted,
     paidOfStarted: ratio(paid.length, checkoutsStarted),

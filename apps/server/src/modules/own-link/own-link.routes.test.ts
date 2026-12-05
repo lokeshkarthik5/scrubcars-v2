@@ -238,13 +238,14 @@ describe('the garage makes a pay link', () => {
 })
 
 describe('checkout decides the fee (decideCheckoutFee)', () => {
-  let facts: { garageBps: number | null; used: boolean; detlioCustomer: boolean }
-  let asked: Array<{ vendorId: string; userId: string; linkId: string }>
+  type Reason = 'paid_booking' | 'request' | 'repair_quote' | null
+  let facts: { garageBps: number | null; used: boolean; detlioCustomer: boolean; detlioReason: Reason }
+  let asked: Array<{ vendorId: string; userId: string; linkId: string; now?: Date }>
 
   beforeEach(() => {
-    facts = { garageBps: null, used: false, detlioCustomer: false }
+    facts = { garageBps: null, used: false, detlioCustomer: false, detlioReason: null }
     asked = []
-    patch(bookingIntentsRepository, 'ownLinkFacts', async (params: { vendorId: string; userId: string; linkId: string }) => {
+    patch(bookingIntentsRepository, 'ownLinkFacts', async (params: { vendorId: string; userId: string; linkId: string; now?: Date }) => {
       asked.push(params)
       return facts
     })
@@ -265,7 +266,7 @@ describe('checkout decides the fee (decideCheckoutFee)', () => {
       rateBps: 300,
       linkId: made.linkId,
     })
-    expect(asked).toEqual([{ vendorId: GARAGE, userId: CUSTOMER, linkId: made.linkId }])
+    expect(asked).toEqual([{ vendorId: GARAGE, userId: CUSTOMER, linkId: made.linkId, now: expect.any(Date) }])
   })
 
   test('the garage’s own rate', async () => {
@@ -276,7 +277,7 @@ describe('checkout decides the fee (decideCheckoutFee)', () => {
   test('used, a Detlio customer, another garage’s, expired, tampered or off: commission, never an error', async () => {
     facts.used = true
     expect(await decideCheckoutFee(CUSTOMER, GARAGE, link().token)).toEqual({ kind: 'commission', refusal: 'own_link_used' })
-    facts = { garageBps: null, used: false, detlioCustomer: true }
+    facts = { garageBps: null, used: false, detlioCustomer: true, detlioReason: 'paid_booking' }
     expect(await decideCheckoutFee(CUSTOMER, GARAGE, link().token)).toEqual({
       kind: 'commission',
       refusal: 'own_link_detlio_customer',
@@ -291,5 +292,14 @@ describe('checkout decides the fee (decideCheckoutFee)', () => {
     expect(await decideCheckoutFee(CUSTOMER, GARAGE, `${link().token}x`)).toMatchObject({ kind: 'commission' })
     patch(mutableEnv, 'ownLinkSecret', null)
     expect(await decideCheckoutFee(CUSTOMER, GARAGE, link().token)).toEqual({ kind: 'commission', refusal: 'own_link_off' })
+  })
+  test('a customer Detlio brought by a request or a repair quote, never paid, still pays commission (silently)', async () => {
+    for (const reason of ['request', 'repair_quote'] as const) {
+      facts = { garageBps: null, used: false, detlioCustomer: true, detlioReason: reason }
+      expect(await decideCheckoutFee(CUSTOMER, GARAGE, link().token)).toEqual({
+        kind: 'commission',
+        refusal: 'own_link_detlio_customer',
+      })
+    }
   })
 })
