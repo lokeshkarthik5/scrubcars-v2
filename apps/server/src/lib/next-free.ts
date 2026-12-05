@@ -102,16 +102,19 @@ export function slotsOnDay(
 
 /**
  * The first day with a free time for this job, and its first three times;
- * null when there is none in NEXT_FREE_DAYS (paused, shut all week, full).
+ * null when there is none in `days` (NEXT_FREE_DAYS unless told; the
+ * "Soonest available" sort looks two weeks ahead, lib/soonest.ts). Stops at
+ * the first day that has one, so a garage free today costs one day's rule.
  */
 export function nextFreeTimes(
   garage: GarageWeek,
   job: { durationMins: number; bookingType: BookingType },
-  now: number = Date.now()
+  now: number = Date.now(),
+  days: number = NEXT_FREE_DAYS
 ): NextFree | null {
   if (garage.pausedAt) return null
   const today = todayDateKey(now)
-  for (let offset = 0; offset < NEXT_FREE_DAYS; offset++) {
+  for (let offset = 0; offset < days; offset++) {
     const date = addDaysToDateKey(today, offset)
     const slots = slotsOnDay(garage, job, date, now)
     if (slots.length > 0) {
@@ -122,9 +125,12 @@ export function nextFreeTimes(
 }
 
 /** The window the busy rows are read over: the day before today to the end of the last day. */
-export function nextFreeWindow(now: number = Date.now()): { from: Date; to: Date; first: string; last: string } {
+export function nextFreeWindow(
+  now: number = Date.now(),
+  days: number = NEXT_FREE_DAYS
+): { from: Date; to: Date; first: string; last: string } {
   const first = todayDateKey(now)
-  const last = addDaysToDateKey(first, NEXT_FREE_DAYS - 1)
+  const last = addDaysToDateKey(first, days - 1)
   return {
     from: istDayBounds(addDaysToDateKey(first, -1)).start,
     to: istDayBounds(last).end,

@@ -1,7 +1,7 @@
 import { useNextFree } from '@repo/core/api/hooks/use-next-free';
 import { bookingTypeParam } from '@repo/core/booking-types';
 import { useT } from '@repo/core/i18n';
-import { nextFreeDayLabel, nextFreeTimeLabels, upcomingNextFree, type NextFree } from '@repo/core/next-free';
+import { nextFreeDayLabel, nextFreeTimeLabels, upcomingNextFree, type NextFree, type SoonestFree } from '@repo/core/next-free';
 import type { BookingType, Vendor } from '@repo/core/types';
 import { Raised, RedLight } from '@repo/native-ui/finish';
 import { IconClock } from '@repo/native-ui/icons';
@@ -29,6 +29,7 @@ export function NextFreeRow({
   visible,
   serviceIds,
   preset,
+  known,
   style,
 }: {
   /** Only its id and name are read (Shine Score's suggestions pass just those). */
@@ -43,15 +44,24 @@ export function NextFreeRow({
    * and links (the same job, picked). The website's NextFreeRow takes the same.
    */
   preset?: { free: NextFree; dayLabel: string; hrefFor: (time: string) => string };
+  /**
+   * The time the list already sent with the card ("Soonest available", Vendor.nextFree):
+   * shown as it is, with no ask of its own, so the card says the very time the list was
+   * ordered by. Null: none in two weeks, no row. Left out (every other sort), the row asks
+   * as usual. The website's NextFreeRow takes the same.
+   */
+  known?: SoonestFree | null;
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useT();
   const styles = useStyles();
   const colors = useColors();
   const { fx } = useFinish();
-  const next = useNextFree(vendor.id, mode, visible && !preset);
+  const next = useNextFree(vendor.id, mode, visible && !preset && known === undefined);
   const [picked, setPicked] = useState<string | null>(null);
-  const free = upcomingNextFree(preset ? preset.free : next.data);
+  const free = upcomingNextFree(preset ? preset.free : known !== undefined ? known : next.data);
+  // With a service filter on, the list's time is for that service: a time books it.
+  const services = serviceIds && serviceIds.length > 0 ? serviceIds : known?.serviceId ? [known.serviceId] : [];
   if (!free) return null;
 
   // formatDay stays English (screens compare it); "Today" is shown through t.
@@ -77,7 +87,7 @@ export function NextFreeRow({
         {free.times.map((time, i) => {
           const chosen = picked === time;
           const query = new URLSearchParams();
-          if (serviceIds && serviceIds.length > 0) query.set('service', serviceIds.join(','));
+          if (services.length > 0) query.set('service', services.join(','));
           if (modeParam) query.set('mode', modeParam);
           query.set('slot', time);
           const face = (

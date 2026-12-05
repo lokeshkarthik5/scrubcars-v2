@@ -269,11 +269,17 @@ export function GarageList({
   onModeChange,
   onAskArea,
   header,
+  initialSort = null,
+  onSortChange,
 }: {
   mode: BookingType;
   onModeChange: (mode: BookingType) => void;
   onAskArea: () => void;
   header: ReactNode;
+  /** The sort the route named (?sort=…), so coming back keeps the customer's choice; null for the default. */
+  initialSort?: SortKey | null;
+  /** Told when the customer picks a sort, for the screen to put it in its route params. */
+  onSortChange?: (sort: SortKey) => void;
 }) {
   const t = useT();
   const colors = useColors();
@@ -297,7 +303,11 @@ export function GarageList({
   // The signed-in customer's main car, for "Specialists for your <Make>".
   const carMake = useDefaultCarMake();
   const { width: screen } = useWindowDimensions();
-  const [chosenSort, setChosenSort] = useState<SortKey | null>(null);
+  const [chosenSort, setChosenSort] = useState<SortKey | null>(initialSort);
+  const chooseSort = (next: SortKey) => {
+    setChosenSort(next);
+    onSortChange?.(next);
+  };
   const [sortOpen, setSortOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [quickLook, setQuickLook] = useState<Vendor | null>(null);
@@ -368,7 +378,9 @@ export function GarageList({
     })
   ) as Record<ServiceFilter, string | null>;
 
-  const firstUnlocatedIndex = origin ? vendors.findIndex((v) => v.distanceKm === null) : -1;
+  // "Soonest available" mixes the pinned and unpinned garages by time: no boundary to mark.
+  const firstUnlocatedIndex =
+    origin && effectiveSort !== 'soonest' ? vendors.findIndex((v) => v.distanceKm === null) : -1;
   // Where the near garages end and the ones in other towns begin (Tirupur,
   // 387 km): listed after a line, never counted as "near you". "Near" is the city's own reach.
   const firstFar = firstFarIndex(vendors, { located: !!origin, nearestFirst: effectiveSort === 'distance', city });
@@ -820,10 +832,11 @@ export function GarageList({
       <SortSheet
         open={sortOpen}
         value={sort}
-        onChange={setChosenSort}
+        onChange={chooseSort}
         onClose={() => setSortOpen(false)}
         locationUnavailable={citywide}
         ratingAvailable={canSortByRating(vendors, sort, hasMore)}
+        offerSoonest
       />
       <QuickLook vendor={quickLook} mode={mode} onClose={() => setQuickLook(null)} />
     </SeenProvider>

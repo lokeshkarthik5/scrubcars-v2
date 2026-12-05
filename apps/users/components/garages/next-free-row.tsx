@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { IconClock } from '@tabler/icons-react'
 import { useNextFree } from '@repo/core/api/hooks/use-next-free'
 import { bookingTypeParam } from '@repo/core/booking-types'
-import { nextFreeDayLabel, nextFreeTimeLabels, upcomingNextFree, type NextFree } from '@repo/core/next-free'
+import { nextFreeDayLabel, nextFreeTimeLabels, upcomingNextFree, type NextFree, type SoonestFree } from '@repo/core/next-free'
 import type { BookingType, Vendor } from '@repo/core/types'
 import { cn } from '@repo/core/utils'
 import { RedLight } from '@repo/ui/finish/red-light'
@@ -28,6 +28,7 @@ export function NextFreeRow({
   visible,
   serviceIds,
   preset,
+  known,
   className,
 }: {
   /** Only its id and name are read (Shine Score's suggestions pass just those). */
@@ -47,12 +48,21 @@ export function NextFreeRow({
    * picked).
    */
   preset?: { free: NextFree; dayLabel: string; hrefFor: (time: string) => string }
+  /**
+   * The time the list already sent with the card ("Soonest available",
+   * Vendor.nextFree): shown as it is, with no ask of its own, so the card
+   * says the very time the list was ordered by. Null: none in two weeks, no
+   * row. Left out (every other sort), the row asks as usual.
+   */
+  known?: SoonestFree | null
   className?: string
 }) {
   const t = useT()
-  const next = useNextFree(vendor.id, mode, visible && !preset)
+  const next = useNextFree(vendor.id, mode, visible && !preset && known === undefined)
   const [picked, setPicked] = useState<string | null>(null)
-  const free = upcomingNextFree(preset ? preset.free : next.data)
+  const free = upcomingNextFree(preset ? preset.free : known !== undefined ? known : next.data)
+  // With a service filter on, the list's time is for that service: a time books it.
+  const services = serviceIds && serviceIds.length > 0 ? serviceIds : known?.serviceId ? [known.serviceId] : []
   if (!free) return null
 
   // formatDay stays English (screens compare it); "Today" is shown through t.
@@ -71,7 +81,7 @@ export function NextFreeRow({
       <div className="flex gap-2">
         {free.times.map((time, i) => {
           const query = new URLSearchParams()
-          if (serviceIds && serviceIds.length > 0) query.set('service', serviceIds.join(','))
+          if (services.length > 0) query.set('service', services.join(','))
           if (modeParam) query.set('mode', modeParam)
           query.set('slot', time)
           return (
