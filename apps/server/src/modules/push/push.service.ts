@@ -279,6 +279,7 @@ export const pushService = {
       userId: scope.userId,
       audience: scope.audience,
       vendorId: scope.vendorId,
+      ringChannel: input.ringChannel,
     })
     await pushRepository.pruneDevices(scope, MAX_SUBSCRIPTIONS_PER_USER)
     log.info(

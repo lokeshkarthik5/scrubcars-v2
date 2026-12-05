@@ -50,6 +50,8 @@ export type DeviceRow = {
   id: string
   token: string
   platform: DevicePlatform
+  /** 0086: the app has the garage ring channel (null: unknown, an older app). */
+  ringChannel: boolean | null
 }
 
 type Scope = { userId: string; audience: PushAudience; vendorId: string | null }
@@ -207,10 +209,13 @@ export const pushRepository = {
     userId: string
     audience: PushAudience
     vendorId: string | null
+    /** Unsaid (an older app) is null, so a downgraded app is never sent a channel it lacks. */
+    ringChannel?: boolean
   }) {
+    const ringChannel = input.ringChannel ?? null
     const [row] = await db
       .insert(pushDevices)
-      .values(input)
+      .values({ ...input, ringChannel })
       .onConflictDoUpdate({
         target: pushDevices.token,
         set: {
@@ -218,6 +223,7 @@ export const pushRepository = {
           userId: input.userId,
           audience: input.audience,
           vendorId: input.vendorId,
+          ringChannel,
           updatedAt: sql`now()`,
           failureCount: 0,
         },
@@ -264,6 +270,7 @@ export const pushRepository = {
         id: pushDevices.id,
         token: pushDevices.token,
         platform: pushDevices.platform,
+        ringChannel: pushDevices.ringChannel,
         pushBookingUpdates: users.pushBookingUpdates,
         pushReminders: users.pushReminders,
       })
@@ -275,7 +282,12 @@ export const pushRepository = {
   /** This person's own phones in this scope (the one named, when a token is given). */
   async listOwnDevices(scope: Scope, token?: string): Promise<DeviceRow[]> {
     return db
-      .select({ id: pushDevices.id, token: pushDevices.token, platform: pushDevices.platform })
+      .select({
+        id: pushDevices.id,
+        token: pushDevices.token,
+        platform: pushDevices.platform,
+        ringChannel: pushDevices.ringChannel,
+      })
       .from(pushDevices)
       .where(and(deviceScopeWhere(scope), token === undefined ? undefined : eq(pushDevices.token, token)))
   },
@@ -287,7 +299,7 @@ export const pushRepository = {
    */
   async listGarageDevices(vendorId: string): Promise<DeviceRow[]> {
     const rows = await db.execute<DeviceRow>(sql`
-      SELECT pd.id, pd.token, pd.platform
+      SELECT pd.id, pd.token, pd.platform, pd.ring_channel AS "ringChannel"
         FROM push_devices pd
         JOIN user_member_mapping m
           ON m.user_id = pd.user_id

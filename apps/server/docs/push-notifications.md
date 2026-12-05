@@ -148,7 +148,7 @@ Firebase service account: the app hands us an Expo token
   (`fakeDeviceOutbox`) instead of calling Expo; unit tests pass a canned
   `fetch`.
 
-## The new-booking ring (garage app, no migration)
+## The new-booking ring (garage app, migration 0086)
 
 A booking waiting for the garage's answer rings the garage app loudly until
 someone answers it (owner, 5 Dec 2026).
@@ -163,8 +163,13 @@ someone answers it (owner, 5 Dec 2026).
   paid booking, the 10-minute nudge, a move back to pending) go to the app's
   Android channel `new-bookings` ("New bookings", the ring sound on the alarm
   volume, long vibration, shown on the lock screen) with `sound:
-  'new_booking.wav'`, high priority and iOS `time-sensitive`. Other
-  notifications keep the `default` channel. Android fixes a channel's sound
+  'new_booking.wav'`, high priority and iOS `time-sensitive`, **but only
+  to phones that have that channel**: the garage app sends `ringChannel:
+  true` with `POST /vendors/me/push/devices` (on every registration, once a
+  launch), stored in `push_devices.ring_channel` (0086, nullable). Any other
+  phone (an older build, unknown) gets the default channel and sound,
+  exactly as before: Android hides a notification for a channel the app has
+  not made. Other notifications keep the `default` channel. Android fixes a channel's sound
   once made: a new sound needs a new channel id in the app and in
   `lib/expo-push.ts`.
 - **Re-ring** (`lib/booking-ring.ts`, `pushService.ringWaitingBookings`):

@@ -589,6 +589,13 @@
       "when": 1788870989749,
       "tag": "0083_luxury_specialists",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1788870989752,
+      "tag": "0086_push_device_ring",
+      "breakpoints": true
     }
   ]
 }

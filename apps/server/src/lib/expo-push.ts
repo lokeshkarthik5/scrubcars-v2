@@ -37,6 +37,12 @@ export function isExpoPushToken(token: string): boolean {
 export interface DeviceTarget {
   token: string
   platform: DevicePlatform
+  /**
+   * 0086: the app said it has the "New bookings" channel and ring sound.
+   * Anything but true (an older app, unknown) gets a ring as an ordinary
+   * notification: the default channel and sound, exactly as before.
+   */
+  ringChannel?: boolean | null
 }
 
 export interface DevicePushSender {
@@ -63,7 +69,10 @@ export const RING_PUSH_KIND = 'new_booking'
  * they can be silenced apart from booking news; a garage's `ring` (a new
  * booking waiting for its answer) goes to the garage app's `new-bookings`
  * channel with its loud sound, time-sensitive on iOS so a Focus lets it
- * through; everything else takes the default channel, because a channel the
+ * through, but only to a phone whose app said it has that channel (0086
+ * `ring_channel`): an older garage app has no such channel, and Android
+ * hides a notification for a channel the app has not made, so it gets the
+ * default channel and sound as before; everything else takes the default channel, because a channel the
  * app has not created would hide the notification. Only customers get the
  * 'reminder' category, only garages a ring. `collapseId` (≤ 64 bytes) lets a
  * booking's news replace its earlier notification instead of piling up.
@@ -82,7 +91,7 @@ export interface ExpoRequest {
 }
 
 export function expoRequestMessage(target: DeviceTarget, message: PushMessage): ExpoRequest {
-  const ring = message.ring === true
+  const ring = message.ring === true && target.ringChannel === true
   return {
     to: target.token,
     title: message.title,

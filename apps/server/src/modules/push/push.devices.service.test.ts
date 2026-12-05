@@ -388,8 +388,12 @@ describe('the new-booking re-ring (lib/booking-ring.ts)', () => {
     expect(ranges[0].to).toEqual(new Date(NOW.getTime() + 30 * MIN))
   })
 
-  test('it goes to the New bookings channel with the ring sound', async () => {
+  test('it goes to the New bookings channel with the ring sound on a phone that has it, default on an older app', async () => {
     candidates = [waiting('e2e00000-0000-4000-8000-000000006732')]
+    deviceRows = [
+      deviceRow({ id: 'dev-new', platform: 'android', ringChannel: true }),
+      deviceRow({ id: 'dev-old', token: 'ExponentPushToken[OldOldOldOldOldOldOldO]', platform: 'android', ringChannel: null }),
+    ]
     channels({ browsers: false, phones: true, fake: false })
     const bodies: unknown[] = []
     const realFetch = globalThis.fetch
@@ -402,18 +406,23 @@ describe('the new-booking re-ring (lib/booking-ring.ts)', () => {
     } finally {
       globalThis.fetch = realFetch
     }
-    expect(bodies).toEqual([
-      [
-        expect.objectContaining({
-          channelId: 'new-bookings',
-          sound: 'new_booking.wav',
-          priority: 'high',
-          interruptionLevel: 'time-sensitive',
-          data: expect.objectContaining({ kind: 'new_booking' }),
-          ttl: 90,
-        }),
-      ],
+    expect(bodies).toHaveLength(2)
+    expect(bodies).toContainEqual([
+      expect.objectContaining({
+        channelId: 'new-bookings',
+        sound: 'new_booking.wav',
+        priority: 'high',
+        interruptionLevel: 'time-sensitive',
+        data: expect.objectContaining({ kind: 'new_booking' }),
+        ttl: 90,
+      }),
     ])
+    const old = (bodies as Array<Array<Record<string, unknown>>>).find(
+      ([request]) => request.to === 'ExponentPushToken[OldOldOldOldOldOldOldO]'
+    )?.[0]
+    expect(old).toMatchObject({ sound: 'default', priority: 'high', title: 'New booking · Exterior Wash' })
+    expect(old).not.toHaveProperty('channelId')
+    expect(old).not.toHaveProperty('interruptionLevel')
   })
 
   test('a run straight after another on this server rings nothing twice', async () => {
