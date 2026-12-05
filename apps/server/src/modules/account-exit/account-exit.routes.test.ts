@@ -406,6 +406,22 @@ describe('Detlio decides', () => {
     expect(staffSeatReads).toBe(0)
   })
 
+  test('only the owner approves a delete; any admin approves a leave or declines', async () => {
+    // Signed-in Sam is a platform admin but not the owner.
+    const del = (await ask('delete')).body.data
+    const refused = await call('POST', `/admin/exit-requests/${del.id}/approve`, 'superAdmin', {})
+    expect(refused.status).toBe(403)
+    expect(refused.body.code).toBe('ADMIN_OWNER_ONLY')
+    expect(anonymised).toEqual([])
+    expect(requests.find((r) => r.id === del.id)).toMatchObject({ status: 'open', decidedBy: null })
+    expect(audits).toEqual([])
+    const declined = await call('POST', `/admin/exit-requests/${del.id}/decline`, 'superAdmin', { note: 'Call us first.' })
+    expect(declined.status).toBe(200)
+
+    const leave = (await ask('leave')).body.data
+    expect((await call('POST', `/admin/exit-requests/${leave.id}/approve`, 'superAdmin', {})).status).toBe(200)
+  })
+
   test('declining needs a note; the person sees it on their card and can ask again', async () => {
     const { body } = await ask('leave')
     expect((await call('POST', `/admin/exit-requests/${body.data.id}/decline`, 'breakGlass', { note: ' ' })).status).toBe(400)

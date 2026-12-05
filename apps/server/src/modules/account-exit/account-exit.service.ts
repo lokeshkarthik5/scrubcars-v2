@@ -215,11 +215,18 @@ export const accountExitService = {
    * owner), the request is put back to open and the refusal is the answer.
    * A leave whose seat is already gone (the owner removed them from Team)
    * just closes as approved.
+   *
+   * Approving a delete is the owner's alone (5 Dec 2026): the owner's admin
+   * login or the shared break-glass login (`canDeleteAnything`). Anyone else
+   * on the team can approve a leave, and decline either.
    */
-  async approve(requestId: string, actor: Actor, now = new Date()) {
+  async approve(requestId: string, actor: Actor & { owner: boolean }, now = new Date()) {
     const request = await accountExitRepository.findById(requestId)
     if (!request) throw new AppError(404, 'Request not found', 'EXIT_REQUEST_NOT_FOUND')
     if (request.status !== 'open') throw noLongerOpen()
+    if (request.kind === 'delete' && !actor.owner) {
+      throw new AppError(403, 'Only the owner can approve a login delete.', 'ADMIN_OWNER_ONLY')
+    }
     const garage = await accountExitRepository.findGarage(request.vendorId)
 
     const claimed = await accountExitRepository.claim(requestId, actor.name, now)

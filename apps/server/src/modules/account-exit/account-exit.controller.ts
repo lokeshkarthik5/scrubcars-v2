@@ -1,5 +1,6 @@
 import type { Context } from 'hono'
-import type { AuthVariables } from '../../middleware/auth.middleware.js'
+import { canDeleteAnything } from '../../lib/admin-actor.js'
+import { signedInAdmin, type AuthVariables } from '../../middleware/auth.middleware.js'
 import { getTenant, type TenantVariables } from '../../middleware/tenant.middleware.js'
 import { accountExitService } from './account-exit.service.js'
 import type { DeclineExitInput, ExitKind, RequestExitInput } from './account-exit.validation.js'
@@ -43,7 +44,11 @@ export async function listForGarage(c: AdminContext, vendorId: string) {
 }
 
 export async function approve(c: AdminContext, requestId: string, input: { actorName: string }) {
-  const data = await accountExitService.approve(requestId, { sub: c.get('auth').sub, name: input.actorName })
+  const data = await accountExitService.approve(requestId, {
+    sub: c.get('auth').sub,
+    name: input.actorName,
+    owner: canDeleteAnything(signedInAdmin(c)),
+  })
   return c.json({ success: true, data })
 }
 

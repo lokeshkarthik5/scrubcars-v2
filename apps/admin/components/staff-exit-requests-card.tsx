@@ -15,6 +15,7 @@ import {
 } from '@repo/core/api/account-exit'
 import { errorMessage } from '@repo/core/api/hooks/use-discounts'
 import { SignedAs } from '@/components/signed-as'
+import { useCanDeleteAnything } from '@/components/owner-delete'
 import { formatWhen } from '@/lib/bookings'
 
 export const exitRequestsKey = (vendorId: string) => ['admin-exit-requests', vendorId] as const
@@ -71,6 +72,9 @@ function ExitRequestItem({
   const [note, setNote] = useState('')
   const leave = request.kind === 'leave'
   const name = request.personName
+  // Approving a delete is the owner's alone (the API refuses anyone else).
+  const owner = useCanDeleteAnything()
+  const canApprove = leave || owner
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: exitRequestsKey(vendorId) })
@@ -187,19 +191,23 @@ function ExitRequestItem({
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          <ScButton
-            variant="secondary"
-            fullWidth={false}
-            disabled={busy}
-            onClick={() => {
-              approve.reset()
-              setConfirming(true)
-            }}
-            className="min-h-11 px-4 text-[13px]"
-          >
-            Approve
-          </ScButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {canApprove ? (
+            <ScButton
+              variant="secondary"
+              fullWidth={false}
+              disabled={busy}
+              onClick={() => {
+                approve.reset()
+                setConfirming(true)
+              }}
+              className="min-h-11 px-4 text-[13px]"
+            >
+              Approve
+            </ScButton>
+          ) : (
+            <p className="text-[12px] text-text-secondary">Only the owner can approve a login delete.</p>
+          )}
           <ScButton
             variant="secondary"
             fullWidth={false}
