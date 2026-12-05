@@ -517,7 +517,7 @@ export default function MapScreen() {
   };
 
   const centreOnMe = async () => {
-    const fix = await requestGpsLocation();
+    const fix = await requestGpsLocation({ precise: true });
     if (!fix) return;
     setAreaBounds(null);
     setRecentred((n) => n + 1);
