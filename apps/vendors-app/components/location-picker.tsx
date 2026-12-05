@@ -3,10 +3,12 @@ import {
   resolveMapsLink,
   resolvePlace,
   reverseGeocode,
-  searchPlaces,
+  searchAddress,
+  locatePlusCode,
   type GeoPlace,
 } from '@repo/core/api/geo';
-import { DEFAULT_CENTER, PICKER_ZOOM } from '@repo/core/map';
+import { findPlusCode } from '@repo/core/address-search';
+import { CHECK_PIN_ZOOM, DEFAULT_CENTER, PICKER_ZOOM } from '@repo/core/map';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -53,6 +55,16 @@ import { useT } from '@repo/core/i18n';
 export type { PickedLocation };
 
 const MAP_HEIGHT = 224;
+
+/** A Google Maps link, raw "lat, lng" or a Plus Code: text naming an exact spot by itself. */
+function isExactLocationText(text: string): boolean {
+  return (
+    /^https?:\/\//i.test(text) ||
+    /^(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps)/i.test(text) ||
+    parseCoordinatePair(text) !== null ||
+    findPlusCode(text) !== null
+  );
+}
 
 interface LocationPickerProps {
   /** Existing pin to open on, when editing rather than setting for the first time. */
@@ -133,7 +145,13 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Where the map should recentre to, and nothing else; never set by a drag. */
-  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number } | null>(null);
+  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
+  /**
+   * Set when the pin came from a search result: the geocoder's best guess, which can be the
+   * next street. Asks for a look at the map, zoomed to street level; cleared by anything the
+   * person does to the pin themselves.
+   */
+  const [checkPin, setCheckPin] = useState(false);
 
   // One token per picker session, so a provider that prices by session bills this whole
   // interaction once rather than once per keystroke.
@@ -177,6 +195,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   const placePin = async (lat: number, lng: number, source: 'gps' | 'map_pin') => {
     const seq = ++placeSeq.current;
     setPin({ lat, lng });
+    setCheckPin(false);
     setError(null);
     setResults([]);
     setResolving(true);
@@ -209,13 +228,22 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
     if (!queryIsSearchable) return;
     // Nothing to look up for text we just wrote ourselves.
     if (trimmedQuery === committedLabel) return;
+    // A link, "lat, lng" or a Plus Code names an exact spot: placed directly, as the link field
+    // below does, since searching it would only find look-alikes.
+    if (isExactLocationText(trimmedQuery)) {
+      ++searchSeq.current;
+      setResults([]);
+      setCommittedLabel(trimmedQuery);
+      void applyLink(trimmedQuery);
+      return;
+    }
 
     const seq = ++searchSeq.current;
     const timer = setTimeout(async () => {
       // Set once the debounce has actually elapsed, so a fast typist never sees a flicker.
       setSearching(true);
       try {
-        const places = await searchPlaces(trimmedQuery, pin ?? undefined, sessionToken);
+        const places = await searchAddress(trimmedQuery, pin ?? undefined, sessionToken);
         if (seq === searchSeq.current) setResults(places);
       } catch {
         if (seq === searchSeq.current) setResults([]);
@@ -232,7 +260,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   // Recentre the map when search, the current location or a pasted point asks.
   useEffect(() => {
     if (!flyTo) return;
-    const target = flyZoom(zoom.current, PICKER_ZOOM);
+    const target = flyZoom(zoom.current, flyTo.zoom ?? PICKER_ZOOM);
     mapRef.current?.animateToRegion(regionFor(flyTo, target, mapWidth.current, MAP_HEIGHT), 600);
   }, [flyTo]);
 
@@ -258,8 +286,9 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
       }
 
       setPin({ lat: resolved.lat, lng: resolved.lng });
-      setFlyTo({ lat: resolved.lat, lng: resolved.lng });
+      setFlyTo({ lat: resolved.lat, lng: resolved.lng, zoom: CHECK_PIN_ZOOM });
       setAddress(resolved.formatted ?? place.label);
+      setCheckPin(true);
       setError(null);
 
       // Autocomplete predictions carry no address components, so ask the point for the
@@ -291,8 +320,8 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
    * Places the pin from a pasted Google Maps link, or from raw coordinates. Nothing about the
    * input is validated: a wrong kind of link produces a warning and whatever could be salvaged.
    */
-  const applyLink = async () => {
-    const input = linkInput.trim();
+  const applyLink = async (text?: string) => {
+    const input = (text ?? linkInput).trim();
     if (!input) return;
 
     setLinkNotice(null);
@@ -301,16 +330,28 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
     // Raw "lat, lng" needs no round trip, and no geocoder to get it wrong.
     const pasted = parseCoordinatePair(input);
     if (pasted) {
-      setFlyTo(pasted);
+      setFlyTo({ ...pasted, zoom: CHECK_PIN_ZOOM });
       void placePin(pasted.lat, pasted.lng, 'map_pin');
       return;
     }
 
     setLinkBusy(true);
     try {
+      // A Plus Code is exact too, once a short one is completed from the place written after it
+      // (or from where the map is).
+      if (findPlusCode(input)) {
+        const spot = await locatePlusCode(input, pin ?? { lat: DEFAULT_CENTER[1], lng: DEFAULT_CENTER[0] });
+        if (spot) {
+          setFlyTo({ ...spot, zoom: CHECK_PIN_ZOOM });
+          void placePin(spot.lat, spot.lng, 'map_pin');
+        } else {
+          setLinkNotice(t('Could not read that Plus Code. Add the area after it, like “7CX2+X2 Adyar, Chennai”.'));
+        }
+        return;
+      }
       const outcome = linkOutcome(await resolveMapsLink(input), expectedCity);
       if (outcome.point) {
-        setFlyTo(outcome.point);
+        setFlyTo({ ...outcome.point, zoom: CHECK_PIN_ZOOM });
         void placePin(outcome.point.lat, outcome.point.lng, 'map_pin');
       }
       setLinkNotice(outcome.notice);
@@ -462,7 +503,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
             onChangeText={setLinkInput}
             onSubmitEditing={() => void applyLink()}
             onFocus={() => setResults([])}
-            placeholder={t('Paste Google Maps link or 13.0043, 80.2554')}
+            placeholder={t('Paste Google Maps link, Plus Code or 13.0043, 80.2554')}
             placeholderTextColor={colors.textMuted}
             keyboardAppearance={colors.keyboard}
             autoCapitalize="none"
@@ -502,6 +543,12 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
       {!pin ? (
         <T size={11} color={colors.textSecondary}>
           {t('Search above, tap the map, or use your current location. Drag the pin to place it exactly.')}
+        </T>
+      ) : null}
+
+      {checkPin && pin && !resolving ? (
+        <T accessibilityRole="text" size={12} weight={500} color={colors.warning}>
+          {t('Check the pin is on your building. If it isn’t, drag it or tap the right spot.')}
         </T>
       ) : null}
 

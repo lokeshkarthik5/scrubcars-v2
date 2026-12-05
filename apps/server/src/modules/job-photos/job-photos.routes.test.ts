@@ -67,6 +67,9 @@ type Row = {
   uploadedBy: string | null
   uploadedByRole: 'garage' | 'customer'
   angle: string | null
+  source?: 'camera' | 'gallery' | null
+  takenAt?: Date | null
+  fingerprint?: string | null
   createdAt: Date
 }
 
@@ -132,6 +135,10 @@ beforeAll(() => {
   patch(jobPhotosRepository, 'findPhotoByKey', async (id: string, key: string) =>
     rows.find((row) => row.bookingId === id && row.storageKey === key)
   )
+  patch(jobPhotosRepository, 'findGaragePhotoByFingerprint', async (fingerprint: string) => {
+    const row = rows.find((r) => r.fingerprint === fingerprint && r.uploadedByRole === 'garage')
+    return row ? { id: row.id, bookingId: row.bookingId } : null
+  })
   patch(
     jobPhotosRepository,
     'insertPhotoUnderCap',
@@ -291,6 +298,63 @@ describe("the garage's side: its own jobs only", () => {
     expect(status).toBe(201)
     expect(body.data).toMatchObject({ stage: 'before', angle: 'front', by: 'garage' })
     expect(rows[0]?.uploadedByRole).toBe('garage')
+  })
+
+  describe('a checklist photo picked from the gallery (0084)', () => {
+    const india = (at: Date) => {
+      const local = new Date(at.getTime() + 330 * 60 * 1000)
+      return `${local.toISOString().slice(0, 19)}+05:30`
+    }
+    const gallery = (file: string, takenAt: string, fingerprint = '2026:12:05 10:01:02|123|Apple|iPhone 15') => ({
+      stage: 'before',
+      key: `${GARAGE_FOLDER}/${file}.jpg`,
+      angle: 'front',
+      source: 'gallery',
+      takenAt,
+      fingerprint,
+    })
+
+    test('taken on the job day: recorded as a gallery photo with its date and stamp', async () => {
+      const { status } = await call('POST', GARAGE_PHOTOS, 'operator', gallery(FILE, india(new Date())))
+      expect(status).toBe(201)
+      expect(rows[0]).toMatchObject({ source: 'gallery', fingerprint: '2026:12:05 10:01:02|123|Apple|iPhone 15' })
+      expect(rows[0]?.takenAt).toBeInstanceOf(Date)
+    })
+
+    test('an old photo is refused, and nothing is recorded', async () => {
+      const old = india(new Date(Date.now() - 10 * 24 * 60 * 60 * 1000))
+      const { status, body } = await call('POST', GARAGE_PHOTOS, 'operator', gallery(FILE, old))
+      expect(status).toBe(422)
+      expect(body.code).toBe('GALLERY_PHOTO_TOO_OLD')
+      expect(rows).toHaveLength(0)
+    })
+
+    test('the same photo twice is refused, on this job or another', async () => {
+      const now = india(new Date())
+      expect((await call('POST', GARAGE_PHOTOS, 'operator', gallery(FILE, now))).status).toBe(201)
+      const again = await call('POST', GARAGE_PHOTOS, 'operator', { ...gallery(FILE_2, now), angle: 'back' })
+      expect(again.status).toBe(409)
+      expect(again.body.code).toBe('GALLERY_PHOTO_REUSED')
+      expect(again.body.message).toContain('already on this job')
+      expect(rows).toHaveLength(1)
+    })
+
+    test('a gallery photo without its date is refused', async () => {
+      const { takenAt: _, ...undated } = gallery(FILE, india(new Date()))
+      const { status } = await call('POST', GARAGE_PHOTOS, 'operator', undated)
+      expect(status).toBe(400)
+      expect(rows).toHaveLength(0)
+    })
+
+    test('a camera photo sends nothing new and is recorded as before', async () => {
+      const { status } = await call('POST', GARAGE_PHOTOS, 'operator', {
+        stage: 'before',
+        key: `${GARAGE_FOLDER}/${FILE}.jpg`,
+        angle: 'front',
+      })
+      expect(status).toBe(201)
+      expect(rows[0]?.source).toBeUndefined()
+    })
   })
 
   test("cannot record the customer's upload, or remove the customer's photo", async () => {

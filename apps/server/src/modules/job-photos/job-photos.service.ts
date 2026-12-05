@@ -32,6 +32,7 @@ import {
   carCheckPhotoLocked,
   isCarCheckAngle,
 } from '../../lib/condition-check.js'
+import { GALLERY_MESSAGES, galleryPhotoVerdict } from '../../lib/gallery-photo.js'
 import { isCornerAngle } from '../../lib/job-photo-standards.js'
 import { conditionCheckOn } from '../condition-check/condition-check.service.js'
 import { conditionCheckRepository } from '../condition-check/condition-check.repository.js'
@@ -206,6 +207,41 @@ function view(photo: Parameters<typeof toJobPhotoView>[0]) {
   return toJobPhotoView(photo, jobPhotoLink)
 }
 
+/**
+ * A garage photo picked from the gallery (0084): taken on the job's day and
+ * not used before, or refused (lib/gallery-photo.ts). What gets recorded
+ * about where it came from; null for a photo that does not say (the camera).
+ */
+async function galleryPhotoFields(job: Job, input: RecordJobPhotoInput) {
+  if (input.source !== 'gallery') {
+    return input.source === 'camera' ? { source: 'camera' as const } : null
+  }
+  // The schema holds both for a gallery photo; checked again for the types.
+  if (!input.takenAt || !input.fingerprint) {
+    throw new AppError(400, 'A gallery photo needs the date it was taken.', 'GALLERY_PHOTO_UNDATED')
+  }
+  const takenAt = new Date(input.takenAt)
+  const verdict = galleryPhotoVerdict({ takenAt, scheduledAt: new Date(job.scheduledAt) })
+  if (verdict !== 'ok') {
+    throw new AppError(
+      422,
+      GALLERY_MESSAGES[verdict],
+      verdict === 'too_old' ? 'GALLERY_PHOTO_TOO_OLD' : 'GALLERY_PHOTO_IN_FUTURE'
+    )
+  }
+  const used = await jobPhotosRepository.findGaragePhotoByFingerprint(input.fingerprint)
+  if (used) {
+    throw new AppError(
+      409,
+      used.bookingId === job.id
+        ? 'This photo is already on this job. Pick another, or take a new one.'
+        : 'This photo is already on another job. Take a new one.',
+      'GALLERY_PHOTO_REUSED'
+    )
+  }
+  return { source: 'gallery' as const, takenAt, fingerprint: input.fingerprint }
+}
+
 /** The record both sides share, by the key their upload went to. */
 async function record(job: Job, role: PhotoRole, actorId: string, input: RecordJobPhotoInput) {
   if (!isJobPhotoKey(input.key, job.vendorId, job.id, role)) {
@@ -218,6 +254,7 @@ async function record(job: Job, role: PhotoRole, actorId: string, input: RecordJ
   if (existing) return view(existing)
 
   await assertCarCheckAllows(job, role, input)
+  const gallery = role === 'garage' ? await galleryPhotoFields(job, input) : null
   const cap = capFor(job, role)
   // 0075: the same rule again under the job's lock, so a retake racing
   // "Send to customer" cannot land after it.
@@ -234,6 +271,7 @@ async function record(job: Job, role: PhotoRole, actorId: string, input: RecordJ
       uploadedBy: actorId,
       uploadedByRole: role,
       angle: input.angle ?? null,
+      ...(gallery ?? {}),
     },
     cap,
     guardSent

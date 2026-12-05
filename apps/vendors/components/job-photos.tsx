@@ -1,18 +1,26 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
   IconCamera,
   IconCameraPlus,
   IconCheck,
   IconLoader2,
+  IconPhoto,
 } from '@tabler/icons-react'
 import { toast } from 'react-toastify'
 import { useT } from '@repo/core/i18n'
 import { msg } from '@repo/core/i18n/translate'
 import { ScButton } from '@repo/ui/sc/button'
-import { ScModal } from '@repo/ui/sc/modal'
+import { ScModal, ScSheet } from '@repo/ui/sc/modal'
 import { deleteJobPhoto, uploadJobPhoto } from '@repo/core/api/job-records'
+import {
+  GALLERY_CHECK_MESSAGES,
+  checkGalleryPhoto,
+  galleryUploadFields,
+  readCameraStamp,
+  type CameraStamp,
+} from '@repo/core/gallery-photo'
 import { MAX_JOB_PHOTOS_PER_STAGE } from '@repo/core/job-records'
 import {
   JOB_PHOTO_ANGLE_LABELS,
@@ -87,6 +95,19 @@ const SHORT_LABELS: Record<JobPhotoAngle, string> = {
   back_right: msg('Back right'),
 }
 
+/**
+ * The camera stamp of a photo file, read before it is shrunk (which drops
+ * it). JPEGs keep it near the start; an iPhone or Samsung HEIC can hold it
+ * anywhere, so the whole file is read when the start has none.
+ */
+async function stampOf(file: File): Promise<CameraStamp | null> {
+  const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer())
+  return (
+    readCameraStamp(head) ??
+    (file.size > head.length ? readCameraStamp(new Uint8Array(await file.arrayBuffer())) : null)
+  )
+}
+
 const capitalise = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -135,6 +156,9 @@ export function JobPhotos({
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [viewing, setViewing] = useState<Viewing | null>(null)
   const [confirming, setConfirming] = useState(false)
+  // The angle whose "Take a photo / Choose from gallery" sheet is open.
+  const [choosing, setChoosing] = useState<JobPhotoAngle | null>(null)
+  const inputIds = useId()
 
   const standard = booking.photoStandard
   // The car condition check (0075): while it is on for the garage the
@@ -179,6 +203,30 @@ export function JobPhotos({
           toast.error(error instanceof Error ? error.message : t('Upload failed'))
         }
       }
+    } finally {
+      setUploading(null)
+      onChanged()
+    }
+  }
+
+  /**
+   * A checklist photo from the gallery (0084): only one taken on the job's
+   * day, said here before anything uploads; the server checks again and
+   * refuses the same photo twice.
+   */
+  const uploadFromGallery = async (file: File, angle: JobPhotoAngle) => {
+    setUploading(angle)
+    try {
+      const stamp = await stampOf(file).catch(() => null)
+      const verdict = checkGalleryPhoto(stamp, booking.scheduledAt)
+      if (verdict !== 'ok' || !stamp) {
+        toast.error(t(GALLERY_CHECK_MESSAGES[verdict === 'ok' ? 'no_date' : verdict]))
+        return
+      }
+      const prepared = await resizeForUpload(file)
+      await uploadJobPhoto(booking.id, stage, prepared, angle, galleryUploadFields(stamp))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Upload failed'))
     } finally {
       setUploading(null)
       onChanged()
@@ -233,48 +281,107 @@ export function JobPhotos({
       : (big.find((slot) => !slot.photo)?.angle ?? null)
   const shortLabel = (angle: JobPhotoAngle) => t(SHORT_LABELS[angle])
 
+  const inputId = (angle: JobPhotoAngle, kind: 'camera' | 'gallery') =>
+    `${inputIds}-${angle}-${kind}`
+
   const camera = (
     angle: JobPhotoAngle | undefined,
     children: React.ReactNode,
     className: string
-  ) => (
-    // The input sits inside its label, so the whole tile opens the camera
-    // (the back one, on a phone) and the input carries the name.
-    <label
-      className={cn(
-        'cursor-pointer',
-        uploading !== null && 'pointer-events-none opacity-60',
-        className
-      )}
-    >
-      <input
-        type="file"
-        accept="image/*"
-        capture={angle ? 'environment' : undefined}
-        multiple={!angle}
-        className="sr-only"
-        aria-label={
-          angle
-            ? before
+  ) =>
+    angle ? (
+      // A checklist angle: the tile asks "Take a photo" or "Choose from
+      // gallery" (0084). Both inputs are always here, outside the sheet, so
+      // the sheet's labels open them and they keep their names.
+      <>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={
+            before
+              ? t('Take or choose the {angle} before photo for {who}', { angle: angleName(angle), who })
+              : t('Take or choose the {angle} after photo for {who}', { angle: angleName(angle), who })
+          }
+          disabled={uploading !== null}
+          onClick={() => setChoosing(angle)}
+          className={cn(
+            'w-full cursor-pointer text-left',
+            uploading !== null && 'pointer-events-none opacity-60',
+            className
+          )}
+        >
+          {children}
+        </button>
+        <input
+          id={inputId(angle, 'camera')}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={
+            before
               ? t('Add {angle} before photo for {who}', { angle: angleName(angle), who })
               : t('Add {angle} after photo for {who}', { angle: angleName(angle), who })
-            : before
+          }
+          disabled={uploading !== null}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []).slice(0, 1)
+            event.currentTarget.value = ''
+            setChoosing(null)
+            void upload(files, angle)
+          }}
+        />
+        <input
+          id={inputId(angle, 'gallery')}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={
+            before
+              ? t('Choose {angle} before photo for {who} from the gallery', { angle: angleName(angle), who })
+              : t('Choose {angle} after photo for {who} from the gallery', { angle: angleName(angle), who })
+          }
+          disabled={uploading !== null}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            setChoosing(null)
+            if (file) void uploadFromGallery(file, angle)
+          }}
+        />
+      </>
+    ) : (
+      // More: the input sits inside its label, so the whole tile opens the
+      // phone's own camera-or-gallery choice, and the input carries the name.
+      <label
+        className={cn(
+          'cursor-pointer',
+          uploading !== null && 'pointer-events-none opacity-60',
+          className
+        )}
+      >
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          className="sr-only"
+          aria-label={
+            before
               ? t('Add before photos for {who}', { who })
               : t('Add after photos for {who}', { who })
-        }
-        disabled={uploading !== null}
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []).slice(
-            0,
-            angle ? 1 : Math.max(0, room)
-          )
-          event.currentTarget.value = ''
-          void upload(files, angle)
-        }}
-      />
-      {children}
-    </label>
-  )
+          }
+          disabled={uploading !== null}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []).slice(0, Math.max(0, room))
+            event.currentTarget.value = ''
+            void upload(files, undefined)
+          }}
+        />
+        {children}
+      </label>
+    )
 
   return (
     <div className="flex flex-col gap-3">
@@ -582,6 +689,39 @@ export function JobPhotos({
           </div>
         )}
       </ScModal>
+
+      {/* A checklist angle: camera or gallery (0084). The labels open the
+          tile's own inputs, so the pick works the same as tapping did. */}
+      <ScSheet
+        open={choosing !== null}
+        onClose={() => setChoosing(null)}
+        aria-label={t('Add photo')}
+      >
+        {choosing && (
+          <div className="flex flex-col gap-2.5 px-5 pt-1">
+            <h2 className="text-[17px] font-semibold text-text-primary">
+              {capitalise(photoName(choosing))}
+            </h2>
+            <label
+              htmlFor={inputId(choosing, 'camera')}
+              className="fx-press flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-pill border border-border text-[16px] font-semibold text-text-primary"
+            >
+              <IconCamera size={18} aria-hidden />
+              {t('Take a photo')}
+            </label>
+            <label
+              htmlFor={inputId(choosing, 'gallery')}
+              className="fx-press flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-pill border border-border text-[16px] font-semibold text-text-primary"
+            >
+              <IconPhoto size={18} aria-hidden />
+              {t('Choose from gallery')}
+            </label>
+            <p className="text-center text-[13px] text-text-secondary">
+              {t('From the gallery, only photos taken on the day of the job.')}
+            </p>
+          </div>
+        )}
+      </ScSheet>
     </div>
   )
 }

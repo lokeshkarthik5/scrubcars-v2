@@ -106,6 +106,16 @@ test.describe('garage Today view and job page @p0', () => {
     await expect(
       page.getByLabel(`Add back before photo for ${name}`)
     ).toBeAttached()
+    // Each angle can also come from the gallery (0084), behind the tile's
+    // "Take a photo / Choose from gallery" sheet.
+    await expect(
+      page.getByLabel(`Choose front before photo for ${name} from the gallery`)
+    ).toBeAttached()
+    await page
+      .getByRole('button', { name: `Take or choose the front before photo for ${name}` })
+      .click()
+    await expect(page.getByText('Choose from gallery', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
 
     // Start, then Undo inside the five seconds: nothing reaches the server.
     await page.getByRole('button', { name: `Start job for ${name}` }).click()

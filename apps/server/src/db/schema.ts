@@ -1407,6 +1407,13 @@ export const jobPhotos = pgTable(
     // check does not read.
     conditionRead: text('condition_read').$type<ConditionRead>(),
     conditionReadAt: timestamp('condition_read_at', { withTimezone: true }),
+    // Where the garage's photo came from (0084): 'camera', 'gallery', or
+    // null (before 0084, and clients that do not say). A gallery photo
+    // carries when its camera says it was taken and its camera stamp, so the
+    // same photo cannot be used twice (lib/gallery-photo.ts).
+    source: text('source').$type<'camera' | 'gallery'>(),
+    takenAt: timestamp('taken_at', { withTimezone: true }),
+    fingerprint: varchar('fingerprint', { length: 200 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),

@@ -21,7 +21,7 @@ export interface PickedLocation {
 export const DEBOUNCE_MS = 300;
 export const MIN_QUERY_LENGTH = 3;
 /** The search box's own words, for its placeholder and its label. */
-export const SEARCH_PLACEHOLDER = msg('Search for area, street or landmark');
+export const SEARCH_PLACEHOLDER = msg('Search, or paste a Google Maps link');
 /** The web waits 15 s for a real fix: this coordinate is stored for good. */
 export const LOCATION_TIMEOUT_MS = 15_000;
 export const OPEN_ZOOM = 11;

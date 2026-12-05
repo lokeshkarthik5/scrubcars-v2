@@ -82,8 +82,10 @@ interface LocationState {
   /**
    * Asks the browser for a fix. Resolves to null on denial or failure rather
    * than throwing — a refused prompt is an ordinary outcome, not an error.
+   * `precise` is for "centre on my location": a fresh GPS fix, waited for,
+   * since the customer is looking at a street map of where they stand.
    */
-  requestGpsLocation: () => Promise<ActiveLocation | null>
+  requestGpsLocation: (options?: { precise?: boolean }) => Promise<ActiveLocation | null>
   refreshPermission: () => Promise<void>
 }
 
@@ -114,6 +116,8 @@ export function placeLocation(place: { name: string; lat: number; lng: number })
 
 /** A fix older than this is worth refreshing opportunistically. */
 const STALE_AFTER_MS = 5 * 60 * 1000
+/** How old a browsing fix the device may hand back instead of locating again. */
+export const REUSE_FIX_MS = 60 * 1000
 
 export const useLocationStore = create<LocationState>()(
   persist(
@@ -156,7 +160,8 @@ export const useLocationStore = create<LocationState>()(
         }
       },
 
-      async requestGpsLocation() {
+      async requestGpsLocation(options) {
+        const precise = options?.precise === true
         if (typeof navigator === 'undefined' || !navigator.geolocation) {
           return null
         }
@@ -185,14 +190,19 @@ export const useLocationStore = create<LocationState>()(
               })
               resolve(null)
             },
-            {
-              // Sorting a list does not need a GPS lock. Wifi/cell positioning
-              // is faster, kinder to the battery, and easily accurate enough —
-              // high accuracy is for the doorstep address pin, not for browsing.
-              enableHighAccuracy: false,
-              timeout: 10_000,
-              maximumAge: STALE_AFTER_MS,
-            }
+            precise
+              ? // Centring the map on the customer: a fresh GPS fix, worth
+                // the wait, since the map shows their street.
+                { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 }
+              : {
+                  // Sorting a list does not need a GPS lock. Wifi/cell
+                  // positioning is faster, kinder to the battery, and easily
+                  // accurate enough. A fix up to a minute old is reused (not
+                  // five: someone in a car has moved a long way by then).
+                  enableHighAccuracy: false,
+                  timeout: 10_000,
+                  maximumAge: REUSE_FIX_MS,
+                }
           )
         })
       },

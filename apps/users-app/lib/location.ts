@@ -1,5 +1,11 @@
 import { msg } from '@repo/core/i18n/translate';
-import { cityLocation, placeLocation, type ActiveLocation, type PermissionState } from '@repo/core/stores/location-store';
+import {
+  cityLocation,
+  placeLocation,
+  REUSE_FIX_MS,
+  type ActiveLocation,
+  type PermissionState,
+} from '@repo/core/stores/location-store';
 import * as Location from 'expo-location';
 import { create } from 'zustand';
 
@@ -23,7 +29,8 @@ export {
  * phone and is asked again each launch.
  */
 const KEY = 'detlio.location';
-const STALE_AFTER_MS = 5 * 60 * 1000;
+/** How long "centre on my location" waits for GPS before taking a quicker fix. */
+const PRECISE_TIMEOUT_MS = 15_000;
 
 interface Stored {
   location: ActiveLocation | null;
@@ -50,9 +57,40 @@ interface LocationState extends Stored {
   /** A whole city picked in the sheet (0070): its centre, named for it, with its id. */
   selectCity: (city: { id: string; name: string; centre: { lat: number; lng: number } }) => void;
   refreshPermission: () => Promise<void>;
-  requestGpsLocation: () => Promise<ActiveLocation | null>;
+  /** `precise`: a fresh GPS fix for "centre on my location"; otherwise a quick one for lists. */
+  requestGpsLocation: (options?: { precise?: boolean }) => Promise<ActiveLocation | null>;
   /** Signing out or deleting: the next person, or a guest, starts with no place of this one's. */
   reset: () => void;
+}
+
+/**
+ * Sorting a list needs no GPS lock, but it does need the right neighbourhood: a fix from the
+ * last minute, else Balanced (~100 m, wifi and cell). Low, used before, is up to ~1 km on an
+ * iPhone, which put people in the next area.
+ */
+async function browsingFix(): Promise<Location.LocationObject> {
+  const recent = await Location.getLastKnownPositionAsync({ maxAge: REUSE_FIX_MS });
+  return recent ?? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+}
+
+/**
+ * "Centre on my location": a fresh High fix, since the map shows the person's street. Waits up to
+ * 15 s (indoors GPS can be slow), then settles for Balanced rather than nothing.
+ */
+async function preciseFix(): Promise<Location.LocationObject> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), PRECISE_TIMEOUT_MS);
+  });
+  try {
+    const fix = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      timeout,
+    ]);
+    return fix ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const useLocationStore = create<LocationState>()((set, get) => {
@@ -95,7 +133,7 @@ export const useLocationStore = create<LocationState>()((set, get) => {
         // Not knowing only costs predicting the prompt.
       }
     },
-    async requestGpsLocation() {
+    async requestGpsLocation(options) {
       set({ locating: true });
       try {
         const asked = await Location.requestForegroundPermissionsAsync();
@@ -103,9 +141,7 @@ export const useLocationStore = create<LocationState>()((set, get) => {
           set({ locating: false, permission: asked.canAskAgain ? 'prompt' : 'denied' });
           return null;
         }
-        // Sorting a list needs no GPS lock: a recent or coarse fix is kinder to the battery.
-        const recent = await Location.getLastKnownPositionAsync({ maxAge: STALE_AFTER_MS });
-        const fix = recent ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+        const fix = options?.precise ? await preciseFix() : await browsingFix();
         const location: ActiveLocation = {
           lat: fix.coords.latitude,
           lng: fix.coords.longitude,
