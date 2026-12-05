@@ -23,7 +23,7 @@ export function bookPlace(path: string | null): Place | null {
   if (!path) return null;
   if (under(path, '/home')) return 'home';
   if (under(path, '/book/jobs') || under(path, '/book/bill') || under(path, '/bookings')) return 'jobs';
-  if (under(path, '/book/customers') || under(path, '/book/reminders')) return 'customers';
+  if (under(path, '/book/customers') || under(path, '/book/reminders') || under(path, '/book/enquiries')) return 'customers';
   if (
     [
       '/book/business',

@@ -38,6 +38,7 @@ import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 import { useVendorBookings } from '@/lib/use-vendor-bookings';
 import { useGarageBookOn } from '@/lib/garage-book';
 import { BookHome } from '@/components/book/book-home';
+import { EnquiriesHomeCard } from '@/components/enquiries/home-card';
 import { fill, useT, useTn } from '@repo/core/i18n';
 
 /** How many new-booking cards Home shows before "See all". */
@@ -146,6 +147,7 @@ function HomeScreen() {
 
       {book ? (
         <>
+          <EnquiriesHomeCard />
           <BookHome pending={pending} now={now} onChanged={reload} />
           <HomeList isVendorAdmin={isVendorAdmin} />
         </>

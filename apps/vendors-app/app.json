@@ -22,7 +22,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.detlio.garages"
+      "package": "com.detlio.garages",
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -67,6 +70,12 @@
       "expo-notifications",
       "expo-sharing",
       "@react-native-community/datetimepicker",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Detlio reads the contact you pick to fill in the enquiry's name and phone."
+        }
+      ],
       [
         "expo-local-authentication",
         {

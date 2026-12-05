@@ -48,7 +48,8 @@ export function BackHeader({
   onBack,
 }: {
   title: string;
-  sub?: string;
+  /** A quiet line, or (an enquiry's "Call · New") a row of its own. */
+  sub?: ReactNode;
   right?: ReactNode;
   close?: boolean;
   onBack?: () => void;
@@ -71,11 +72,15 @@ export function BackHeader({
         <T accessibilityRole="header" variant="title" numberOfLines={1}>
           {title}
         </T>
-        {sub ? (
-          <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1}>
-            {sub}
-          </T>
-        ) : null}
+        {typeof sub === 'string' ? (
+          sub ? (
+            <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1}>
+              {sub}
+            </T>
+          ) : null
+        ) : (
+          sub
+        )}
       </View>
       {right}
     </View>

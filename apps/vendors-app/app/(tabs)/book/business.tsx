@@ -23,6 +23,7 @@ import {
   IconCards,
   IconChevronRight,
   IconFileInvoice,
+  IconInbox,
   IconLink,
   IconPackage,
   IconQrcode,
@@ -44,6 +45,7 @@ import { BookScreen } from '@/components/book/book-screen';
 import { MilestoneCard } from '@/components/book/moments';
 import { AMBER, go, IconWell, NewBadge, Overline } from '@/components/book/parts';
 import { useAuth, useIsVendorAdmin } from '@/lib/auth';
+import { useEnquiriesOn } from '@/lib/enquiries';
 import { shareBook } from '@/lib/book-download';
 
 type Tool = { icon: (props: IconProps) => ReactElement; title: string; line: string; href: string; tone?: string; fresh?: boolean };
@@ -79,6 +81,7 @@ function BusinessScreen() {
   const seen = useCallback((key: string) => markSeen.mutate(key), [markSeen.mutate]);
   const [downloading, setDownloading] = useState(false);
   const dueToday = reminders.data?.due.filter((r) => !r.sentAt).length;
+  const enquiriesOn = useEnquiriesOn().on;
   const metal = scheme === 'dark';
 
   const lowCount = stock.data?.lowCount ?? 0;
@@ -134,6 +137,7 @@ function BusinessScreen() {
               },
             ]
           : []),
+        ...(enquiriesOn ? [{ icon: IconInbox, title: t('Enquiries'), line: t('Calls, walk-ins, lists'), href: '/book/enquiries', fresh: true }] : []),
         {
           icon: IconBell,
           title: t('Reminders'),
