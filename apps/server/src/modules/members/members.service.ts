@@ -9,6 +9,10 @@ import type {
 
 const log = logger.child({ module: 'members' })
 
+/** What a garage app from before 0084 shows when its Leave garage is refused. */
+export const LEAVE_NEEDS_REQUEST =
+  'Leaving a garage is now a request Detlio approves. Update the garage app, then open Your account, tap Leave this garage and send the request.'
+
 export type MemberResponse = {
   id: string
   userId: string
@@ -203,7 +207,23 @@ export const membersService = {
     )
   },
 
-  /** Leaving a company. Same rule as removal: the owner cannot (G13). */
+  /**
+   * The old instant leave (DELETE /vendors/me/members/me), refused since 0084:
+   * a staff seat asks Detlio instead (modules/account-exit). The owner is
+   * refused as before.
+   */
+  async refuseInstantLeave(vendorId: string, actorId: string): Promise<never> {
+    const vendor = await getVendorOrThrow(vendorId)
+    assertNotOwner(vendor.ownerId, actorId)
+    throw new AppError(409, LEAVE_NEEDS_REQUEST, 'LEAVE_NEEDS_REQUEST')
+  },
+
+  /**
+   * Takes a person off a company. Same rule as removal: the owner cannot
+   * (G13). Since 0084 only Detlio approving their leave request runs it
+   * (modules/account-exit), for that person; the owner's Remove from Team
+   * is removeMember.
+   */
   async leaveCompany(vendorId: string, actorId: string) {
     const vendor = await getVendorOrThrow(vendorId)
 
