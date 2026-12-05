@@ -18,6 +18,7 @@ import {
   payLinkLine,
   payLinkMessage,
   reopenedLine,
+  searchTerms,
   SOURCE_GROUPS,
   sourceGroup,
   sourcesIn,
@@ -301,18 +302,13 @@ async function daySlots(
 export const enquiriesService = {
   async list(viewer: Viewer, query: ListQuery, now = new Date()) {
     const statuses = tabStatuses(query.tab)
-    const words = tidy(query.q)
-    const digits = words ? words.replace(/\D/g, '') : ''
+    const { words, digits } = searchTerms(tidy(query.q))
     const limit = query.limit ?? ENQUIRY_LIMITS.pageSize
     const rows = await repo.list(viewer.vendorId, {
       statuses,
       sources: query.source ? sourcesIn(query.source) : null,
-      // A search that is all digits looks only in the phone.
-      words:
-        words && digits.length !== words.replace(/\s/g, '').length
-          ? words
-          : null,
-      digits: digits.length >= 3 ? digits.slice(-10) : null,
+      words,
+      digits,
       after: decodeCursor(query.cursor),
       limit: limit + 1,
     })

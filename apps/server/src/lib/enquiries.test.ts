@@ -13,6 +13,7 @@ import {
   MANUAL_SOURCES,
   payLinkLine,
   payLinkMessage,
+  searchTerms,
   sourceGroup,
   sourcesIn,
   statusAfterAction,
@@ -284,5 +285,32 @@ describe('bringing in a list', () => {
       'file',
       null,
     ])
+  })
+})
+
+describe('the inbox search', () => {
+  test('a number looks in the phone only, +91 dropped, from three digits', () => {
+    expect(searchTerms('98400 12345')).toEqual({
+      words: null,
+      digits: '9840012345',
+    })
+    expect(searchTerms('+91 98400-12345')).toEqual({
+      words: null,
+      digits: '9840012345',
+    })
+    expect(searchTerms('919840012345')).toEqual({
+      words: null,
+      digits: '9840012345',
+    })
+    expect(searchTerms('9198')).toEqual({ words: null, digits: '9198' })
+    expect(searchTerms('12')).toEqual({ words: null, digits: null })
+  })
+  test('anything else looks in the words only', () => {
+    expect(searchTerms('Creta 2023')).toEqual({
+      words: 'Creta 2023',
+      digits: null,
+    })
+    expect(searchTerms('Ravi')).toEqual({ words: 'Ravi', digits: null })
+    expect(searchTerms(null)).toEqual({ words: null, digits: null })
   })
 })

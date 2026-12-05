@@ -270,3 +270,25 @@ export function enquiryPath(enquiryId: string): string {
 export function bookedPushBody(at: Date, now: Date): string {
   return `Booked from an enquiry: ${istDateKey(at) === istDateKey(now) ? `today, ${istTimeLabel(at)}` : istSlotShortLabel(at)}`
 }
+
+/**
+ * The inbox search split into what it looks in. A number (digits with
+ * spaces, dashes or a +91) looks only in the phone, from three digits, the
+ * +91 dropped; anything else looks only in the words (name, handle, car,
+ * service, when), so "Creta 2023" never matches a phone with 2023 in it.
+ */
+export function searchTerms(q: string | null): {
+  words: string | null
+  digits: string | null
+} {
+  if (!q) return { words: null, digits: null }
+  if (!/^[+\d\s-]+$/.test(q)) return { words: q, digits: null }
+  let digits = q.replace(/\D/g, '')
+  if (
+    digits.length > 10 &&
+    (q.trim().startsWith('+91') || digits.startsWith('91'))
+  )
+    digits = digits.slice(2)
+  digits = digits.slice(-10)
+  return { words: null, digits: digits.length >= 3 ? digits : null }
+}
