@@ -49,6 +49,7 @@ const { enquiriesRepository } = await import('./enquiries.repository.js')
 const { enquiriesRoutes } = await import('./enquiries.routes.js')
 const { enquiriesService } = await import('./enquiries.service.js')
 const { addDays, istDateKey } = await import('../../lib/ist.js')
+const { verifyOwnLink } = await import('../../lib/own-link.js')
 
 const GARAGE = 'e2e00000-0000-4000-8000-000000008590'
 const PEOPLE = {
@@ -87,7 +88,11 @@ const envValues = env as unknown as Record<string, unknown>
 const savedEnv = {
   garageBook: envValues.garageBook,
   enquiries: envValues.enquiries,
+  ownLinkSecret: envValues.ownLinkSecret,
 }
+const LINK_SECRET = 'route-test-own-link-secret-0123456789abcdef'
+// The pilot switch (0089): Detlio has turned Enquiries on for this garage.
+let pilotOn = true
 
 // A day four days ahead, so the hour's notice never matters.
 const DAY = addDays(istDateKey(new Date()), 4)
@@ -101,6 +106,7 @@ let messages: Array<{
   body: string
   sentByUserId: string | null
   at: Date
+  payLinkId?: string | null
 }> = []
 let pushes: Array<{
   recipient: Record<string, unknown>
@@ -167,6 +173,7 @@ beforeAll(() => {
   patch(repo, 'transaction', async (work: (tx: unknown) => Promise<unknown>) =>
     work({})
   )
+  patch(repo, 'enabledFor', async (vendorId: string) => pilotOn && vendorId === GARAGE)
   patch(repo, 'lock', async () => undefined)
   patch(repo, 'lockClientId', async () => undefined)
   patch(
@@ -301,6 +308,7 @@ beforeAll(() => {
         body: string
         sentByUserId: string | null
         at: Date
+        payLinkId?: string | null
       }
     ) => {
       messages.push(data)
@@ -508,6 +516,8 @@ beforeAll(() => {
 beforeEach(() => {
   envValues.garageBook = true
   envValues.enquiries = true
+  envValues.ownLinkSecret = LINK_SECRET
+  pilotOn = true
   enquiries = []
   messages = []
   pushes = []
@@ -592,6 +602,24 @@ describe('switched off', () => {
   test('and while Garage Book is off, whatever ENQUIRIES says', async () => {
     envValues.garageBook = false
     expect((await call('GET', '/', 'owner')).status).toBe(404)
+  })
+
+  test('a garage Detlio hasn’t switched on (the pilot) gets a 404 on every route, owner or staff', async () => {
+    pilotOn = false
+    for (const [method, path, who] of [
+      ['GET', '/', 'owner'],
+      ['POST', '/', 'operator'],
+      ['GET', '/stats', 'owner'],
+      ['POST', '/import/extract', 'owner'],
+      ['GET', `/${GARAGE}`, 'operator'],
+      ['POST', `/${GARAGE}/pay-link`, 'owner'],
+    ] as const) {
+      const res = await call(method, path, who, {})
+      expect(res.status).toBe(404)
+      expect(res.body.code).toBe('NOT_FOUND')
+    }
+    pilotOn = true
+    expect((await call('GET', '/', 'owner')).status).toBe(200)
   })
 
   test('the sweep reads nothing while off', async () => {
@@ -1203,7 +1231,7 @@ describe('Book it', () => {
 })
 
 describe('Pay link', () => {
-  test('the Detlio checkout for the services, day and time, and the WhatsApp to send it in', async () => {
+  test('the garage’s signed pay link for the services, day and time, with the enquiry in it, and the WhatsApp to send it in', async () => {
     const id = (await add({ phone: '9840011223' })).body.data.enquiry.id
     const slot = at('10:00').toISOString()
     const res = await call('POST', `/${id}/pay-link`, 'operator', {
@@ -1218,6 +1246,13 @@ describe('Pay link', () => {
     expect(url.searchParams.get('date')).toBe(DAY)
     expect(url.searchParams.get('slot')).toBe(slot)
     expect(url.searchParams.get('mode')).toBeNull()
+    // The own-customer token (0087), signed, naming this garage and enquiry.
+    const verdict = verifyOwnLink(url.searchParams.get('own'), new Date(), LINK_SECRET)
+    expect(verdict).toMatchObject({ ok: true, vendorId: GARAGE, enquiryId: id })
+    expect(new Date(res.body.data.expiresAt).getTime()).toBeGreaterThan(Date.now())
+    // The system line keeps the link's id: a booking paid through it finds the enquiry.
+    const line = messages.filter((m) => m.enquiryId === id).at(-1)!
+    expect(line.payLinkId).toBe(verdict.ok ? verdict.linkId : 'none')
     expect(res.body.data.message).toMatch(
       /^Hi Karthik, book Ceramic coating at Sample Car Care for .+ here: https:\/\//
     )
@@ -1228,6 +1263,19 @@ describe('Pay link', () => {
     expect(res.body.data.messages.at(-1).body).toMatch(
       /^Pay link sent for .+ · Ceramic coating$/
     )
+  })
+
+  test('no OWN_LINK_SECRET: 503 OWN_LINK_OFF, and nothing written', async () => {
+    const id = (await add()).body.data.enquiry.id
+    const before = messages.length
+    envValues.ownLinkSecret = null
+    const res = await call('POST', `/${id}/pay-link`, 'operator', {
+      serviceIds: [SERVICE],
+      date: DAY,
+    })
+    expect(res.status).toBe(503)
+    expect(res.body.code).toBe('OWN_LINK_OFF')
+    expect(messages.length).toBe(before)
   })
 
   test('doorstep rides in the link; no phone means no WhatsApp', async () => {

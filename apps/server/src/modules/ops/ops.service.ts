@@ -14,6 +14,7 @@ import { giftCreditService } from '../gift-credit/gift-credit.service.js'
 import { giftsService } from '../gifts/gifts.service.js'
 import { couponsService } from '../coupons/coupons.service.js'
 import { enquiriesService } from '../enquiries/enquiries.service.js'
+import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
 import { guaranteeService } from '../guarantee/guarantee.service.js'
 import { leadsService } from '../leads/leads.service.js'
 import { payoutsService } from '../payouts/payouts.service.js'
@@ -261,6 +262,15 @@ export const opsService = {
         log.error({ err }, 'ops:enquiry_follow_up_sweep_failed')
         return { error: true as const }
       })
+    // Enquiries from Instagram and WhatsApp (0089): webhook events a run
+    // didn't finish, the nudges, reminders and thanks. Bounded; never
+    // fails the digest.
+    const enquiryChannels = await channelHooks
+      .sweep({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error({ err }, 'ops:enquiry_channels_sweep_failed')
+        return { error: true as const }
+      })
     const giftCodeAttemptsPurged = options.dryRun
       ? 0
       : await giftsService.purgeAttempts().catch((err: unknown) => {
@@ -343,6 +353,7 @@ export const opsService = {
       googleLeads,
       shineScore,
       enquiryFollowUps,
+      enquiryChannels,
       missedResponsesYesterday: missedResponses.reduce((sum, row) => sum + row.count, 0),
     }
 

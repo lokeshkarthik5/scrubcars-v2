@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { env } from '../../lib/env.js'
 import { authMiddleware } from '../../middleware/auth.middleware.js'
 import { notFoundUnless } from '../../middleware/feature-switch.middleware.js'
+import { garageEnquiriesOn } from './enquiries.gate.js'
 import {
   requireVendorRole,
   resolveTenant,
@@ -25,7 +26,9 @@ import {
 
 /**
  * Enquiries (0088), at /api/v1/vendors/me/book/enquiries. Every route a 404
- * before auth unless both GARAGE_BOOK and ENQUIRIES are on.
+ * before auth unless both GARAGE_BOOK and ENQUIRIES are on, and a 404 after
+ * it for a garage Detlio hasn't switched Enquiries on for (0089, the pilot:
+ * vendors.enquiries_enabled, admin → the garage → Enquiries).
  *
  * Any seat (`seat`) works the inbox: adds, follows up, gives to someone,
  * books and sends the online link. Stats answer every seat, with the booked
@@ -40,12 +43,14 @@ const seat = [
   on,
   authMiddleware,
   resolveTenant,
+  garageEnquiriesOn,
   requireVendorRole('vendor_admin', 'vendor_operator'),
 ] as const
 const owner = [
   on,
   authMiddleware,
   resolveTenant,
+  garageEnquiriesOn,
   requireVendorRole('vendor_admin'),
 ] as const
 

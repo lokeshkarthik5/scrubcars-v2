@@ -1,9 +1,10 @@
-import { env } from '../../lib/env.js'
+import { env, isInstagramConfigured, isWhatsAppConfigured } from '../../lib/env.js'
 import type { Context } from 'hono'
 import {
   getTenant,
   type TenantVariables,
 } from '../../middleware/tenant.middleware.js'
+import { enquiriesRepository } from '../enquiries/enquiries.repository.js'
 import { reachService } from '../reach/reach.service.js'
 import { vendorsService } from './vendors.service.js'
 import type {
@@ -102,7 +103,11 @@ export async function getPublicVendor(c: VendorsContext, vendorId: string) {
 }
 
 export async function getMyVendor(c: VendorsContext) {
-  const vendor = await vendorsService.getMyVendor(getVendorId(c))
+  const vendorId = getVendorId(c)
+  const vendor = await vendorsService.getMyVendor(vendorId)
+  const enquiriesOn = env.garageBook && env.enquiries
+  // The pilot (0089): Detlio switches Enquiries on per garage.
+  const pilot = enquiriesOn ? await enquiriesRepository.enabledFor(vendorId) : false
 
   return c.json({
     success: true,
@@ -111,8 +116,14 @@ export async function getMyVendor(c: VendorsContext) {
     data: {
       ...vendor,
       garageBook: { enabled: env.garageBook },
-      // Enquiries (0088): on only with Garage Book on.
-      enquiries: { enabled: env.garageBook && env.enquiries },
+      // Enquiries (0088): on only with Garage Book on, and (0089) for a
+      // garage Detlio has switched on. `instagram` / `whatsapp`: whether
+      // Detlio can connect each (its Meta app is set up on the server).
+      enquiries: {
+        enabled: enquiriesOn && pilot,
+        instagram: enquiriesOn && pilot && isInstagramConfigured(),
+        whatsapp: enquiriesOn && pilot && isWhatsAppConfigured(),
+      },
     },
   })
 }

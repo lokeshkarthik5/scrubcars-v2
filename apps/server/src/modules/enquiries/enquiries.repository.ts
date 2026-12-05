@@ -51,6 +51,10 @@ export interface EnquiryRow {
   createdAt: Date
   /** The newest line of its thread, for the inbox card. */
   lastLine: string | null
+  /** It came in on a connected Instagram or WhatsApp (0089): Meta's contact id is on it. */
+  onChannel?: boolean
+  /** When the customer last wrote (0089). */
+  lastInboundAt?: Date | null
 }
 
 export interface MessageRow {
@@ -62,6 +66,8 @@ export interface MessageRow {
   status: string
   createdAt: Date
   byName: string | null
+  replyKind?: string | null
+  automationKey?: string | null
 }
 
 export interface ListFilter {
@@ -106,6 +112,8 @@ type RawEnquiry = {
   client_id: string | null
   created_at: string | Date
   last_line: string | null
+  on_channel?: boolean
+  last_inbound_at?: string | Date | null
 }
 
 function toRow(raw: RawEnquiry): EnquiryRow {
@@ -137,6 +145,8 @@ function toRow(raw: RawEnquiry): EnquiryRow {
     clientId: raw.client_id,
     createdAt: date(raw.created_at)!,
     lastLine: raw.last_line,
+    onChannel: raw.on_channel === true,
+    lastInboundAt: date(raw.last_inbound_at),
   }
 }
 
@@ -150,7 +160,8 @@ async function readEnquiries(
            e.car, e.service, e.wanted, e.note, e.follow_up_at, e.follow_up_sent_at,
            e.assigned_user_id, e.assigned_member_id, coalesce(u.name, m.name) AS assignee_name,
            e.garage_customer_id, e.garage_job_id, e.booking_id, e.ai_fields,
-           e.last_message_at, e.first_reply_at, e.seen_at, e.client_id, e.created_at,
+           e.last_message_at, e.first_reply_at, e.seen_at, e.client_id, e.created_at, e.last_inbound_at,
+           (e.ig_user_id IS NOT NULL OR e.wa_user_id IS NOT NULL OR e.wa_id IS NOT NULL) AS on_channel,
            (SELECT gm.body FROM garage_enquiry_messages gm
              WHERE gm.enquiry_id = e.id ORDER BY gm.created_at DESC, gm.id DESC LIMIT 1) AS last_line
       FROM garage_enquiries e
@@ -292,8 +303,11 @@ export const enquiriesRepository = {
       status: string
       created_at: string | Date
       by_name: string | null
+      reply_kind: string | null
+      automation_key: string | null
     }>(sql`
-      SELECT gm.id, gm.direction, gm.channel, gm.kind, gm.body, gm.status, gm.created_at, u.name AS by_name
+      SELECT gm.id, gm.direction, gm.channel, gm.kind, gm.body, gm.status, gm.created_at, u.name AS by_name,
+             gm.reply_kind, gm.automation_key
         FROM garage_enquiry_messages gm
         LEFT JOIN users u ON u.id = gm.sent_by_user_id
        WHERE gm.vendor_id = ${vendorId} AND gm.enquiry_id = ${enquiryId}
@@ -309,6 +323,8 @@ export const enquiriesRepository = {
         body: row.body,
         status: row.status,
         createdAt: new Date(row.created_at),
+        replyKind: row.reply_kind,
+        automationKey: row.automation_key,
         byName: row.by_name,
       }))
       .reverse()
@@ -398,6 +414,8 @@ export const enquiriesRepository = {
       body: string
       sentByUserId: string | null
       at: Date
+      /** A pay link's id (0089): a booking paid through it finds the enquiry by it. */
+      payLinkId?: string | null
     }
   ) {
     const [row] = await executor
@@ -411,6 +429,7 @@ export const enquiriesRepository = {
         body: data.body,
         sentByUserId: data.sentByUserId,
         status: 'sent',
+        payLinkId: data.payLinkId ?? null,
         createdAt: data.at,
       })
       .returning({ id: garageEnquiryMessages.id })
@@ -447,6 +466,16 @@ export const enquiriesRepository = {
   },
 
   /** What the slot list reads of the garage, and its name for a pay link's message. */
+  /** Whether Detlio has switched Enquiries on for this garage (0089, the pilot). */
+  async enabledFor(vendorId: string): Promise<boolean> {
+    const [row] = await db
+      .select({ on: vendors.enquiriesEnabled })
+      .from(vendors)
+      .where(eq(vendors.id, vendorId))
+      .limit(1)
+    return row?.on === true
+  },
+
   async vendor(vendorId: string) {
     const [row] = await db
       .select({

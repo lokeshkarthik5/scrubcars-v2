@@ -59,6 +59,10 @@ import {
   whatsAppUrl,
   type Viewer,
 } from '../garage-book/garage-book.viewer.js'
+import { channelsRepository } from '../enquiry-channels/enquiry-channels.repository.js'
+import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
+import { channelBlock } from '../enquiry-channels/enquiry-channels.view.js'
+import { ownLinkService } from '../own-link/own-link.service.js'
 import { pushService } from '../push/push.service.js'
 import { jobSlots } from '../vendors/vendors.service.js'
 import {
@@ -162,6 +166,9 @@ function enquiryView(row: EnquiryRow, now: Date) {
     bookingId: row.bookingId,
     lastMessageAt: row.lastMessageAt,
     lastLine: row.lastLine,
+    // Came in on a connected Instagram or WhatsApp (0089).
+    onChannel: row.onChannel === true,
+    lastInboundAt: row.lastInboundAt ?? null,
     seen: row.seenAt !== null,
     createdAt: row.createdAt,
   }
@@ -177,6 +184,10 @@ function messageView(row: MessageRow) {
     status: row.status,
     createdAt: row.createdAt,
     by: row.byName,
+    // 0089: how an Instagram line went (dm, private_reply, public_reply,
+    // template) and which automation sent it, when one did.
+    replyKind: row.replyKind ?? null,
+    automation: row.automationKey ?? null,
   }
 }
 
@@ -377,8 +388,14 @@ export const enquiriesService = {
         }
       }
     }
+    // From a connected Instagram or WhatsApp (0089): how a reply can go now.
+    const facts = row.onChannel
+      ? await channelsRepository.facts(viewer.vendorId, row.id)
+      : null
+    const channel = facts ? await channelBlock(facts, now) : null
     return {
       enquiry: enquiryView(row, now),
+      channel,
       messages: messages.map(messageView),
       job: job
         ? {
@@ -822,6 +839,20 @@ export const enquiriesService = {
         },
         'enquiries:booked'
       )
+      // From a connected Instagram or WhatsApp (0089): the confirmation,
+      // in the garage's words, if it has that automation on.
+      if (row.onChannel) {
+        channelHooks.bookedAtGarage({
+          vendorId: viewer.vendorId,
+          enquiryId: id,
+          jobId: result.jobId,
+          at: scheduledAt,
+          services: [
+            ...picked.services.map((service) => service.name),
+            ...(input.custom ? [input.custom.label] : []),
+          ],
+        })
+      }
       if (assignee?.kind === 'seat' && assignee.id !== viewer.userId) {
         pushService.notify(
           {
@@ -842,9 +873,12 @@ export const enquiriesService = {
   },
 
   /**
-   * "Online link": the Detlio checkout for these services on this day (and
-   * time), as a slot alert opens it, plus the WhatsApp to send it in. It
-   * becomes a normal Detlio booking, with normal commission.
+   * "Online link": the garage's signed pay link (0087) for these services on
+   * this day (and time), with the enquiry's id in it, plus the WhatsApp to
+   * send it in. Paid through it, the booking carries the online payment fee
+   * (not commission), and Enquiries marks this enquiry booked (0089: the
+   * system line keeps the link's id). 503 OWN_LINK_OFF without
+   * OWN_LINK_SECRET.
    */
   async payLink(
     viewer: Viewer,
@@ -855,13 +889,18 @@ export const enquiriesService = {
     const row = await enquiryOr404(viewer, id)
     const picked = await pickedServices(viewer, input.serviceIds)
     const vendor = await garageForSlots(viewer)
-    const params = new URLSearchParams({
-      service: input.serviceIds.join(','),
-      date: input.date,
-    })
-    if (input.slot) params.set('slot', new Date(input.slot).toISOString())
-    if (input.mode && input.mode !== 'dropin') params.set('mode', input.mode)
-    const url = `${env.garageBookSiteUrl}/book/${viewer.vendorId}?${params.toString()}`
+    const link = ownLinkService.sign(
+      {
+        vendorId: viewer.vendorId,
+        enquiryId: id,
+        serviceIds: input.serviceIds,
+        date: input.date,
+        slot: input.slot ? new Date(input.slot).toISOString() : null,
+        mode: (input.mode as 'dropin' | 'doorstep' | 'pickup' | undefined) ?? null,
+      },
+      now
+    )
+    const url = link.url
     const names = picked.services.map((service) => service.name)
     const at = input.slot ? new Date(input.slot) : null
     const text = payLinkMessage({
@@ -882,6 +921,7 @@ export const enquiriesService = {
         body: payLinkLine(at, names, input.date),
         sentByUserId: viewer.userId,
         at: now,
+        payLinkId: link.linkId,
       })
       const status = statusAfterAction(current.status, 'pay_link')
       await repo.update(tx, viewer.vendorId, id, {
@@ -890,11 +930,17 @@ export const enquiriesService = {
       })
     })
     log.info(
-      { vendorId: viewer.vendorId, enquiryId: id, services: names.length },
+      {
+        vendorId: viewer.vendorId,
+        enquiryId: id,
+        linkId: link.linkId,
+        services: names.length,
+      },
       'enquiries:pay_link'
     )
     return {
       url,
+      expiresAt: link.expiresAt.toISOString(),
       message: text,
       whatsAppUrl: row.phone ? whatsAppUrl(row.phone, text) : null,
       ...(await this.detail(viewer, await enquiryOr404(viewer, id), now)),
