@@ -543,6 +543,8 @@ export const garageBookService = {
           scheduledAt: scheduledAt!,
           durationMins: job.durationMins ?? DEFAULT_JOB_MINS,
           excludeGarageJobId: job.id,
+          // The garage's own job: a pause or a holiday doesn't stop the move.
+          ownJob: true,
         })
         if (refusal) throw slotRefusal(refusal)
       }

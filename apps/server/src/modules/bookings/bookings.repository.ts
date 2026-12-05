@@ -549,6 +549,13 @@ export async function checkGarageCanTake(
     excludeBookingId?: string
     /** A garage job that holds a slot (0088), being moved: not counted against itself. */
     excludeGarageJobId?: string
+    /**
+     * The garage's own held job (Enquiries' "Book it" and moving one, 0088):
+     * a pause or a holiday doesn't refuse it (a pause stops only new Detlio
+     * customers, and the garage chose the day itself), but room still does,
+     * and a garage in the Bin is still refused.
+     */
+    ownJob?: boolean
   }
 ): Promise<GarageRefusal | null> {
   const date = getDateKeyFromScheduledAt(params.scheduledAt)
@@ -568,9 +575,10 @@ export async function checkGarageCanTake(
   // A garage in the Bin is refused as a paused one is: it takes nothing new,
   // and money that lands for it anyway becomes the same refund-due failure
   // (garage_paused) rather than a booking nobody will do.
-  if (!vendor || vendor.bookingsPausedAt || isInBin(vendor)) return 'paused'
+  if (!vendor || isInBin(vendor)) return 'paused'
+  if (vendor.bookingsPausedAt && !params.ownJob) return 'paused'
 
-  const [closure] = await tx
+  const [closure] = params.ownJob ? [] : await tx
     .select({ id: vendorClosures.id })
     .from(vendorClosures)
     .where(

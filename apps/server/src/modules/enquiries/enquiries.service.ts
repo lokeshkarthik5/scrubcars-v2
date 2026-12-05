@@ -294,7 +294,8 @@ async function daySlots(
   const day = await jobSlots(
     vendor,
     { date, bookingType: 'dropin', durationMins, serviceIds },
-    { withTaken: true }
+    // The garage's own job: a pause or a holiday it set doesn't hide times.
+    { withTaken: true, ownJob: true }
   )
   return { vendor, day }
 }
@@ -637,10 +638,8 @@ export const enquiriesService = {
   async slots(viewer: Viewer, id: string, query: SlotsQuery) {
     await enquiryOr404(viewer, id)
     const picked = await pickedServices(viewer, query.serviceIds)
-    const durationMins = jobMinutes(
-      picked.durationMins,
-      query.serviceIds.length > 0 ? undefined : query.durationMins
-    )
+    // The same length "Book it" writes: the services plus the custom line.
+    const durationMins = jobMinutes(picked.durationMins, query.durationMins)
     const { day } = await daySlots(
       viewer,
       query.date,
@@ -745,6 +744,7 @@ export const enquiriesService = {
         vendorId: viewer.vendorId,
         scheduledAt,
         durationMins,
+        ownJob: true,
       })
       if (refusal) throw slotRefusal(refusal)
 
@@ -797,7 +797,8 @@ export const enquiriesService = {
         lostReason: null,
         garageCustomerId: written.garageCustomerId,
         garageJobId: written.jobId,
-        ...(assignee ? assigneeColumns(assignee) : {}),
+        // Given to someone, or (null) to nobody; left out, as it was.
+        ...(input.assignee !== undefined ? assigneeColumns(assignee) : {}),
         ...(current.firstReplyAt ? {} : { firstReplyAt: now }),
       })
       await repo.addMessage(tx, {

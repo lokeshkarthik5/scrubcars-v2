@@ -94,7 +94,7 @@ function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: Enquiry
 
   const otherPaise = other && other.label.trim() ? Math.round(Number(other.rupees || '0') * 100) : null;
   const customOn = payment === 'garage' && other !== null && otherPaise !== null;
-  const slots = useEnquirySlots(enquiry.id, { date, serviceIds: picked, durationMins: picked.length === 0 && other ? other.mins : undefined }, picked.length > 0 || other !== null);
+  const slots = useEnquirySlots(enquiry.id, { date, serviceIds: picked, durationMins: other && (customOn || picked.length === 0) ? other.mins : undefined }, picked.length > 0 || other !== null);
 
   // A time picked on another day, or for a longer job, may not be there now.
   const slot = pickedSlot && slots.data?.slots.includes(pickedSlot) ? pickedSlot : null;

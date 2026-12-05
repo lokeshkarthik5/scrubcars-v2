@@ -167,7 +167,10 @@ function BookBody({
     {
       date,
       serviceIds: picked,
-      durationMins: picked.length === 0 && other ? other.mins : undefined,
+      // The custom line's length counts whenever it is on, as Book it
+      // counts it (services + the line), so the times match what is booked.
+      durationMins:
+        other && (customOn || picked.length === 0) ? other.mins : undefined,
     },
     picked.length > 0 || other !== null
   )

@@ -1079,6 +1079,104 @@ describe('Book it', () => {
     ).toBe('ENQUIRY_ALREADY_BOOKED')
   })
 
+  test('the times count the custom line too, as Book it does: a 30-min service + Other doesn’t offer 5:30 at a garage shutting at 6', async () => {
+    const id = (await add()).body.data.enquiry.id
+    const repo = enquiriesRepository as unknown as Patchable
+    const book = garageBookRepository as unknown as Patchable
+    const vendor = repo.vendor as () => Promise<Record<string, unknown>>
+    const priceList = book.priceList
+    repo.vendor = async () => ({ ...(await vendor()), slotIntervalMins: 30 })
+    book.priceList = async () => [
+      { id: SERVICE, name: 'Foam wash', price: '500.00', durationMins: 30, isAddon: false },
+    ]
+    try {
+      const alone = await call('GET', `/${id}/slots?date=${DAY}&serviceIds=${SERVICE}`, 'operator')
+      expect(alone.body.data.durationMins).toBe(30)
+      expect(alone.body.data.slots).toContain(at('17:30').toISOString())
+      const withOther = await call(
+        'GET',
+        `/${id}/slots?date=${DAY}&serviceIds=${SERVICE}&durationMins=30`,
+        'operator'
+      )
+      expect(withOther.body.data.durationMins).toBe(60)
+      expect(withOther.body.data.slots).not.toContain(at('17:30').toISOString())
+      expect(withOther.body.data.slots.at(-1)).toBe(at('17:00').toISOString())
+      // And Book it refuses 5:30 for the same job.
+      const res = await call(
+        'POST',
+        `/${id}/book`,
+        'owner',
+        bookBody({
+          slot: at('17:30').toISOString(),
+          custom: { label: 'Dent fix', pricePaise: 50_000, durationMins: 30 },
+        })
+      )
+      expect(res.body.code).toBe('ENQUIRY_SLOT_NOT_OPEN')
+    } finally {
+      repo.vendor = vendor
+      book.priceList = priceList
+    }
+  })
+
+  test('a paused garage still books its own job, and the re-check is told it is the garage’s own', async () => {
+    const id = (await add()).body.data.enquiry.id
+    const repo = enquiriesRepository as unknown as Patchable
+    const vendor = repo.vendor as () => Promise<Record<string, unknown>>
+    const check = (bookingsRepository as unknown as Patchable).checkGarageCanTake
+    const seen: Array<Record<string, unknown>> = []
+    repo.vendor = async () => ({ ...(await vendor()), bookingsPausedAt: new Date() })
+    ;(bookingsRepository as unknown as Patchable).checkGarageCanTake = async (
+      _tx: unknown,
+      params: Record<string, unknown>
+    ) => {
+      seen.push(params)
+      return refusal
+    }
+    try {
+      const slots = await call('GET', `/${id}/slots?date=${DAY}&serviceIds=${SERVICE}`, 'operator')
+      expect(slots.body.data.paused).toBe(false)
+      expect(slots.body.data.slots).toContain(at('10:00').toISOString())
+      const res = await call('POST', `/${id}/book`, 'owner', bookBody())
+      expect(res.status).toBe(201)
+      expect(seen).toEqual([expect.objectContaining({ ownJob: true, durationMins: 180 })])
+      // Room still decides: full is still refused, paused or not.
+      const other = (await add()).body.data.enquiry.id
+      refusal = 'slot_full'
+      const full = await call('POST', `/${other}/book`, 'owner', bookBody())
+      expect([full.status, full.body.code]).toEqual([409, 'ENQUIRY_SLOT_TAKEN'])
+    } finally {
+      repo.vendor = vendor
+      ;(bookingsRepository as unknown as Patchable).checkGarageCanTake = check
+    }
+  })
+
+  test('a holiday the garage set doesn’t hide its own times', async () => {
+    const id = (await add()).body.data.enquiry.id
+    const closure = (bookingsRepository as unknown as Patchable).findClosure
+    ;(bookingsRepository as unknown as Patchable).findClosure = async () => ({ id: 'holiday' })
+    try {
+      const slots = await call('GET', `/${id}/slots?date=${DAY}&serviceIds=${SERVICE}`, 'operator')
+      expect(slots.body.data.isClosed).toBe(false)
+      expect(slots.body.data.slots.length).toBeGreaterThan(0)
+    } finally {
+      ;(bookingsRepository as unknown as Patchable).findClosure = closure
+    }
+  })
+
+  test('Book it with nobody picked clears who it was given to', async () => {
+    const id = (await add({ assignee: `seat:${PEOPLE.operator}` })).body.data.enquiry.id
+    expect(enquiries[0]!.assignedUserId).toBe(PEOPLE.operator)
+    const res = await call('POST', `/${id}/book`, 'owner', bookBody({ assignee: null }))
+    expect(res.status).toBe(201)
+    expect(enquiries[0]!.assignedUserId).toBeNull()
+    expect(enquiries[0]!.assignedMemberId).toBeNull()
+    expect(res.body.data.enquiry.assignee).toBeNull()
+    // Left out, it stays as it was.
+    const kept = (await add({ assignee: `member:${MEMBER}` })).body.data.enquiry.id
+    await call('POST', `/${kept}/book`, 'owner', bookBody())
+    expect(enquiries[1]!.assignedMemberId).toBe(MEMBER)
+  })
+
   test('only "At the garage" books here: the body is strict', async () => {
     const id = (await add()).body.data.enquiry.id
     expect(

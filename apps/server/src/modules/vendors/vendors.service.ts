@@ -1058,7 +1058,16 @@ export async function jobSlots(
     jobsPerDay: number | null
   },
   job: { date: string; bookingType: BookingTypeForSlots; durationMins: number; serviceIds: string[] },
-  options: { excludeBookingId?: string; withTaken?: boolean } = {}
+  options: {
+    excludeBookingId?: string
+    withTaken?: boolean
+    /**
+     * The garage's own job (Enquiries' "Book it", 0088): its pause and its
+     * holidays don't stop it, since the garage chose the day itself (a pause
+     * only stops new Detlio customers). Weekly hours and room still apply.
+     */
+    ownJob?: boolean
+  } = {}
 ) {
   const durationMins = job.durationMins
   const dayOfWeek = getDayOfWeekFromDate(job.date)
@@ -1078,8 +1087,8 @@ export async function jobSlots(
 
   const facts: DayFacts = {
     date: job.date,
-    pausedAt: vendor.bookingsPausedAt,
-    isHoliday: !!closure,
+    pausedAt: options.ownJob ? null : vendor.bookingsPausedAt,
+    isHoliday: options.ownJob ? false : !!closure,
     hours,
     intervalMins: vendor.slotIntervalMins,
     bays: vendor.bays,

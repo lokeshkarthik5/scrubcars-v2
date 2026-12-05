@@ -161,6 +161,8 @@ describe('a job that holds its Detlio slot', () => {
         scheduledAt: at('14:00'),
         durationMins: 180,
         excludeGarageJobId: JOB,
+        // The garage's own job: a pause or holiday doesn't stop the move.
+        ownJob: true,
       },
     ])
     expect(freed).toEqual([
