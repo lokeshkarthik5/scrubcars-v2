@@ -2714,3 +2714,28 @@ export const PHOTO_ORDER = {
     { id: id(8004), url: 'https://placehold.co/600x400/png?text=Lounge' },
   ],
 } as const
+
+/**
+ * Enquiries (0088, 6 Dec 2026; ids 8500–8549, phones 90000085xx): a garage
+ * of its own, pinned far from every other fixture, with one bay, so a time
+ * "Book it" holds is plainly gone from its Detlio slot list and no other
+ * spec's slots move. Its owner and an operator seat, two services, and a
+ * customer who has booked and paid here on Detlio before (anti-bypass: an
+ * enquiry with that phone books on Detlio). Only
+ * specs/vendors/enquiries-api.spec.ts and enquiries-ui.spec.ts read them;
+ * enquiries they add use phones 9000008530–9000008599 and a stamped name.
+ * The server's unit tests use stand-in ids in 8580–8599 (no rows).
+ */
+export const ENQUIRIES = {
+  // Varanasi: over 900 km from every other fixture, and nowhere near the
+  // "nothing within 150 km" point (Madurai) the listing specs stand at.
+  pin: { lat: 25.3, lng: 82.9 },
+  owner: { id: id(8500), phone: '9000008500', name: 'Enquiry Owner Elango' },
+  operator: { id: id(8501), phone: '9000008501', name: 'Enquiry Staff Selvi' },
+  paidBefore: {
+    id: id(8502), phone: '9000008502', name: 'Paid Before Priya', vehicleId: id(8503), booking: id(8504),
+  },
+  garage: { id: id(8510), name: 'Enquiry Car Care' },
+  wash: { id: id(8520), name: 'Enquiry Foam Wash', price: '500.00', durationMins: 60 },
+  ceramic: { id: id(8521), name: 'Enquiry Ceramic Coating', price: '14999.00', durationMins: 180 },
+} as const

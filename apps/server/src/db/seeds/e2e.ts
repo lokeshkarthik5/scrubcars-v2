@@ -156,6 +156,7 @@ import {
   LUXURY_FIXTURES,
   GOOGLE_RATINGS,
   PHOTO_ORDER,
+  ENQUIRIES,
 } from './e2e-ids.js'
 import { hashPassword } from '../../lib/passwords.js'
 import { codeSuffix, couponCodeHash, couponKeys, deriveCouponCode } from '../../lib/coupons.js'
@@ -4822,6 +4823,8 @@ async function main() {
   await seedGoogleRatingRows()
   console.log('[e2e-seed] photo order…')
   await seedPhotoOrderRows()
+  console.log('[e2e-seed] enquiries…')
+  await seedEnquiryRows()
   console.log('[e2e-seed] done')
   process.exit(0)
 }
@@ -5317,4 +5320,53 @@ async function seedPhotoOrderRows() {
   await db.insert(vendorPhotos).values(
     P.photos.map((photo, sortOrder) => ({ id: photo.id, vendorId: P.garage.id, url: photo.url, sortOrder }))
   )
+}
+
+/**
+ * Enquiries (ENQUIRIES, ids 8500–8549, phones 90000085xx): a one-bay garage
+ * open 08:00–20:00 every day, its owner and operator seats, a wash and a
+ * ceramic coating, and a customer with a paid, finished Detlio booking here
+ * ten days ago. The enquiries themselves are added by the specs.
+ */
+async function seedEnquiryRows() {
+  const E = ENQUIRIES
+  await db.insert(users).values([
+    { id: E.owner.id, name: E.owner.name, phone: E.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const },
+    { id: E.operator.id, name: E.operator.name, phone: E.operator.phone, isCustomer: false, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+    { id: E.paidBefore.id, name: E.paidBefore.name, phone: E.paidBefore.phone, isCustomer: true, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+  ])
+  await db.insert(userVehicles).values({
+    id: E.paidBefore.vehicleId, userId: E.paidBefore.id, make: 'Hyundai', model: 'Creta', color: 'White',
+    licensePlate: 'TN09EQ8503', vehicleType: 'suv', isDefault: true,
+  })
+  await db.insert(vendors).values({
+    id: E.garage.id, ownerId: E.owner.id, businessName: E.garage.name, phone: E.owner.phone,
+    address: '85, Enquiry Street, Varanasi', city: 'Varanasi', pincode: '221001',
+    lat: E.pin.lat, lng: E.pin.lng, geoSource: 'map_pin', geoConfirmedAt: now,
+    vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 1, slotIntervalMins: 30,
+    status: 'active', isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+  })
+  await db.insert(userMemberMapping).values([
+    { vendorId: E.garage.id, userId: E.owner.id, role: 'vendor_admin' as const, status: 'active' as const },
+    { vendorId: E.garage.id, userId: E.operator.id, role: 'vendor_operator' as const, status: 'active' as const },
+  ])
+  await db.insert(vendorWorkingHours).values(hoursFor(E.garage.id, '08:00:00', '20:00:00'))
+  await db.insert(services).values(
+    [E.wash, E.ceramic].map((service) => ({
+      id: service.id, vendorId: E.garage.id, name: service.name, description: 'An enquiries fixture service.',
+      category: 'car_wash' as const, pricingType: 'flat' as const, price: service.price,
+      durationMins: service.durationMins, isActive: true,
+    }))
+  )
+  await insertBooking({
+    id: E.paidBefore.booking, userId: E.paidBefore.id, vendorId: E.garage.id, vehicleId: E.paidBefore.vehicleId,
+    status: 'completed',
+    items: [{ id: E.wash.id, name: E.wash.name, amount: E.wash.price, durationMins: E.wash.durationMins }],
+    scheduledAt: daysAgo(10), createdAt: daysAgo(11), acceptedAt: daysAgo(11), startedAt: daysAgo(10),
+    completedAt: daysAgo(10),
+    payment: { status: 'paid', txnId: 'pay_e2e_enquiries_paid_before', gatewayMode: 'fake', paidAt: daysAgo(11) },
+  })
 }

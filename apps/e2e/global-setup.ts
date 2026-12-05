@@ -26,6 +26,7 @@ import {
   PICKUP_FEE,
   PHOTO_ORDER,
   OWNER_DELETE,
+  ENQUIRIES,
   PRE_IOS,
   STAFF,
 } from './support/seed-ids'
@@ -103,6 +104,9 @@ async function globalSetup() {
   await saveState('customer-pickup-fee', PICKUP_FEE.customer.phone, 'customer')
   // Garage photo order (PHOTO_ORDER, 8000–8049): the garage's owner seat.
   await saveState('vendor-photo-order', PHOTO_ORDER.owner.phone, 'vendor')
+  // Enquiries (ENQUIRIES, 8500–8549): the garage's owner and operator seats.
+  await saveState('vendor-enquiries', ENQUIRIES.owner.phone, 'vendor')
+  await saveState('vendor-enquiries-operator', ENQUIRIES.operator.phone, 'vendor')
   await saveAdminState('admin')
   await saveAdminState('admin-shared', ADMIN)
   // A personal login that is not the owner (10 Nov 2026): the old rules.
