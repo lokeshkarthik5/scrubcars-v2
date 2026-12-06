@@ -61,11 +61,12 @@ async function data<T = any>(res: Awaited<ReturnType<APIRequestContext['get']>>)
 }
 
 /**
- * Instagram connected through the whole login: the start URL (Meta's dialog,
+ * An Instagram login up to the redirect back: the start URL (Meta's dialog,
  * here the fake's), the dialog's redirect with a code naming the account,
- * then the API's callback, which sends the browser back to the portal.
+ * then the API's callback, which sends the browser back to the portal with
+ * a one-time pending id (nothing is connected yet).
  */
-async function connectInstagram(request: APIRequestContext, owner: APIRequestContext, garageId: string, account: string) {
+async function instagramLogin(request: APIRequestContext, owner: APIRequestContext, garageId: string, account: string): Promise<string> {
   const start = await data<{ url: string }>(
     await owner.post(`${BASE}/connect/instagram/start`, { headers: at(garageId), data: { return: 'web' } })
   )
@@ -78,7 +79,18 @@ async function connectInstagram(request: APIRequestContext, owner: APIRequestCon
   expect(callback).toContain('/api/v1/meta/instagram/callback?code=')
   const back = await request.get(callback, { maxRedirects: 0 })
   expect(back.status()).toBe(302)
-  expect(back.headers()['location']).toBe(`${VENDOR_SITE}/book/enquiries/connect?ig=ok`)
+  const location = back.headers()['location']!
+  expect(location.startsWith(`${VENDOR_SITE}/book/enquiries/connect?ig=finish&pending=`), location).toBe(true)
+  const pending = new URL(location).searchParams.get('pending')!
+  expect(pending).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  return pending
+}
+
+/** Instagram connected through the whole login, finished by the garage's owner signed in. */
+async function connectInstagram(request: APIRequestContext, owner: APIRequestContext, garageId: string, account: string) {
+  const pending = await instagramLogin(request, owner, garageId, account)
+  const finished = await data(await owner.post(`${BASE}/connect/instagram/finish`, { headers: at(garageId), data: { pending } }))
+  expect(finished.instagram).toMatchObject({ status: 'connected', account: { id: account } })
   const channels = await data(await owner.get(`${BASE}/channels`, { headers: at(garageId) }))
   expect(channels.instagram).toMatchObject({ status: 'connected', account: { id: account } })
   return channels
@@ -293,9 +305,12 @@ test.describe('Enquiries: Instagram and WhatsApp (0089)', () => {
     expect(await outbox(request, s)).toHaveLength(1)
 
     // The person behind the garage's Instagram asks Meta to delete their data.
-    const [{ meta_user_id: metaUserId }] = await sql<{ meta_user_id: string }[]>`
-      select meta_user_id from garage_channel_connections where vendor_id = ${CLOSED.garage.id} and channel = 'instagram'`
-    expect(metaUserId).toMatch(/^\d+$/)
+    // Meta may name them by debug_token's app-scoped id rather than /me's: both are kept.
+    const [{ meta_user_id: meId, meta_user_ids: ids }] = await sql<{ meta_user_id: string; meta_user_ids: string[] }[]>`
+      select meta_user_id, meta_user_ids from garage_channel_connections where vendor_id = ${CLOSED.garage.id} and channel = 'instagram'`
+    expect(meId).toMatch(/^\d+$/)
+    expect(ids).toHaveLength(2)
+    const metaUserId = ids.find((x) => x !== meId)!
     const forged = await request.post(`${API}/api/v1/meta/instagram/data-deletion`, {
       form: { signed_request: signedRequest('instagram', { user_id: metaUserId }, 'not-the-secret') },
     })
@@ -313,8 +328,73 @@ test.describe('Enquiries: Instagram and WhatsApp (0089)', () => {
     const after = await detail(closedOwner, CLOSED.garage.id, id)
     expect(after.messages.filter((m: any) => m.channel === 'instagram')).toHaveLength(0)
     expect(after.enquiry.onChannel).toBe(false)
+    const [scrubbed] = await sql<{ contact_name: string | null; handle: string | null; ai_fields: unknown }[]>`
+      select contact_name, handle, ai_fields from garage_enquiries where id = ${id}`
+    expect(scrubbed).toMatchObject({ contact_name: null, handle: null, ai_fields: null })
+    expect((await sql`select count(*)::int as n from meta_webhook_events where payload::text like ${`%m.${s}.%`}`)[0]!.n).toBe(0)
+    // An id matching no connection: answered, and kept pending for ops.
+    const unmatched = await request.post(`${API}/api/v1/meta/instagram/data-deletion`, {
+      form: { signed_request: signedRequest('instagram', { user_id: `9${s}` }) },
+    })
+    const pendingStatus = await request.get((await unmatched.json()).url)
+    expect((await pendingStatus.json()).data).toMatchObject({ status: 'pending', completedAt: null })
     const channels = await data(await closedOwner.get(`${BASE}/channels`, { headers: at(CLOSED.garage.id) }))
     expect(channels.instagram).toMatchObject({ status: 'disconnected', account: null })
+  })
+
+  test('connect hijack: a forwarded Instagram login can’t be finished by another garage, and is spent', async ({ request }) => {
+    const pending = await instagramLogin(request, openOwner, OPEN.garage.id, OPEN.igAccount)
+    const [row] = await sql<{ vendor_id: string; sealed: string; used_at: Date | null }[]>`
+      select vendor_id, sealed, used_at from meta_connect_pending where channel = 'instagram' order by created_at desc limit 1`
+    expect(row).toMatchObject({ vendor_id: OPEN.garage.id, used_at: null })
+    expect(row!.sealed).not.toContain('fake-token')
+    const hijack = await closedOwner.post(`${BASE}/connect/instagram/finish`, { headers: at(CLOSED.garage.id), data: { pending } })
+    expect(hijack.status()).toBe(403)
+    expect((await hijack.json()).code).toBe('ENQUIRY_CONNECT_OTHER_GARAGE')
+    const closed = await data(await closedOwner.get(`${BASE}/channels`, { headers: at(CLOSED.garage.id) }))
+    expect(closed.instagram.account?.id ?? null).not.toBe(OPEN.igAccount)
+    const late = await openOwner.post(`${BASE}/connect/instagram/finish`, { headers: at(OPEN.garage.id), data: { pending } })
+    expect(late.status()).toBe(410)
+    expect((await late.json()).code).toBe('ENQUIRY_CONNECT_EXPIRED')
+    // The owner connects again; the second login finishes once.
+    await connectInstagram(request, openOwner, OPEN.garage.id, OPEN.igAccount)
+  })
+
+  test('WhatsApp outside the app: the handoff page keeps a pending id; only this garage’s owner finishes it, once; a number not on the WABA is refused', async ({
+    request,
+  }) => {
+    const config = await data<{ handoff: string }>(await openOwner.post(`${BASE}/connect/whatsapp/config`, { headers: at(OPEN.garage.id) }))
+    const peek = await data(await request.post(`${API}/api/v1/meta/whatsapp/handoff`, { data: { handoff: config.handoff } }))
+    expect(peek).toMatchObject({ garage: OPEN.garage.name })
+    const finish = { code: `wa-${stamp()}`, waba_id: OPEN.waba, phone_number_id: OPEN.waPhoneId, event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING' }
+    const kept = await data<{ pending: string; appUrl: string; garage: string }>(
+      await request.post(`${API}/api/v1/meta/whatsapp/complete`, { data: { handoff: config.handoff, ...finish } })
+    )
+    expect(kept).toMatchObject({ garage: OPEN.garage.name, appUrl: `detliogarages://book/enquiries/connect?wa=finish&pending=${kept.pending}` })
+    expect(JSON.stringify(kept)).not.toMatch(/fake-token/)
+    const used = await request.post(`${API}/api/v1/meta/whatsapp/complete`, { data: { handoff: config.handoff, ...finish } })
+    expect(used.status()).toBe(410)
+
+    const hijack = await closedOwner.post(`${BASE}/connect/whatsapp/finish`, { headers: at(CLOSED.garage.id), data: { pending: kept.pending } })
+    expect(hijack.status()).toBe(403)
+    expect((await hijack.json()).code).toBe('ENQUIRY_CONNECT_OTHER_GARAGE')
+    expect((await openOwner.post(`${BASE}/connect/whatsapp/finish`, { headers: at(OPEN.garage.id), data: { pending: kept.pending } })).status()).toBe(410)
+
+    // Again, finished by the owner.
+    const again = await data<{ handoff: string }>(await openOwner.post(`${BASE}/connect/whatsapp/config`, { headers: at(OPEN.garage.id) }))
+    const kept2 = await data<{ pending: string }>(
+      await request.post(`${API}/api/v1/meta/whatsapp/complete`, { data: { handoff: again.handoff, ...finish, code: `wa-${stamp()}` } })
+    )
+    const done = await data(await openOwner.post(`${BASE}/connect/whatsapp/finish`, { headers: at(OPEN.garage.id), data: { pending: kept2.pending } }))
+    expect(done.whatsapp).toMatchObject({ status: 'connected', account: { id: OPEN.waPhoneId } })
+    expect((await openOwner.post(`${BASE}/connect/whatsapp/finish`, { headers: at(OPEN.garage.id), data: { pending: kept2.pending } })).status()).toBe(410)
+
+    const mismatch = await openOwner.post(`${BASE}/connect/whatsapp/complete`, {
+      headers: at(OPEN.garage.id),
+      data: { ...finish, code: `wa-${stamp()}`, phone_number_id: '1087000000000099' },
+    })
+    expect(mismatch.status()).toBe(409)
+    expect((await mismatch.json()).code).toBe('ENQUIRY_WA_NUMBER_MISMATCH')
   })
 
   test('disconnect: Instagram unsubscribed, the thread kept, and its webhooks dropped', async ({ request }) => {
