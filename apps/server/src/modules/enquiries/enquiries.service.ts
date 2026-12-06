@@ -169,6 +169,7 @@ function enquiryView(row: EnquiryRow, now: Date) {
     // Came in on a connected Instagram or WhatsApp (0089).
     onChannel: row.onChannel === true,
     lastInboundAt: row.lastInboundAt ?? null,
+    aiSuggested: aiSuggested(row),
     seen: row.seenAt !== null,
     createdAt: row.createdAt,
   }
@@ -188,7 +189,21 @@ function messageView(row: MessageRow) {
     // template) and which automation sent it, when one did.
     replyKind: row.replyKind ?? null,
     automation: row.automationKey ?? null,
+    // Meta's refusal on a failed line (a WhatsApp delivery that failed).
+    errorCode: row.status === 'failed' ? (row.errorCode ?? null) : null,
   }
+}
+
+/**
+ * The details the AI read (0089) and nobody has typed over since: the screens
+ * mark them "suggested" until the garage edits them.
+ */
+function aiSuggested(row: EnquiryRow): Array<'car' | 'service' | 'wanted'> {
+  const read = row.aiFields
+  if (!read) return []
+  return (['car', 'service', 'wanted'] as const).filter(
+    (key) => typeof read[key] === 'string' && row[key] !== null && read[key] === row[key]
+  )
 }
 
 /** A month's first and last instant in IST, and the month before. */

@@ -44,6 +44,13 @@ export interface Enquiry {
   lastMessageAt: string
   /** The newest line of its thread. */
   lastLine: string | null
+  /** It came in on a connected Instagram or WhatsApp (0089). Absent from an older API. */
+  onChannel?: boolean
+  /** When the customer last wrote (0089). */
+  lastInboundAt?: string | null
+  /** Details the AI read and nobody has typed over yet (0089): shown as suggested. */
+  aiSuggested?: Array<'car' | 'service' | 'wanted'>
+  /** False once a new message arrives, until someone opens it. */
   seen: boolean
   createdAt: string
 }
@@ -54,14 +61,45 @@ export interface EnquiryMessage {
   channel: 'instagram' | 'whatsapp' | 'note'
   kind: 'text' | 'comment' | 'media' | 'auto' | 'system'
   body: string
+  /** received, sent, delivered, read or failed (0089: WhatsApp's ticks). */
   status: string
   createdAt: string
   /** Who wrote a note, by name. */
   by: string | null
+  /** How an Instagram/WhatsApp line went (0089): dm, private_reply, public_reply, template. */
+  replyKind?: string | null
+  /** The automation that sent it, when one did (0089). */
+  automation?: string | null
+  /** Meta's refusal on a failed line (0089). */
+  errorCode?: string | null
+}
+
+/**
+ * How a reply to an Instagram or WhatsApp enquiry can go now (0089): the
+ * channel, whether it is connected, and until when a reply can go.
+ */
+export interface EnquiryChannelBlock {
+  name: 'instagram' | 'whatsapp'
+  connection:
+    | 'connected'
+    | 'choosing'
+    | 'needs_reconnect'
+    | 'disconnected'
+    | 'unavailable'
+  canReply: boolean
+  /** dm: inside 24 h of their last message; private_reply: one DM answering a comment. */
+  replyAs: 'dm' | 'private_reply' | null
+  closesAt: string | null
+  /** Why it can't reply here: ENQUIRY_RECONNECT, ENQUIRY_NOT_CONNECTED or ENQUIRY_WINDOW_CLOSED. */
+  reason: string | null
+  /** A comment enquiry can also get a public reply under the comment. */
+  canReplyPublicly: boolean
 }
 
 export interface EnquiryDetail {
   enquiry: Enquiry
+  /** From a connected Instagram or WhatsApp (0089); null when typed in. Absent from an older API. */
+  channel?: EnquiryChannelBlock | null
   messages: EnquiryMessage[]
   /** The job it was booked as at the garage. */
   job: {

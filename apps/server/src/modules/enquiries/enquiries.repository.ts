@@ -68,6 +68,8 @@ export interface MessageRow {
   byName: string | null
   replyKind?: string | null
   automationKey?: string | null
+  /** Why Meta refused or failed it (0089), on a failed line. */
+  errorCode?: string | null
 }
 
 export interface ListFilter {
@@ -305,9 +307,10 @@ export const enquiriesRepository = {
       by_name: string | null
       reply_kind: string | null
       automation_key: string | null
+      error_code: string | null
     }>(sql`
       SELECT gm.id, gm.direction, gm.channel, gm.kind, gm.body, gm.status, gm.created_at, u.name AS by_name,
-             gm.reply_kind, gm.automation_key
+             gm.reply_kind, gm.automation_key, gm.error_code
         FROM garage_enquiry_messages gm
         LEFT JOIN users u ON u.id = gm.sent_by_user_id
        WHERE gm.vendor_id = ${vendorId} AND gm.enquiry_id = ${enquiryId}
@@ -325,6 +328,7 @@ export const enquiriesRepository = {
         createdAt: new Date(row.created_at),
         replyKind: row.reply_kind,
         automationKey: row.automation_key,
+        errorCode: row.error_code,
         byName: row.by_name,
       }))
       .reverse()
