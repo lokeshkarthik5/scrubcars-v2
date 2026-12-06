@@ -700,12 +700,27 @@ export const vendors = pgTable(
     luxuryApprovedAt: timestamp('luxury_approved_at', { withTimezone: true }),
     luxuryApprovedBy: varchar('luxury_approved_by', { length: 100 }),
     luxuryBrands: text('luxury_brands').array(),
+    // The online payment fee on bookings this garage's own customers make
+    // through a Detlio pay link (0087, lib/own-link.ts), in basis points
+    // (300 = 3%), 0–1000. Null: OWN_LINK_FEE_DEFAULT_BPS. Admin sets it
+    // (audited, 'own_link_fee_changed'). Internal: never on a public payload.
+    ownLinkFeeBps: integer('own_link_fee_bps'),
+    // Enquiries' pilot switch (0089): admin turns the inbox on per garage
+    // (audited, 'enquiries_switched'), on top of ENQUIRIES=on. Internal.
+    enquiriesEnabled: boolean('enquiries_enabled').default(false).notNull(),
+    // The garage's "Detlio reads my messages" switch (0089): the AI fills an
+    // enquiry's details from its messages and drafts replies. On by default.
+    enquiryAiEnabled: boolean('enquiry_ai_enabled').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index('vendors_owner_id_idx').on(table.ownerId),
+    check(
+      'vendors_own_link_fee_bps_check',
+      sql`${table.ownLinkFeeBps} is null or (${table.ownLinkFeeBps} >= 0 and ${table.ownLinkFeeBps} <= 1000)`
+    ),
     check(
       'vendors_pickup_fee_check',
       sql`${table.pickupFeeMode} in ('free', 'fixed', 'distance')
@@ -1254,12 +1269,28 @@ export const bookings = pgTable(
     // counts as a missed booking in the tier metrics; earlier, like a
     // decline. CHECK: a garage-side cancellation of an accepted booking.
     garageCancelledAt: timestamp('garage_cancelled_at', { withTimezone: true }),
+    // Which fee Detlio takes on this booking (0087, lib/own-link.ts), a
+    // snapshot never recomputed from a later setting: 'commission' (the
+    // category rates and the free 25, lib/commission.ts) or 'own_link', the
+    // garage's own customer who paid through its Detlio pay link, charged
+    // the online payment fee at `feeRateBps` (basis points) instead. A
+    // reschedule carries both. `ownLinkId` is the link's id, on the booking
+    // it paid for only (unique: a link pays for one booking).
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
+    feeRateBps: integer('fee_rate_bps'),
+    ownLinkId: varchar('own_link_id', { length: 32 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     check('bookings_travel_fee_check', sql`${table.travelFee} >= 0 and ${table.travelFee} <= 599`),
+    check(
+      'bookings_fee_check',
+      sql`(${table.feeKind} = 'commission' and ${table.feeRateBps} is null and ${table.ownLinkId} is null)
+        or (${table.feeKind} = 'own_link' and ${table.feeRateBps} >= 0 and ${table.feeRateBps} <= 1000)`
+    ),
+    uniqueIndex('bookings_own_link_id_key').on(table.ownLinkId),
     check('bookings_convenience_fee_check', sql`${table.convenienceFee} >= 0 and ${table.convenienceFee} <= 99`),
     check(
       'bookings_garage_cancelled_check',
@@ -2055,12 +2086,22 @@ export const bookingIntents = pgTable(
     // An unpaid intent past this point is dead. Nothing needs to collect them —
     // they hold no resource — so expiry is enforced on read, not by a job.
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // The fee the booking will carry (0087), decided when checkout opened:
+    // 'own_link' with the rate and the pay link's id, or 'commission'.
+    ownLinkId: varchar('own_link_id', { length: 32 }),
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
+    feeRateBps: integer('fee_rate_bps'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index('booking_intents_user_id_idx').on(table.userId),
+    check(
+      'booking_intents_fee_check',
+      sql`(${table.feeKind} = 'commission' and ${table.feeRateBps} is null and ${table.ownLinkId} is null)
+        or (${table.feeKind} = 'own_link' and ${table.feeRateBps} >= 0 and ${table.feeRateBps} <= 1000 and ${table.ownLinkId} is not null)`
+    ),
     index('booking_intents_status_idx').on(table.status),
     gatewayModeCheck('booking_intents_gateway_mode_check', table.gatewayMode),
     check('booking_intents_credit_amount_check', sql`${table.creditAmount} >= 0`),
@@ -3001,6 +3042,12 @@ export const vendorPayouts = pgTable(
 // booking: the reset and Delete forever remove an item only with its payout.
 export type PayoutItemKind = 'job' | 'customer_no_show' | 'none'
 
+/**
+ * Which fee Detlio takes on a booking (0087): its commission, or the online
+ * payment fee on a garage's own customer who paid through its pay link.
+ */
+export type BookingFeeKind = 'commission' | 'own_link'
+
 export const vendorPayoutItems = pgTable(
   'vendor_payout_items',
   {
@@ -3023,9 +3070,13 @@ export const vendorPayoutItems = pgTable(
     garageShare: decimal('garage_share', { precision: 10, scale: 2 }).notNull(),
     heldByGarage: decimal('held_by_garage', { precision: 10, scale: 2 }).notNull(),
     amount: decimal('amount', { precision: 10, scale: 2 }).notNull(),
+    // Which fee `commission` holds (0087): Detlio's commission, or the online
+    // payment fee on a garage's own customer's pay-link booking.
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
   },
   (table) => [
     unique('vendor_payout_items_payout_id_booking_id_key').on(table.payoutId, table.bookingId),
+    check('vendor_payout_items_fee_kind_check', sql`${table.feeKind} in ('commission', 'own_link')`),
     index('vendor_payout_items_booking_id_idx').on(table.bookingId),
     check('vendor_payout_items_amount_check', sql`${table.amount} <> 0`),
     check('vendor_payout_items_kind_check', sql`${table.kind} in ('job', 'customer_no_show', 'none')`),
@@ -5663,8 +5714,10 @@ export const garageClosureRequests = pgTable(
  * Detlio customer is never copied in here: they are read from bookings, and
  * the garage may only keep a private team note on one
  * (garage_detlio_customer_notes), never a phone number. Detlio staff can
- * read all of it (admin's read-only view, logged). Walk-ins never hold Detlio
- * slot capacity: lib/slots.ts does not read these tables.
+ * read all of it (admin's read-only view, logged). A walk-in never holds
+ * Detlio slot capacity (decision 3), with one exception (Enquiries, 0088): a
+ * job booked from an enquiry "at the garage" has `holds_detlio_slot`, and
+ * bookings.repository.ts listCapacityHolders counts it with the bookings.
  */
 export const garageCustomers = pgTable(
   'garage_customers',
@@ -5768,6 +5821,13 @@ export const garageJobs = pgTable(
     // Where it came from (0074): added at the garage, booked on the garage's
     // own link ("From your link" on Today), or brought in from a paper book.
     origin: text('origin').$type<GarageJobOrigin>().default('walk_in').notNull(),
+    // Enquiries (0088): booked from an enquiry "at the garage", this job
+    // takes its time away from Detlio customers too, for `duration_mins`
+    // (bookings.repository.ts listCapacityHolders). Every other walk-in is
+    // false and never touches Detlio slots (decision 3).
+    holdsDetlioSlot: boolean('holds_detlio_slot').default(false).notNull(),
+    durationMins: integer('duration_mins'),
+    enquiryId: uuid('enquiry_id').references((): AnyPgColumn => garageEnquiries.id, { onDelete: 'set null' }),
   },
   (table) => [
     uniqueIndex('garage_jobs_vendor_client_key').on(table.vendorId, table.clientId),
@@ -5783,6 +5843,15 @@ export const garageJobs = pgTable(
     check('garage_jobs_done_check', sql`(${table.status} = 'done') = (${table.doneAt} is not null)`),
     check('garage_jobs_client_id_check', sql`char_length(${table.clientId}) between 8 and 64`),
     check('garage_jobs_origin_check', sql`${table.origin} in ('walk_in', 'link', 'import')`),
+    check(
+      'garage_jobs_duration_check',
+      sql`${table.durationMins} is null or ${table.durationMins} between 15 and 720`
+    ),
+    check('garage_jobs_holds_slot_check', sql`not ${table.holdsDetlioSlot} or ${table.durationMins} is not null`),
+    index('garage_jobs_vendor_holds_slot_idx').on(table.vendorId, table.scheduledAt).where(sql`${table.holdsDetlioSlot}`),
+    // Enquiries' reminder and thanks sweeps (0089).
+    index('garage_jobs_enquiry_scheduled_idx').on(table.scheduledAt).where(sql`${table.enquiryId} is not null`),
+    index('garage_jobs_enquiry_done_idx').on(table.doneAt).where(sql`${table.enquiryId} is not null`),
   ]
 )
 
@@ -6261,6 +6330,480 @@ export const garageMilestonesSeen = pgTable(
     seenAt: timestamp('seen_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.vendorId, table.key] })]
+)
+
+// ─── Enquiries (0088, modules/enquiries) ─────────────────────────────────────
+
+export type EnquirySource =
+  | 'instagram_dm'
+  | 'instagram_comment'
+  | 'whatsapp'
+  | 'call'
+  | 'walk_in'
+  | 'referral'
+  | 'other'
+  | 'import'
+  | 'shared'
+export type EnquiryStatus = 'new' | 'replied' | 'follow_up' | 'booked' | 'lost'
+export type EnquiryLostReason = 'price' | 'quiet' | 'area' | 'other'
+
+/**
+ * One person asking a garage about a job: typed in by hand (a call, a
+ * walk-in, a referral), brought in from an Excel or CSV list, or (part B,
+ * 0088) an Instagram or WhatsApp conversation. The garage's own, like its
+ * Garage Book customers: never shown to anyone else. `status` moves new →
+ * replied / follow_up → booked or lost; "Book it" at the garage links the
+ * customer and job it made, and that job holds its Detlio slot.
+ */
+export const garageEnquiries = pgTable(
+  'garage_enquiries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    source: text('source').$type<EnquirySource>().notNull(),
+    status: text('status').$type<EnquiryStatus>().default('new').notNull(),
+    lostReason: text('lost_reason').$type<EnquiryLostReason>(),
+    contactName: varchar('contact_name', { length: 80 }),
+    // Ten national digits, or null.
+    phone: varchar('phone', { length: 10 }),
+    // An Instagram username (part B).
+    handle: varchar('handle', { length: 64 }),
+    car: varchar('car', { length: 60 }),
+    service: varchar('service', { length: 80 }),
+    // When they want it, as typed: "Sat morning".
+    wanted: varchar('wanted', { length: 80 }),
+    note: varchar('note', { length: 500 }),
+    followUpAt: timestamp('follow_up_at', { withTimezone: true }),
+    // The cron's sweep claims a due follow-up by setting this, then pushes.
+    followUpSentAt: timestamp('follow_up_sent_at', { withTimezone: true }),
+    assignedUserId: uuid('assigned_user_id').references(() => users.id, { onDelete: 'set null' }),
+    assignedMemberId: uuid('assigned_member_id').references(() => garageTeamMembers.id, { onDelete: 'set null' }),
+    garageCustomerId: uuid('garage_customer_id').references(() => garageCustomers.id, { onDelete: 'set null' }),
+    garageJobId: uuid('garage_job_id').references((): AnyPgColumn => garageJobs.id, { onDelete: 'set null' }),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    // What the AI read from the messages (part B).
+    aiFields: jsonb('ai_fields').$type<Record<string, unknown>>(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).defaultNow().notNull(),
+    lastInboundAt: timestamp('last_inbound_at', { withTimezone: true }),
+    firstReplyAt: timestamp('first_reply_at', { withTimezone: true }),
+    // Null while it is new to the garage: the red dot.
+    seenAt: timestamp('seen_at', { withTimezone: true }),
+    clientId: varchar('client_id', { length: 64 }),
+    // The contact's keys on a channel (0089): the Instagram-scoped id
+    // (IGSID), and WhatsApp's business-scoped user id and wa_id (a phone).
+    igUserId: varchar('ig_user_id', { length: 64 }),
+    waUserId: varchar('wa_user_id', { length: 64 }),
+    waId: varchar('wa_id', { length: 20 }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('garage_enquiries_vendor_ig_user_idx').on(table.vendorId, table.igUserId).where(sql`${table.igUserId} is not null`),
+    index('garage_enquiries_vendor_wa_user_idx').on(table.vendorId, table.waUserId).where(sql`${table.waUserId} is not null`),
+    index('garage_enquiries_vendor_wa_id_idx').on(table.vendorId, table.waId).where(sql`${table.waId} is not null`),
+    index('garage_enquiries_last_inbound_idx')
+      .on(table.lastInboundAt)
+      .where(sql`${table.lastInboundAt} is not null and ${table.deletedAt} is null`),
+    index('garage_enquiries_vendor_status_last_idx').on(table.vendorId, table.status, table.lastMessageAt.desc()),
+    index('garage_enquiries_vendor_follow_up_idx')
+      .on(table.vendorId, table.followUpAt)
+      .where(sql`${table.followUpSentAt} is null`),
+    index('garage_enquiries_follow_up_due_idx')
+      .on(table.followUpAt)
+      .where(sql`${table.followUpSentAt} is null and ${table.followUpAt} is not null and ${table.deletedAt} is null`),
+    index('garage_enquiries_vendor_phone_idx').on(table.vendorId, table.phone).where(sql`${table.phone} is not null`),
+    uniqueIndex('garage_enquiries_vendor_client_key')
+      .on(table.vendorId, table.clientId)
+      .where(sql`${table.clientId} is not null`),
+    check(
+      'garage_enquiries_source_check',
+      sql`${table.source} in ('instagram_dm', 'instagram_comment', 'whatsapp', 'call', 'walk_in', 'referral', 'other', 'import', 'shared')`
+    ),
+    check('garage_enquiries_status_check', sql`${table.status} in ('new', 'replied', 'follow_up', 'booked', 'lost')`),
+    check(
+      'garage_enquiries_lost_reason_check',
+      sql`${table.lostReason} is null or (${table.status} = 'lost' and ${table.lostReason} in ('price', 'quiet', 'area', 'other'))`
+    ),
+    check('garage_enquiries_phone_check', sql`${table.phone} is null or ${table.phone} ~ '^[0-9]{10}$'`),
+    check('garage_enquiries_assignee_check', sql`${table.assignedUserId} is null or ${table.assignedMemberId} is null`),
+    check(
+      'garage_enquiries_client_id_check',
+      sql`${table.clientId} is null or char_length(${table.clientId}) between 8 and 64`
+    ),
+  ]
+)
+
+/**
+ * An enquiry's thread. In part A: the garage's internal notes and system
+ * lines ("Booked Sat 13 Dec, 9:00 by Ravi"). Part B adds the customer's
+ * Instagram and WhatsApp messages and the garage's replies; `external_id`
+ * makes a webhook delivered twice one message.
+ */
+export const garageEnquiryMessages = pgTable(
+  'garage_enquiry_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    enquiryId: uuid('enquiry_id')
+      .notNull()
+      .references(() => garageEnquiries.id, { onDelete: 'cascade' }),
+    direction: text('direction').$type<'in' | 'out'>().notNull(),
+    channel: text('channel').$type<'instagram' | 'whatsapp' | 'note'>().notNull(),
+    kind: text('kind').$type<'text' | 'comment' | 'media' | 'auto' | 'system'>().notNull(),
+    body: varchar('body', { length: 4096 }).notNull(),
+    externalId: varchar('external_id', { length: 255 }),
+    sentByUserId: uuid('sent_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    automationKey: varchar('automation_key', { length: 64 }),
+    // 'pending' (0089): a reply claimed but not yet taken by Meta.
+    status: text('status').$type<EnquiryMessageStatus>().default('sent').notNull(),
+    errorCode: varchar('error_code', { length: 64 }),
+    // Meta's extras (0089): the comment and post an Instagram comment was
+    // on; the comment a private or public reply answers, and which it was;
+    // when the delivery status last moved; the pay link a system line sent
+    // (a booking paid through it finds the enquiry); a reply's clientId.
+    commentId: varchar('comment_id', { length: 64 }),
+    mediaId: varchar('media_id', { length: 64 }),
+    replyToCommentId: varchar('reply_to_comment_id', { length: 64 }),
+    replyKind: text('reply_kind').$type<EnquiryReplyKind>(),
+    statusAt: timestamp('status_at', { withTimezone: true }),
+    payLinkId: varchar('pay_link_id', { length: 32 }),
+    clientId: varchar('client_id', { length: 64 }),
+    // When the steps after a message in (push, AI read, automations) finished;
+    // a retried webhook redoes what is still owed (0089).
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('garage_enquiry_messages_pending_idx').on(table.createdAt).where(sql`${table.status} = 'pending'`),
+    index('garage_enquiry_messages_reply_to_idx')
+      .on(table.vendorId, table.replyToCommentId, table.replyKind)
+      .where(sql`${table.replyToCommentId} is not null`),
+    index('garage_enquiry_messages_pay_link_idx').on(table.payLinkId).where(sql`${table.payLinkId} is not null`),
+    uniqueIndex('garage_enquiry_messages_client_key')
+      .on(table.enquiryId, table.clientId)
+      .where(sql`${table.clientId} is not null`),
+    check(
+      'garage_enquiry_messages_reply_kind_check',
+      sql`${table.replyKind} is null or ${table.replyKind} in ('dm', 'private_reply', 'public_reply', 'template')`
+    ),
+    index('garage_enquiry_messages_enquiry_idx').on(table.enquiryId, table.createdAt),
+    uniqueIndex('garage_enquiry_messages_vendor_external_key')
+      .on(table.vendorId, table.externalId)
+      .where(sql`${table.externalId} is not null`),
+    check('garage_enquiry_messages_direction_check', sql`${table.direction} in ('in', 'out')`),
+    check('garage_enquiry_messages_channel_check', sql`${table.channel} in ('instagram', 'whatsapp', 'note')`),
+    check(
+      'garage_enquiry_messages_kind_check',
+      sql`${table.kind} in ('text', 'comment', 'media', 'auto', 'system')`
+    ),
+    check(
+      'garage_enquiry_messages_status_check',
+      sql`${table.status} in ('received', 'pending', 'sent', 'delivered', 'read', 'failed')`
+    ),
+    check('garage_enquiry_messages_body_check', sql`char_length(btrim(${table.body})) between 1 and 4096`),
+  ]
+)
+
+// ─── Enquiries, part B: Instagram and WhatsApp (0089) ───────────────────────
+
+export type EnquiryReplyKind = 'dm' | 'private_reply' | 'public_reply' | 'template'
+export type EnquiryMessageStatus = 'received' | 'pending' | 'sent' | 'delivered' | 'read' | 'failed'
+export type ChannelName = 'instagram' | 'whatsapp'
+export type ChannelStatus = 'choosing' | 'connected' | 'needs_reconnect' | 'disconnected'
+export type EnquiryAutomationKey =
+  | 'closed_hours'
+  | 'price_comment'
+  | 'follow_up_nudge'
+  | 'booking_confirmation'
+  | 'day_before_reminder'
+  | 'thanks'
+
+/** A WhatsApp utility template Detlio made on the garage's account, as Meta last said. */
+export interface ChannelTemplateState {
+  id: string | null
+  status: string
+  category: string | null
+  checkedAt: string
+}
+
+/**
+ * A garage's connected Instagram account or WhatsApp number (0089). The
+ * token is AES-256-GCM ciphertext (lib/token-crypto.ts, META_TOKEN_KEY),
+ * never sent to any app. One account or number is on one garage at a time.
+ */
+export const garageChannelConnections = pgTable(
+  'garage_channel_connections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    channel: text('channel').$type<ChannelName>().notNull(),
+    status: text('status').$type<ChannelStatus>().notNull(),
+    externalAccountId: varchar('external_account_id', { length: 64 }),
+    igUsername: varchar('ig_username', { length: 64 }),
+    accountChoices: jsonb('account_choices').$type<Array<{ id: string; username: string | null }>>(),
+    clientBusinessId: varchar('client_business_id', { length: 64 }),
+    wabaId: varchar('waba_id', { length: 64 }),
+    businessId: varchar('business_id', { length: 64 }),
+    displayPhone: varchar('display_phone', { length: 32 }),
+    verifiedName: varchar('verified_name', { length: 120 }),
+    onBusinessApp: boolean('on_business_app'),
+    platformType: varchar('platform_type', { length: 32 }),
+    metaUserId: varchar('meta_user_id', { length: 64 }),
+    // Every id Meta may name this person by in a deauthorize or data-deletion
+    // callback (/me, debug_token's user_id).
+    metaUserIds: text('meta_user_ids').array(),
+    tokenCiphertext: text('token_ciphertext'),
+    templates: jsonb('templates').$type<Record<string, ChannelTemplateState>>(),
+    connectedBy: uuid('connected_by').references(() => users.id, { onDelete: 'set null' }),
+    connectedAt: timestamp('connected_at', { withTimezone: true }),
+    disconnectedAt: timestamp('disconnected_at', { withTimezone: true }),
+    lastEventAt: timestamp('last_event_at', { withTimezone: true }),
+    lastErrorCode: varchar('last_error_code', { length: 64 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('garage_channel_connections_vendor_channel_key').on(table.vendorId, table.channel),
+    uniqueIndex('garage_channel_connections_account_key')
+      .on(table.channel, table.externalAccountId)
+      .where(sql`${table.status} <> 'disconnected' and ${table.externalAccountId} is not null`),
+    index('garage_channel_connections_meta_users_idx').using('gin', table.metaUserIds),
+    index('garage_channel_connections_waba_idx').on(table.wabaId).where(sql`${table.wabaId} is not null`),
+    check('garage_channel_connections_channel_check', sql`${table.channel} in ('instagram', 'whatsapp')`),
+    check(
+      'garage_channel_connections_status_check',
+      sql`${table.status} in ('choosing', 'connected', 'needs_reconnect', 'disconnected')`
+    ),
+    check(
+      'garage_channel_connections_live_check',
+      sql`(${table.status} = 'disconnected' and ${table.tokenCiphertext} is null)
+        or (${table.status} = 'choosing' and ${table.tokenCiphertext} is not null and ${table.accountChoices} is not null)
+        or (${table.status} in ('connected', 'needs_reconnect') and ${table.tokenCiphertext} is not null and ${table.externalAccountId} is not null)`
+    ),
+    check(
+      'garage_channel_connections_whatsapp_check',
+      sql`${table.channel} <> 'whatsapp' or ${table.status} = 'disconnected' or ${table.wabaId} is not null`
+    ),
+  ]
+)
+
+/** Every signed webhook Meta sends, kept until processed (0089). */
+export const metaWebhookEvents = pgTable(
+  'meta_webhook_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    object: text('object').$type<'instagram' | 'whatsapp_business_account'>().notNull(),
+    payload: jsonb('payload').$type<unknown>().notNull(),
+    signatureVerified: boolean('signature_verified').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    // When the sweep may try it again (backoff after a failure).
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
+    processedAt: timestamp('processed_at', { withTimezone: true }),
+    attempts: integer('attempts').default(0).notNull(),
+    errorCode: varchar('error_code', { length: 64 }),
+  },
+  (table) => [
+    index('meta_webhook_events_pending_idx').on(table.nextAttemptAt).where(sql`${table.processedAt} is null`),
+    index('meta_webhook_events_processed_idx').on(table.processedAt).where(sql`${table.processedAt} is not null`),
+    check('meta_webhook_events_object_check', sql`${table.object} in ('instagram', 'whatsapp_business_account')`),
+    check('meta_webhook_events_signed_check', sql`${table.signatureVerified}`),
+    check('meta_webhook_events_attempts_check', sql`${table.attempts} >= 0`),
+  ]
+)
+
+/** A one-time, 10-minute code for the WhatsApp connect page in the phone's browser (0089). */
+export const metaConnectHandoffs = pgTable(
+  'meta_connect_handoffs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channel: text('channel').$type<'whatsapp'>().default('whatsapp').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('meta_connect_handoffs_token_hash_key').on(table.tokenHash),
+    check('meta_connect_handoffs_channel_check', sql`${table.channel} in ('whatsapp')`),
+    check('meta_connect_handoffs_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/**
+ * A login finished at Meta but not yet claimed (0089): the sealed token and
+ * choices under a one-time id, 15 minutes, finished only by the signed-in
+ * owner of the garage that started it.
+ */
+export const metaConnectPending = pgTable(
+  'meta_connect_pending',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    channel: text('channel').$type<ChannelName>().notNull(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sealed: text('sealed').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('meta_connect_pending_token_hash_key').on(table.tokenHash),
+    index('meta_connect_pending_vendor_idx').on(table.vendorId, table.channel),
+    check('meta_connect_pending_channel_check', sql`${table.channel} in ('instagram', 'whatsapp')`),
+    check('meta_connect_pending_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/** The PIN Detlio registered a WhatsApp number with, sealed; kept across disconnects (0089). */
+export const garageWhatsappPins = pgTable(
+  'garage_whatsapp_pins',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    phoneNumberId: varchar('phone_number_id', { length: 64 }).notNull(),
+    pinCiphertext: text('pin_ciphertext').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ name: 'garage_whatsapp_pins_pkey', columns: [table.vendorId, table.phoneNumberId] })]
+)
+
+/** A WhatsApp delivery status that came before Detlio knew the message's id (0089). */
+export const metaEarlyStatuses = pgTable(
+  'meta_early_statuses',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    externalId: varchar('external_id', { length: 255 }).notNull(),
+    status: text('status').$type<'sent' | 'delivered' | 'read' | 'failed'>().notNull(),
+    errorCode: varchar('error_code', { length: 64 }),
+    statusAt: timestamp('status_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'meta_early_statuses_pkey', columns: [table.vendorId, table.externalId, table.status] }),
+    index('meta_early_statuses_created_idx').on(table.createdAt),
+    check('meta_early_statuses_status_check', sql`${table.status} in ('sent', 'delivered', 'read', 'failed')`),
+  ]
+)
+
+/** The AI's reads of channel messages per garage per hour (the cap, 0089). */
+export const garageEnquiryAiUsage = pgTable(
+  'garage_enquiry_ai_usage',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    hour: timestamp('hour', { withTimezone: true }).notNull(),
+    reads: integer('reads').default(0).notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'garage_enquiry_ai_usage_pkey', columns: [table.vendorId, table.hour] }),
+    check('garage_enquiry_ai_usage_reads_check', sql`${table.reads} >= 0`),
+  ]
+)
+
+/** Meta's data-deletion requests and what became of them (0089). */
+export const metaDataDeletions = pgTable(
+  'meta_data_deletions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    confirmationCode: varchar('confirmation_code', { length: 40 }).notNull(),
+    app: text('app').$type<ChannelName>().notNull(),
+    kind: text('kind').$type<'data_deletion' | 'deauthorize'>().default('data_deletion').notNull(),
+    metaUserHash: varchar('meta_user_hash', { length: 64 }).notNull(),
+    connections: integer('connections').default(0).notNull(),
+    messagesDeleted: integer('messages_deleted').default(0).notNull(),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).defaultNow().notNull(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('meta_data_deletions_code_key').on(table.confirmationCode),
+    index('meta_data_deletions_pending_idx').on(table.requestedAt).where(sql`${table.completedAt} is null`),
+    check('meta_data_deletions_app_check', sql`${table.app} in ('instagram', 'whatsapp')`),
+    check('meta_data_deletions_kind_check', sql`${table.kind} in ('data_deletion', 'deauthorize')`),
+  ]
+)
+
+const AUTOMATION_KEYS_SQL = sql.raw(
+  "('closed_hours', 'price_comment', 'follow_up_nudge', 'booking_confirmation', 'day_before_reminder', 'thanks')"
+)
+
+/** A garage's automatic replies (0089). No row: the rule's default (lib/enquiry-automations.ts). */
+export const garageEnquiryAutomations = pgTable(
+  'garage_enquiry_automations',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    key: text('key').$type<EnquiryAutomationKey>().notNull(),
+    enabled: boolean('enabled').notNull(),
+    text: varchar('text', { length: 1000 }),
+    settings: jsonb('settings').$type<Record<string, unknown>>().default({}).notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'garage_enquiry_automations_pkey', columns: [table.vendorId, table.key] }),
+    check('garage_enquiry_automations_key_check', sql`${table.key} in ${AUTOMATION_KEYS_SQL}`),
+    check(
+      'garage_enquiry_automations_text_check',
+      sql`${table.text} is null or char_length(btrim(${table.text})) between 1 and 1000`
+    ),
+  ]
+)
+
+/** One automatic send, claimed before it goes, so it goes once (0089). */
+export const garageEnquiryAutomationSends = pgTable(
+  'garage_enquiry_automation_sends',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    enquiryId: uuid('enquiry_id')
+      .notNull()
+      .references(() => garageEnquiries.id, { onDelete: 'cascade' }),
+    key: text('key').$type<EnquiryAutomationKey>().notNull(),
+    ref: varchar('ref', { length: 128 }).notNull(),
+    status: text('status').$type<'claimed' | 'sent' | 'skipped' | 'failed'>().default('claimed').notNull(),
+    errorCode: varchar('error_code', { length: 64 }),
+    messageId: uuid('message_id').references(() => garageEnquiryMessages.id, { onDelete: 'set null' }),
+    // SHA-256 of the words sent (an early Instagram echo of it is recognised).
+    textHash: varchar('text_hash', { length: 64 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('garage_enquiry_automation_sends_once_key').on(table.enquiryId, table.key, table.ref),
+    index('garage_enquiry_automation_sends_recent_idx').on(table.enquiryId, table.createdAt),
+    check('garage_enquiry_automation_sends_key_check', sql`${table.key} in ${AUTOMATION_KEYS_SQL}`),
+    check(
+      'garage_enquiry_automation_sends_status_check',
+      sql`${table.status} in ('claimed', 'sent', 'skipped', 'failed')`
+    ),
+  ]
 )
 
 // ─── Repair & bodywork quotes (0076) ─────────────────────────────────────────

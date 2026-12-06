@@ -154,6 +154,17 @@ test('inside the free bookings the commission reads free, with no minus', () => 
   });
 });
 
+test("a garage's own customer through its pay link: the online payment fee, never commission (0087)", () => {
+  const rows = lineFigureRows(
+    line({ commission: { kind: 'own_link', rates: [0.03], amount: 449.97, freePosition: null, freeOf: 25 } })
+  );
+  expect(rows.find((r) => r.key === 'commission')).toMatchObject({
+    label: 'Online payment fee',
+    value: '−3% · ₹449.97',
+    free: false,
+  });
+});
+
 test('title and meta of a line', () => {
   expect(lineTitle(line())).toBe('Foam wash + Interior clean');
   expect(lineTitle(line({ services: [] }))).toBe('Booking');

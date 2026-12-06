@@ -15,6 +15,15 @@ test('every push path the server sends (lib/push-messages.ts) keeps its target',
   expect(pathFromPushUrl('/settings/notifications')).toBe('/settings/notifications');
 });
 
+test("an enquiry's pushes (follow-up, given to you, booked for you) open that enquiry", () => {
+  // apps/server/src/lib/enquiries.ts enquiryPath: /book/enquiries/<id>, the route app/(tabs)/book/enquiries/[id].
+  const id = '5b6f2a7e-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
+  expect(pathFromPushUrl(`/book/enquiries/${id}`)).toBe(`/book/enquiries/${id}`);
+  expect(pathFromPushUrl(`/book/enquiries/${id}?from=push`)).toBe(`/book/enquiries/${id}?from=push`);
+  expect(pathFromPushUrl('/book/enquiries')).toBe('/book/enquiries');
+  expect(pathFromPushUrl('/book/enquiries?tab=follow_up')).toBe('/book/enquiries?tab=follow_up');
+});
+
 test("the old tab names land on today's lists", () => {
   expect(tabFromQuery('incoming')).toBe('new');
   expect(tabFromQuery('upcoming')).toBe('today');

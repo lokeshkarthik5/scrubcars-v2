@@ -2714,3 +2714,114 @@ export const PHOTO_ORDER = {
     { id: id(8004), url: 'https://placehold.co/600x400/png?text=Lounge' },
   ],
 } as const
+
+/**
+ * Enquiries (0088, 6 Dec 2026; ids 8500–8549, phones 90000085xx): a garage
+ * of its own, pinned far from every other fixture, with one bay, so a time
+ * "Book it" holds is plainly gone from its Detlio slot list and no other
+ * spec's slots move. Its owner and an operator seat, two services, and a
+ * customer who has booked and paid here on Detlio before (anti-bypass: an
+ * enquiry with that phone books on Detlio). Only
+ * specs/vendors/enquiries-api.spec.ts and enquiries-ui.spec.ts read them;
+ * enquiries they add use phones 9000008530–9000008599 and a stamped name.
+ * The server's unit tests use stand-in ids in 8580–8599 (no rows).
+ */
+export const ENQUIRIES = {
+  // Varanasi: over 900 km from every other fixture, and nowhere near the
+  // "nothing within 150 km" point (Madurai) the listing specs stand at.
+  pin: { lat: 25.3, lng: 82.9 },
+  owner: { id: id(8500), phone: '9000008500', name: 'Enquiry Owner Elango' },
+  operator: { id: id(8501), phone: '9000008501', name: 'Enquiry Staff Selvi' },
+  paidBefore: {
+    id: id(8502), phone: '9000008502', name: 'Paid Before Priya', vehicleId: id(8503), booking: id(8504),
+  },
+  garage: { id: id(8510), name: 'Enquiry Car Care' },
+  wash: { id: id(8520), name: 'Enquiry Foam Wash', price: '500.00', durationMins: 60 },
+  ceramic: { id: id(8521), name: 'Enquiry Ceramic Coating', price: '14999.00', durationMins: 180 },
+} as const
+
+/**
+ * Online payment fee for a garage's own customers (0087; ids 8600–8699,
+ * phones 90000086xx): a garage of its own selling one ₹14,999 detailing job
+ * (5% commission), its owner, a customer of the garage's own (never booked
+ * there) and a customer Detlio brought (one paid, finished booking there a
+ * month ago). The garage has no rate of its own, so a pay link carries the
+ * default OWN_LINK_FEE_DEFAULT_BPS (300 = 3%, .env.e2e). Only
+ * specs/admin/own-link-fee.spec.ts uses it.
+ *
+ *   own        books through the owner's pay link: 3% · ₹449.97, share
+ *              ₹14,549.03 (commission would be 5% · ₹749.95), even though
+ *              the garage is inside its free 25
+ *   detlio     opens a pay link of the garage's: commission, as one of
+ *              Detlio's customers
+ */
+export const OWN_LINK = {
+  owner: { id: id(8600), phone: '9000008600', name: 'Own Link Owner Oviya' },
+  garage: { id: id(8601), name: 'Own Link Detailing Studio' },
+  coating: { id: id(8602), name: 'Ceramic Coating Pro', price: '14999.00', durationMins: 120 },
+  own: { id: id(8603), phone: '9000008603', name: 'Own Customer Arjun', vehicleId: id(8604) },
+  detlio: { id: id(8605), phone: '9000008605', name: 'Detlio Customer Meena', vehicleId: id(8606) },
+  /** The Detlio customer's paid, finished booking a month ago. */
+  priorBooking: id(8607),
+} as const
+
+/**
+ * Enquiries part B: Instagram and WhatsApp (0089; ids 8700–8799, phones
+ * 90000087xx). Two garages of their own, both in the Enquiries pilot, each
+ * with an owner seat and one service, pinned far from every other fixture:
+ *
+ *   open    open 00:00–23:59 every day (so no closed-hours reply gets in the
+ *           way), Instagram account `igAccount` and WhatsApp number
+ *           `waPhoneId` (WABA `waba`) connected by the spec
+ *   closed  closed every day, Instagram account `igAccount`: the
+ *           closed-hours reply, then Meta's data deletion
+ *
+ * Meta's side is the API's own fake (META_FAKE, .env.e2e). Only
+ * specs/vendors/enquiries-channels-api.spec.ts uses them; the contacts it
+ * makes carry ids stamped per try.
+ */
+export const CHANNELS = {
+  // Guwahati: over 900 km from every other fixture.
+  pin: { lat: 26.14, lng: 91.74 },
+  open: {
+    owner: { id: id(8700), phone: '9000008700', name: 'Channel Owner Charu' },
+    garage: { id: id(8710), name: 'Channel Car Care' },
+    wash: { id: id(8720), name: 'Channel Foam Wash', price: '600.00', durationMins: 60 },
+    igAccount: '17841487000000010',
+    waba: '1087000000000010',
+    waPhoneId: '1087000000000011',
+  },
+  closed: {
+    owner: { id: id(8701), phone: '9000008701', name: 'Closed Owner Kavin' },
+    garage: { id: id(8711), name: 'Shut Shop Detailing' },
+    wash: { id: id(8721), name: 'Shut Shop Wash', price: '450.00', durationMins: 45 },
+    igAccount: '17841487000000020',
+  },
+} as const
+
+/**
+ * Enquiries part B's screens (0089; ids 8800–8899, phones 90000088xx): the
+ * garage portal's Connect, inbox, enquiry, reply box and Automatic replies,
+ * and the admin's pilot switch, by specs/vendors/enquiries-channels-ui.spec.ts
+ * alone. Two garages of their own, both in the Enquiries pilot:
+ *
+ *   inbox  open 00:00–23:59 every day, an owner and an operator seat; its
+ *          Instagram is connected by the spec through the fake's login
+ *   pilot  an owner seat; the spec switches its pilot off and on again in
+ *          the admin, and nothing else uses it
+ */
+export const CHANNELS_UI = {
+  // Shillong: far from every other fixture (CHANNELS is in Guwahati, ~100 km).
+  pin: { lat: 25.57, lng: 91.88 },
+  inbox: {
+    owner: { id: id(8800), phone: '9000008800', name: 'Inbox Owner Nila' },
+    operator: { id: id(8801), phone: '9000008801', name: 'Inbox Staff Ravi' },
+    garage: { id: id(8810), name: 'Reply Room Car Care' },
+    wash: { id: id(8820), name: 'Reply Room Foam Wash', price: '700.00', durationMins: 60 },
+  },
+  pilot: {
+    owner: { id: id(8802), phone: '9000008802', name: 'Pilot Owner Dev' },
+    garage: { id: id(8811), name: 'Pilot Switch Garage' },
+    wash: { id: id(8821), name: 'Pilot Switch Wash', price: '500.00', durationMins: 45 },
+  },
+} as const

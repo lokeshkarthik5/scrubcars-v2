@@ -32,6 +32,7 @@ import {
   timelineFor,
   weekdayShort,
 } from '@/lib/jobs';
+import { useHeldTimes } from '@/lib/enquiries';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import type { Tokens } from '@repo/native-ui/tokens';
@@ -229,6 +230,8 @@ function Timeline({
   const colors = useColors();
   const styles = useStyles();
   const { bays } = room;
+  // 0088: the garage's own jobs booked from an enquiry hold their Detlio time too.
+  const held = useHeldTimes(day, today);
   const hours = dayHours(day, weekly);
   const line = timelineFor(hours, jobs);
   const garage = packLanes(
@@ -246,7 +249,7 @@ function Timeline({
   // Only where customers can book, and the whole garage has a bay to spare (freeGaps).
   const offerFree = !closed && hours.known && day >= today;
   const free = offerFree
-    ? freeGaps({ lanes: garage, bookings, day, hours, fromMin: day === today ? nextQuarter(now) : 0, room })
+    ? freeGaps({ lanes: garage, bookings, day, hours, fromMin: day === today ? nextQuarter(now) : 0, room, held })
     : [];
   const nowAt = day === today ? nowMinute(now) : null;
   const minWidth = LANES_LEFT_PX + lanes.length * MIN_LANE_PX + (lanes.length - 1) * LANE_GAP_PX;

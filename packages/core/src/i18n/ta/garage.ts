@@ -422,4 +422,484 @@ export const garage: Readonly<Record<string, string>> = {
   'Kia (Carnival, EV6)': 'Kia (Carnival, EV6)',
   'This photo is too large (max 8 MB). Try another photo.':
     'இந்தப் புகைப்படம் மிகப் பெரியது (அதிகபட்சம் 8 MB). வேறொரு புகைப்படத்தை முயற்சிக்கவும்.',
+
+  // ─── Enquiries (0088) ───────────────────────────────────────────────────────
+  '(no name)': '(பெயர் இல்லை)',
+  '+{count} vs {month}': '{month}-ஐ விட +{count}',
+  'A friend sent them': 'நண்பர் அனுப்பினார்',
+  'A job in your book.': 'உங்கள் கணக்குப் புத்தகத்தில் ஒரு வேலை.',
+  'A note for your team': 'டீமுக்கு ஒரு குறிப்பு',
+  'A note for your team: what they said, what you offered':
+    'டீமுக்கு ஒரு குறிப்பு: அவர்கள் சொன்னது, நீங்கள் சொன்ன விலை',
+  'Add an enquiry': 'என்கொயரி சேர்க்கவும்',
+  'Add note': 'குறிப்பு சேர்க்கவும்',
+  'Add one when someone calls or walks in, so nobody is forgotten.':
+    'யாராவது போன் செய்தாலோ நேரில் வந்தாலோ இங்கே சேர்க்கவும், யாரையும் மறக்க மாட்டீர்கள்.',
+  'Add {count}': '{count} சேர்க்கவும்',
+  'Allow Detlio to read your contacts in your phone’s Settings, then try again.':
+    'போன் அமைப்புகளில் Detlio உங்கள் காண்டாக்ட்களைப் பார்க்க அனுமதித்து, மீண்டும் முயற்சிக்கவும்.',
+  'Any time that day': 'அன்று எந்த நேரமும்',
+  'Anyone can pick it up': 'யார் வேண்டுமானாலும் எடுக்கலாம்',
+  'Anyone in the garage can pick it up': 'கேரேஜில் யார் வேண்டுமானாலும் எடுக்கலாம்',
+  'Anything else': 'வேறு ஏதாவது',
+  'Asked on': 'கேட்ட தேதி',
+  'Book it makes a job in your book and blocks that time for Detlio customers.':
+    'புக் செய்தால் உங்கள் கணக்குப் புத்தகத்தில் ஒரு வேலை உருவாகும், அந்த நேரம் Detlio வாடிக்கையாளர்களுக்கும் மூடப்படும்.',
+  'Book it': 'புக் செய்யவும்',
+  'Booked value': 'புக் ஆன மதிப்பு',
+  'Booked {when}': '{when} புக் ஆனது',
+  'Bring in a list': 'லிஸ்ட் கொண்டுவரவும்',
+  'Calls and walk-ins to follow up': 'ஃபாலோ-அப் செய்ய வேண்டிய கால்கள், வாக்-இன்கள்',
+  'Calls': 'கால்கள்',
+  'Calls, walk-ins, lists': 'கால்கள், வாக்-இன்கள், லிஸ்ட்கள்',
+  'Came to the garage': 'கேரேஜுக்கு வந்தார்',
+  'Choose an Excel (.xlsx) or CSV file.': 'Excel (.xlsx) அல்லது CSV ஃபைலைத் தேர்ந்தெடுக்கவும்.',
+  "Couldn't add the list. Try again.": 'லிஸ்டைச் சேர்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  "Couldn't book it. Try again.": 'புக் செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  "Couldn't load your team. Try again.": 'உங்கள் டீமை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  "Couldn't save the enquiry. Try again.": 'என்கொயரியைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  'Couldn’t open your contacts. Type the name and phone instead.':
+    'காண்டாக்ட்களைத் திறக்க முடியவில்லை. பெயரையும் போன் நம்பரையும் டைப் செய்யவும்.',
+  'Delete enquiry': 'என்கொயரியை நீக்கவும்',
+  'Details': 'விவரங்கள்',
+  'Detlio matched your columns': 'Detlio உங்கள் காலம்களைப் பொருத்தியது',
+  'Edit details': 'விவரங்களைத் திருத்தவும்',
+  'Enquiries from Excel or CSV': 'Excel அல்லது CSV-லிருந்து என்கொயரிகள்',
+  'Enquiries in {month}': '{month} என்கொயரிகள்',
+  'Enquiries this month': 'இந்த மாத என்கொயரிகள்',
+  'Enquiries': 'என்கொயரிகள்',
+  'Enquiry added': 'என்கொயரி சேர்க்கப்பட்டது',
+  'Enquiry deleted': 'என்கொயரி நீக்கப்பட்டது',
+  'Enquiry': 'என்கொயரி',
+  'Excel or CSV (from Google Sheets: Download as CSV)':
+    'Excel அல்லது CSV (Google Sheets-ல்: Download as CSV)',
+  'First reply': 'முதல் பதில்',
+  'Follow up {when} · {name}': '{when} ஃபாலோ-அப் · {name}',
+  'Follow up {when}': '{when} ஃபாலோ-அப்',
+  'Follow up': 'ஃபாலோ-அப்',
+  'Follow-up set': 'ஃபாலோ-அப் வைக்கப்பட்டது',
+  'From a list': 'லிஸ்டிலிருந்து',
+  'From another app': 'வேறு ஆப்பிலிருந்து',
+  'Gets it in the garage app': 'கேரேஜ் ஆப்பில் பார்ப்பார்',
+  'Give the job to': 'வேலையை யாருக்குக் கொடுக்க',
+  'Give to': 'கொடுக்கவும்',
+  'Given': 'கொடுக்கப்பட்டது',
+  'How long it takes': 'எவ்வளவு நேரம் ஆகும்',
+  'How they pay': 'எப்படிச் செலுத்துவார்',
+  'In your team': 'உங்கள் டீமில்',
+  'Innova Crysta': 'Innova Crysta',
+  'Instagram DM': 'Instagram DM',
+  'Instagram and WhatsApp messages come here too, once you connect them.':
+    'Instagram, WhatsApp-ஐ இணைத்ததும் அவற்றின் மெசேஜ்களும் இங்கே வரும்.',
+  'Instagram comment': 'Instagram கமெண்ட்',
+  'Instagram': 'Instagram',
+  'Job cancelled': 'வேலை ரத்தானது',
+  'Leave out': 'சேர்க்க வேண்டாம்',
+  'Lost': 'இழந்தது',
+  'Lost: {reason}': 'இழந்தது: {reason}',
+  'Make the link': 'லிங்க் உருவாக்கவும்',
+  'Mark booked (booked another way)': 'புக் ஆனதாகக் குறிக்கவும் (வேறு வழியில்)',
+  'Mark lost': 'இழந்ததாகக் குறிக்கவும்',
+  'Marked booked by hand: no job was made, so no time is blocked.':
+    'கையால் புக் ஆனதாகக் குறிக்கப்பட்டது: வேலை உருவாகவில்லை, அதனால் எந்த நேரமும் மூடப்படவில்லை.',
+  'Marked booked': 'புக் ஆனதாகக் குறிக்கப்பட்டது',
+  'Marked lost': 'இழந்ததாகக் குறிக்கப்பட்டது',
+  'Messaged your phone': 'உங்கள் போனுக்கு மெசேஜ் செய்தார்',
+  'Mr. Rajan': 'திரு. ராஜன்',
+  'Name, phone or car': 'பெயர், போன் அல்லது கார்',
+  'New bookings are paused. Resume them in Settings to book a time.':
+    'புதிய புக்கிங்குகள் நிறுத்தப்பட்டுள்ளன. நேரம் புக் செய்ய அமைப்புகளில் மீண்டும் தொடங்கவும்.',
+  'No enquiries this month yet.': 'இந்த மாதம் இன்னும் என்கொயரி இல்லை.',
+  'No enquiries yet.': 'இன்னும் என்கொயரி இல்லை.',
+  'No enquiry matches that.': 'அதற்குப் பொருந்தும் என்கொயரி இல்லை.',
+  'No follow-up': 'ஃபாலோ-அப் வேண்டாம்',
+  'No name yet': 'இன்னும் பெயர் இல்லை',
+  'No new enquiries.': 'புதிய என்கொயரி இல்லை.',
+  'No notes yet.': 'இன்னும் குறிப்பு இல்லை.',
+  'No times left that day. Pick another.': 'அன்று நேரம் இல்லை. வேறு நாளைத் தேர்வு செய்யவும்.',
+  'Nobody': 'யாருமில்லை',
+  'None booked yet.': 'இன்னும் எதுவும் புக் ஆகவில்லை.',
+  'None marked lost.': 'எதுவும் இழந்ததாகக் குறிக்கப்படவில்லை.',
+  'Not opened yet': 'இன்னும் திறக்கவில்லை',
+  'Note every call and walk-in that hasn’t booked yet, and follow up':
+    'இன்னும் புக் செய்யாத ஒவ்வொரு கால், வாக்-இன்னையும் குறித்து ஃபாலோ-அப் செய்யவும்',
+  'Note when added': 'சேர்த்தபோது குறிப்பு',
+  'Notes and history': 'குறிப்புகளும் வரலாறும்',
+  'Nothing to follow up.': 'ஃபாலோ-அப் செய்ய எதுவும் இல்லை.',
+  'Nothing waiting': 'எதுவும் காத்திருக்கவில்லை',
+  'Online link': 'ஆன்லைன் லிங்க்',
+  'Only the garage’s owner can bring in a list.': 'கேரேஜ் உரிமையாளர் மட்டுமே லிஸ்ட் கொண்டுவர முடியும்.',
+  'Open again': 'மீண்டும் திறக்கவும்',
+  'Opened again': 'மீண்டும் திறக்கப்பட்டது',
+  'Other reason': 'வேறு காரணம்',
+  'Pay at the garage': 'கேரேஜில் செலுத்துவார்',
+  'Pay link': 'பே லிங்க்',
+  'People who asked, not booked': 'கேட்டவர்கள், புக் செய்யாதவர்கள்',
+  'People who came before': 'முன்பு வந்தவர்கள்',
+  'Phone call': 'போன் கால்',
+  'Phoned you': 'உங்களுக்குப் போன் செய்தார்',
+  'Pick a service to see the times it fits.': 'நேரங்களைப் பார்க்க ஒரு சர்வீஸைத் தேர்வு செய்யவும்.',
+  'Pick from my contacts': 'என் காண்டாக்ட்களிலிருந்து எடுக்கவும்',
+  'Price too high': 'விலை அதிகம்',
+  'Referral': 'பரிந்துரை',
+  'Referrals': 'பரிந்துரைகள்',
+  'Replied': 'பதில் சொல்லப்பட்டது',
+  'Same as {month}': '{month} போலவே',
+  'Sat morning': 'சனி காலை',
+  'Search enquiries': 'என்கொயரிகளைத் தேடவும்',
+  'See them in Enquiries': 'என்கொயரிகளில் பார்க்கவும்',
+  'Send the link': 'லிங்க் அனுப்பவும்',
+  'Set': 'வைக்கவும்',
+  'Shared': 'பகிரப்பட்டது',
+  'Show enquiries': 'என்கொயரிகளைக் காட்டவும்',
+  'Show more': 'மேலும் காட்டவும்',
+  'Shows in Enquiries as {source}, with Call and WhatsApp buttons.':
+    'என்கொயரிகளில் {source} என்று காட்டும், அழைக்க, WhatsApp பட்டன்களுடன்.',
+  'Shows in Enquiries as {source}.': 'என்கொயரிகளில் {source} என்று காட்டும்.',
+  'Still open': 'இன்னும் திறந்துள்ளவை',
+  'That contact has no name or phone.': 'அந்த காண்டாக்டில் பெயரோ போன் நம்பரோ இல்லை.',
+  'The file is read, then thrown away. Nothing is added till you tap.':
+    'ஃபைல் படிக்கப்பட்டு பிறகு நீக்கப்படும். நீங்கள் தட்டும் வரை எதுவும் சேர்க்கப்படாது.',
+  'The time is blocked for Detlio customers too.':
+    'இந்த நேரம் Detlio வாடிக்கையாளர்களுக்கும் மூடப்பட்டுள்ளது.',
+  'The time you pick is blocked for Detlio customers too. They go into your Customers.':
+    'நீங்கள் தேர்வு செய்யும் நேரம் Detlio வாடிக்கையாளர்களுக்கும் மூடப்படும். அவர்கள் உங்கள் வாடிக்கையாளர்களில் சேர்வார்கள்.',
+  'The whole garage gets the reminder': 'கேரேஜ் முழுவதற்கும் நினைவூட்டல் வரும்',
+  'They book and pay on Detlio with the link: a normal Detlio booking. The time is theirs only once they pay.':
+    'லிங்க் மூலம் Detlio-வில் புக் செய்து செலுத்துவார்கள்: வழக்கமான Detlio புக்கிங். செலுத்திய பிறகே நேரம் அவர்களுக்கு.',
+  'They get the reminder': 'அவருக்கு நினைவூட்டல் வரும்',
+  'They see it in their jobs': 'அவருடைய வேலைகளில் தெரியும்',
+  'This enquiry is booked already.': 'இந்த என்கொயரி ஏற்கனவே புக் ஆனது.',
+  'This enquiry is marked lost. Open it again to book it.':
+    'இந்த என்கொயரி இழந்ததாகக் குறிக்கப்பட்டுள்ளது. புக் செய்ய மீண்டும் திறக்கவும்.',
+  'This evening': 'இன்று மாலை',
+  'Tomorrow morning': 'நாளை காலை',
+  'Walk-ins': 'வாக்-இன்கள்',
+  'Wants it done before Pongal. Asked about pickup.': 'பொங்கலுக்கு முன் வேண்டும். பிக்கப் பற்றிக் கேட்டார்.',
+  'Went quiet': 'பதில் இல்லை',
+  'What enquiries brought in': 'என்கொயரிகள் கொண்டுவந்தது',
+  'What “{column}” holds': '“{column}”-ல் என்ன உள்ளது',
+  'What’s in the file?': 'ஃபைலில் என்ன உள்ளது?',
+  'When they want it': 'எப்போது வேண்டும்',
+  'Where it came from': 'எங்கிருந்து வந்தது',
+  'Where they came from': 'எங்கிருந்து வந்தார்கள்',
+  'Who follows up': 'யார் ஃபாலோ-அப் செய்வார்',
+  'Why didn’t they book?': 'ஏன் புக் செய்யவில்லை?',
+  'Why they didn’t book': 'ஏன் புக் செய்யவில்லை',
+  'Wrong area': 'வேறு பகுதி',
+  'You get a reminder on your phone then.': 'அப்போது உங்கள் போனில் நினைவூட்டல் வரும்.',
+  'Your price': 'உங்கள் விலை',
+  'You’re closed that day. Pick another.': 'அன்று கேரேஜ் மூடியிருக்கும். வேறு நாளைத் தேர்வு செய்யவும்.',
+  'crossed out = already booked': 'அடிக்கப்பட்டவை = ஏற்கனவே புக் ஆனவை',
+  'from enquiries': 'என்கொயரிகளிலிருந்து',
+  'from {source}': '{source}-லிருந்து',
+  'on average': 'சராசரியாக',
+  'the stats': 'புள்ளிவிவரத்தை',
+  'the times': 'நேரங்களை',
+  'this enquiry': 'இந்த என்கொயரியை',
+  'to follow up': 'ஃபாலோ-அப் செய்ய',
+  'your enquiries': 'உங்கள் என்கொயரிகளை',
+  'your price list': 'உங்கள் விலைப் பட்டியலை',
+  '{count} already in your enquiries, left out': '{count} ஏற்கனவே என்கொயரிகளில் உள்ளன, விடப்பட்டன',
+  '{count} booked': '{count} புக் ஆனது',
+  '{count} enquiries added': '{count} என்கொயரிகள் சேர்க்கப்பட்டன',
+  '{count} enquiry added': '{count} என்கொயரி சேர்க்கப்பட்டது',
+  '{count} h': '{count} மணி',
+  '{count} had no name or phone': '{count}-ல் பெயரோ போனோ இல்லை',
+  '{count} has no phone, added without one': '{count}-ல் போன் இல்லை, போன் இல்லாமல் சேர்க்கப்படும்',
+  '{count} has something unclear, left blank': '{count}-ல் சில தெளிவில்லை, காலியாக விடப்படும்',
+  '{count} have no phone, added without one': '{count}-ல் போன் இல்லை, போன் இல்லாமல் சேர்க்கப்படும்',
+  '{count} have something unclear, left blank': '{count}-ல் சில தெளிவில்லை, காலியாக விடப்படும்',
+  '{count} min': '{count} நிமிடம்',
+  '{count} new': '{count} புதியவை',
+  '{count} ready to add': '{count} சேர்க்கத் தயார்',
+  '{count} row': '{count} வரிசை',
+  '{count} rows': '{count} வரிசைகள்',
+  '{count} to follow up today': 'இன்று ஃபாலோ-அப் செய்ய {count}',
+  '{count} to follow up': 'ஃபாலோ-அப் செய்ய {count}',
+  '{count} was already in': '{count} ஏற்கனவே இருந்தது',
+  '{count} were already in': '{count} ஏற்கனவே இருந்தன',
+  '{hours} h': '{hours} மணி',
+  '{name} (you)': '{name} (நீங்கள்)',
+  '{percent}% of enquiries': 'என்கொயரிகளில் {percent}%',
+  '{time}, booked': '{time}, புக் ஆனது',
+  '{when} is blocked for Detlio customers too, so nobody else can book it. {name} goes into your Customers.':
+    '{when} Detlio வாடிக்கையாளர்களுக்கும் மூடப்படும், வேறு யாரும் புக் செய்ய முடியாது. {name} உங்கள் வாடிக்கையாளர்களில் சேர்வார்.',
+  '−{count} vs {month}': '{month}-ஐ விட −{count}',
+
+  // ─── Enquiries part B (0089): Instagram, WhatsApp, replies, automatic replies ───
+  '2 hours after the job is marked done': 'வேலை முடிந்ததாகக் குறித்த 2 மணிநேரம் கழித்து',
+  '@{username} · DMs and comments': '@{username} · DM-கள், கமெண்ட்கள்',
+  'A { or } is left on its own. Write variables like {name}.':
+    'ஒரு { அல்லது } தனியாக உள்ளது. {name} போல எழுதவும்.',
+  'Add a detail': 'ஒரு விவரம் சேர்க்கவும்',
+  'Add {detail}': '{detail} சேர்க்கவும்',
+  'AI isn’t switched on for Detlio yet.': 'Detlio-வில் AI இன்னும் ஆன் செய்யப்படவில்லை.',
+  'AI reading': 'AI படித்தல்',
+  'AI reads new messages': 'புதிய மெசேஜ்களை AI படிக்கும்',
+  'Already connected to another garage': 'ஏற்கனவே வேறொரு கேரேஜுடன் இணைக்கப்பட்டுள்ளது',
+  'Also reply publicly under the comment':
+    'கமெண்ட்டின் கீழும் எல்லோருக்கும் தெரியும்படி பதில் அனுப்பவும்',
+  'Ask the garage owner to reconnect it.': 'மீண்டும் இணைக்க கேரேஜ் உரிமையாளரிடம் சொல்லவும்.',
+  'Automatic replies': 'தானியங்கி பதில்கள்',
+  'automatic replies': 'தானியங்கி பதில்களை',
+  'Automatic reply': 'தானியங்கி பதில்',
+  'Booking confirmation': 'புக்கிங் உறுதிப்படுத்தல்',
+  'Change the words of {name}': '{name} வார்த்தைகளை மாற்றவும்',
+  'Comment': 'கமெண்ட்',
+  'Comments with price, rate, cost, how much': 'price, rate, cost, how much என்று வரும் கமெண்ட்கள்',
+  'Confirm in your WhatsApp Business app': 'உங்கள் WhatsApp Business ஆப்பில் உறுதிசெய்யவும்',
+  'Connect accounts': 'கணக்குகளை இணைக்கவும்',
+  'Connect again': 'மீண்டும் இணைக்கவும்',
+  'Connect Instagram': 'Instagram-ஐ இணைக்கவும்',
+  'Connect Instagram again to pick an account.':
+    'கணக்கைத் தேர்ந்தெடுக்க Instagram-ஐ மீண்டும் இணைக்கவும்.',
+  'Connect Instagram to reply here.': 'இங்கிருந்து பதில் அனுப்ப Instagram-ஐ இணைக்கவும்.',
+  'Connect once. New DMs, comments and WhatsApp messages show up in Enquiries, and you reply from here.':
+    'ஒருமுறை இணைத்தால் போதும். புதிய DM-கள், கமெண்ட்கள், WhatsApp மெசேஜ்கள் என்கொயரிகளில் வரும், இங்கிருந்தே பதில் அனுப்பலாம்.',
+  'Connect WhatsApp': 'WhatsApp-ஐ இணைக்கவும்',
+  'Connect WhatsApp to reply here.': 'இங்கிருந்து பதில் அனுப்ப WhatsApp-ஐ இணைக்கவும்.',
+  'Connect your accounts': 'உங்கள் கணக்குகளை இணைக்கவும்',
+  'Connected': 'இணைக்கப்பட்டது',
+  'Connecting Instagram isn’t switched on yet': 'Instagram இணைப்பு இன்னும் ஆன் செய்யப்படவில்லை',
+  'Connecting Instagram isn’t switched on yet.': 'Instagram இணைப்பு இன்னும் ஆன் செய்யப்படவில்லை.',
+  'Connecting to your garage on Detlio': 'Detlio-வில் உள்ள உங்கள் கேரேஜுடன் இணைக்கிறது',
+  'Connecting to {garage}': '{garage} உடன் இணைக்கிறது',
+  'Connecting WhatsApp isn’t switched on yet.': 'WhatsApp இணைப்பு இன்னும் ஆன் செய்யப்படவில்லை.',
+  'Connecting…': 'இணைக்கிறது…',
+  'Couldn\'t connect that account.': 'அந்தக் கணக்கை இணைக்க முடியவில்லை.',
+  'Couldn\'t disconnect it.': 'துண்டிக்க முடியவில்லை.',
+  'Couldn\'t open Instagram.': 'Instagram-ஐத் திறக்க முடியவில்லை.',
+  'Couldn\'t post it. Try again.': 'போஸ்ட் செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  'Couldn\'t write a draft just now.': 'இப்போது டிராஃப்ட் எழுத முடியவில்லை.',
+  'Couldn’t get WhatsApp ready.': 'WhatsApp-ஐத் தயார் செய்ய முடியவில்லை.',
+  'Couldn’t open Facebook’s window. Turn off any pop-up blocker and try again.':
+    'Facebook விண்டோவைத் திறக்க முடியவில்லை. பாப்-அப் பிளாக்கரை ஆஃப் செய்து மீண்டும் முயற்சிக்கவும்.',
+  'Couldn’t reach Detlio. Check your internet and reload.':
+    'Detlio-வை அடைய முடியவில்லை. இன்டர்நெட்டைச் சரிபார்த்து ரீலோட் செய்யவும்.',
+  'Couldn’t reach Meta. Try again in a minute.':
+    'Meta-வை அடைய முடியவில்லை. ஒரு நிமிடம் கழித்து முயற்சிக்கவும்.',
+  'Couldn’t write a draft just now. Try again, or type your reply.':
+    'இப்போது டிராஃப்ட் எழுத முடியவில்லை. மீண்டும் முயற்சிக்கவும், அல்லது பதிலை நீங்களே டைப் செய்யவும்.',
+  'Day-before reminder': 'முந்தைய நாள் நினைவூட்டல்',
+  'Detlio read it': 'Detlio படித்தது',
+  'Detlio will switch it on for your garage soon.':
+    'Detlio விரைவில் உங்கள் கேரேஜுக்கு இதை ஆன் செய்யும்.',
+  'Disconnect': 'துண்டிக்கவும்',
+  'Disconnect {name}?': '{name}-ஐத் துண்டிக்கவா?',
+  'DMs and comments': 'DM-கள், கமெண்ட்கள்',
+  'Each one is yours to switch on or off': 'ஒவ்வொன்றையும் நீங்களே ஆன் அல்லது ஆஃப் செய்யலாம்',
+  'Enquiries isn’t on for your garage yet.': 'உங்கள் கேரேஜுக்கு என்கொயரிகள் இன்னும் ஆன் ஆகவில்லை.',
+  'Everyone can see this. Keep prices and phone numbers for the private reply.':
+    'இதை எல்லோரும் பார்ப்பார்கள். விலையையும் போன் நம்பரையும் தனிப்பட்ட பதிலில் சொல்லவும்.',
+  'Fills in the car and service, and writes reply drafts you check':
+    'கார், சர்வீஸை நிரப்பும், நீங்கள் சரிபார்க்க பதில் டிராஃப்ட்களை எழுதும்',
+  'Finish in the Facebook window': 'Facebook விண்டோவில் முடிக்கவும்',
+  'Getting ready…': 'தயாராகிறது…',
+  'Go back to the Detlio Garage app. It shows the new status.':
+    'Detlio Garage ஆப்புக்குத் திரும்பவும். புதிய நிலையை அது காட்டும்.',
+  'Hi! Sent you our prices in DM': 'வணக்கம்! எங்கள் விலைகளை DM-இல் அனுப்பியுள்ளோம்',
+  'If they go quiet for 20 hours, before the reply window closes':
+    '20 மணிநேரம் பதில் வராவிட்டால், பதில் நேரம் முடிவதற்கு முன்',
+  'In Instagram, open Settings → Messages and story replies → Message controls, and turn on “Allow access to messages”. Then connect again.':
+    'Instagram-இல் Settings → Messages and story replies → Message controls திறந்து “Allow access to messages”-ஐ ஆன் செய்யவும். பிறகு மீண்டும் இணைக்கவும்.',
+  'Instagram and WhatsApp Business': 'Instagram, WhatsApp Business',
+  'Instagram and WhatsApp · outside your hours, once in 12 hours':
+    'Instagram, WhatsApp · நீங்கள் திறந்திராத நேரத்தில், 12 மணிநேரத்துக்கு ஒருமுறை',
+  'Instagram connected': 'Instagram இணைக்கப்பட்டது',
+  'Instagram didn’t finish connecting': 'Instagram இணைப்பு முடியவில்லை',
+  'Instagram is blocking messages from Detlio. In Instagram, open Settings → Messages and story replies → Message controls, and turn on “Allow access to messages”.':
+    'Detlio-விலிருந்து வரும் மெசேஜ்களை Instagram தடுக்கிறது. Instagram-இல் Settings → Messages and story replies → Message controls திறந்து “Allow access to messages”-ஐ ஆன் செய்யவும்.',
+  'Instagram must be a Business or Creator account. In Instagram, turn on Settings → Messages → Allow access to messages.':
+    'Instagram, Business அல்லது Creator கணக்காக இருக்க வேண்டும். Instagram-இல் Settings → Messages → Allow access to messages-ஐ ஆன் செய்யவும்.',
+  'Instagram signed Detlio out. Connect Instagram again.':
+    'Instagram, Detlio-வை வெளியேற்றியது. Instagram-ஐ மீண்டும் இணைக்கவும்.',
+  'Instagram signed Detlio out. New messages won’t come in until you reconnect.':
+    'Instagram, Detlio-வை வெளியேற்றியது. மீண்டும் இணைக்கும் வரை புதிய மெசேஜ்கள் வராது.',
+  'Instagram wasn’t connected': 'Instagram இணைக்கப்படவில்லை',
+  'Instant reply when you’re closed': 'கேரேஜ் மூடியிருக்கும்போது உடனடி பதில்',
+  'Keep it under 1,000 characters.': '1,000 எழுத்துகளுக்குள் வைக்கவும்.',
+  'Keep the public reply under 300 characters.': 'பொதுப் பதிலை 300 எழுத்துகளுக்குள் வைக்கவும்.',
+  'Keep using the app on your phone too': 'போனில் ஆப்பையும் தொடர்ந்து பயன்படுத்தலாம்',
+  'Last message {when}': 'கடைசி மெசேஜ் {when}',
+  'Message': 'மெசேஜ்',
+  'Messages go to our AI provider with names, phone numbers and links taken out. It never sends anything by itself.':
+    'பெயர்கள், போன் நம்பர்கள், லிங்க்குகளை நீக்கிய பிறகே மெசேஜ்கள் எங்கள் AI சேவைக்குச் செல்லும். அது தானாக எதையும் அனுப்பாது.',
+  'Meta didn’t deliver it. Try again, or reply in the app.':
+    'Meta இதை டெலிவர் செய்யவில்லை. மீண்டும் முயற்சிக்கவும், அல்லது ஆப்பில் பதில் அனுப்பவும்.',
+  'Meta didn’t take that message. Try again, or reply in the app.':
+    'Meta அந்த மெசேஜை ஏற்கவில்லை. மீண்டும் முயற்சிக்கவும், அல்லது ஆப்பில் பதில் அனுப்பவும்.',
+  'More than 24 hours since their last message.':
+    'அவர்களின் கடைசி மெசேஜுக்குப் பிறகு 24 மணிநேரத்துக்கு மேல் ஆகிவிட்டது.',
+  'Needs reconnecting': 'மீண்டும் இணைக்க வேண்டும்',
+  'Needs the WhatsApp Business app (the green one with a B). Your number and chats stay yours.':
+    'WhatsApp Business ஆப் தேவை (B உள்ள பச்சை ஆப்). உங்கள் நம்பரும் சாட்களும் உங்களுடையதாகவே இருக்கும்.',
+  'New Instagram and WhatsApp messages come here by themselves.':
+    'புதிய Instagram, WhatsApp மெசேஜ்கள் தானாகவே இங்கே வரும்.',
+  'New Instagram messages stop coming to Detlio. The enquiries you have stay here.':
+    'புதிய Instagram மெசேஜ்கள் Detlio-வுக்கு வராது. இருக்கும் என்கொயரிகள் இங்கேயே இருக்கும்.',
+  'New messages won’t come in until you reconnect.':
+    'மீண்டும் இணைக்கும் வரை புதிய மெசேஜ்கள் வராது.',
+  'New WhatsApp messages stop coming to Detlio. The enquiries you have stay here. Your WhatsApp Business app keeps working.':
+    'புதிய WhatsApp மெசேஜ்கள் Detlio-வுக்கு வராது. இருக்கும் என்கொயரிகள் இங்கேயே இருக்கும். உங்கள் WhatsApp Business ஆப் வழக்கம்போல் வேலை செய்யும்.',
+  'No Instagram account found': 'Instagram கணக்கு கிடைக்கவில்லை',
+  'No messages yet': 'இன்னும் மெசேஜ்கள் இல்லை',
+  'No Meta sign-in? Long-press a WhatsApp message → Share → Detlio.':
+    'Meta சைன்-இன் இல்லையா? WhatsApp மெசேஜை அழுத்திப் பிடித்து → Share → Detlio.',
+  'Not connected': 'இணைக்கப்படவில்லை',
+  'Not delivered': 'டெலிவர் ஆகவில்லை',
+  'Not made yet': 'இன்னும் உருவாக்கப்படவில்லை',
+  'Nothing to add from that share.': 'அந்த ஷேரில் சேர்க்க எதுவும் இல்லை.',
+  'Only the garage owner can connect or disconnect accounts.':
+    'கேரேஜ் உரிமையாளர் மட்டுமே கணக்குகளை இணைக்கவோ துண்டிக்கவோ முடியும்.',
+  'Only the garage owner sees and changes automatic replies.':
+    'கேரேஜ் உரிமையாளர் மட்டுமே தானியங்கி பதில்களைப் பார்த்து மாற்ற முடியும்.',
+  'Open Instagram': 'Instagram-ஐத் திறக்கவும்',
+  'Open the WhatsApp Business app at least once every 2 weeks, or WhatsApp disconnects it from Detlio.':
+    '2 வாரத்துக்கு ஒருமுறையாவது WhatsApp Business ஆப்பைத் திறக்கவும், இல்லையெனில் WhatsApp அதை Detlio-விலிருந்து துண்டித்துவிடும்.',
+  'Opening Instagram…': 'Instagram திறக்கிறது…',
+  'Opens in your phone’s browser. Come back here when it’s done.':
+    'உங்கள் போனின் பிரவுசரில் திறக்கும். முடிந்ததும் இங்கே திரும்பவும்.',
+  'Outside the 24 hours it goes as a WhatsApp template: about ₹0.12 each, paid to Meta from your WhatsApp account.':
+    '24 மணிநேரத்துக்கு வெளியே இது WhatsApp டெம்ப்ளேட்டாகப் போகும்: ஒவ்வொன்றுக்கும் சுமார் ₹0.12, உங்கள் WhatsApp கணக்கிலிருந்து Meta-வுக்குச் செலுத்தப்படும்.',
+  'Pick a WhatsApp number in the last step, then try again.':
+    'கடைசி படியில் ஒரு WhatsApp நம்பரைத் தேர்ந்தெடுத்து, மீண்டும் முயற்சிக்கவும்.',
+  'Pick an account': 'கணக்கைத் தேர்ந்தெடுக்கவும்',
+  'Post publicly': 'எல்லோருக்கும் போஸ்ட் செய்யவும்',
+  'Posted under the comment': 'கமெண்ட்டின் கீழ் போஸ்ட் செய்யப்பட்டது',
+  'Preview': 'முன்னோட்டம்',
+  'Private reply': 'தனிப்பட்ட பதில்',
+  'Public reply': 'பொதுப் பதில்',
+  'Read': 'படித்தார்',
+  'Reconnect': 'மீண்டும் இணைக்கவும்',
+  'Reconnect Instagram': 'Instagram-ஐ மீண்டும் இணைக்கவும்',
+  'Reconnect WhatsApp': 'WhatsApp-ஐ மீண்டும் இணைக்கவும்',
+  'Remind me to follow up': 'ஃபாலோ-அப் செய்ய நினைவூட்டவும்',
+  'Replies are free for the first 1,000 a month, then about ₹0.12 each, paid to Meta from your WhatsApp account. Add your own card in Meta’s WhatsApp Manager.':
+    'ஒரு மாதத்தில் முதல் 1,000 பதில்கள் இலவசம், பிறகு ஒவ்வொன்றுக்கும் சுமார் ₹0.12, உங்கள் WhatsApp கணக்கிலிருந்து Meta-வுக்குச் செலுத்தப்படும். Meta-வின் WhatsApp Manager-இல் உங்கள் கார்டைச் சேர்க்கவும்.',
+  'Replies here are closed for now.': 'இப்போதைக்கு இங்கிருந்து பதில் அனுப்ப முடியாது.',
+  'Reply': 'பதில்',
+  'Reply on Instagram': 'Instagram-இல் பதில் அனுப்பவும்',
+  'Reply on WhatsApp': 'WhatsApp-இல் பதில் அனுப்பவும்',
+  'Reply under the comment': 'கமெண்ட்டின் கீழ் பதில் அனுப்பவும்',
+  'Reply window closed — reply in the Instagram app':
+    'பதில் நேரம் முடிந்தது — Instagram ஆப்பில் பதில் அனுப்பவும்',
+  'Reply window closed — reply in the WhatsApp Business app':
+    'பதில் நேரம் முடிந்தது — WhatsApp Business ஆப்பில் பதில் அனுப்பவும்',
+  'Send on Instagram': 'Instagram-இல் அனுப்பவும்',
+  'Sent': 'அனுப்பப்பட்டது',
+  'Sign in with the Instagram account of your garage, or the Facebook login that manages it, then try again.':
+    'உங்கள் கேரேஜின் Instagram கணக்கு, அல்லது அதை நிர்வகிக்கும் Facebook லாகின் மூலம் சைன் இன் செய்து, மீண்டும் முயற்சிக்கவும்.',
+  'Suggest a reply': 'பதில் பரிந்துரைக்கவும்',
+  'suggested': 'பரிந்துரை',
+  'Suggested reply · edit before sending': 'பரிந்துரைத்த பதில் · அனுப்பும் முன் திருத்தவும்',
+  'Switch to a business or creator account': 'Business அல்லது Creator கணக்குக்கு மாற்றவும்',
+  'Tap Connect and sign in with Facebook': 'இணைக்கவும் தட்டி Facebook-இல் சைன் இன் செய்யவும்',
+  'Tap Continue and sign in with Facebook': 'தொடரவும் தட்டி Facebook-இல் சைன் இன் செய்யவும்',
+  'Team note': 'டீம் குறிப்பு',
+  'Thank you message': 'நன்றி மெசேஜ்',
+  'That number isn’t in the WhatsApp account you picked. Connect again and choose the account your number is in.':
+    'நீங்கள் தேர்ந்தெடுத்த WhatsApp கணக்கில் அந்த நம்பர் இல்லை. மீண்டும் இணைத்து, உங்கள் நம்பர் உள்ள கணக்கைத் தேர்ந்தெடுக்கவும்.',
+  'That took too long': 'நேரம் அதிகமாகிவிட்டது',
+  'That took too long. Connect again.': 'நேரம் அதிகமாகிவிட்டது. மீண்டும் இணைக்கவும்.',
+  'That’s a lot of drafts this hour. Type your reply, or try again later.':
+    'இந்த மணிநேரத்தில் நிறைய டிராஃப்ட்கள் ஆகிவிட்டன. பதிலை நீங்களே டைப் செய்யவும், அல்லது பிறகு முயற்சிக்கவும்.',
+  'The Instagram sign-in was closed before it finished. Try again when you’re ready.':
+    'Instagram சைன்-இன் முடிவதற்கு முன் மூடப்பட்டது. தயாரானதும் மீண்டும் முயற்சிக்கவும்.',
+  'The owner is picking an Instagram account.': 'உரிமையாளர் Instagram கணக்கைத் தேர்ந்தெடுக்கிறார்.',
+  'The reply goes from your own Instagram. Customers never see Detlio in the chat.':
+    'பதில் உங்கள் சொந்த Instagram-இலிருந்தே போகும். சாட்டில் வாடிக்கையாளர்களுக்கு Detlio தெரியாது.',
+  'The reply goes from your own WhatsApp number. Customers never see Detlio in the chat.':
+    'பதில் உங்கள் சொந்த WhatsApp நம்பரிலிருந்தே போகும். சாட்டில் வாடிக்கையாளர்களுக்கு Detlio தெரியாது.',
+  'The sign-in link ran out. Tap Connect Instagram again.':
+    'சைன்-இன் லிங்க் காலாவதியானது. Instagram-ஐ இணைக்கவும் என்பதை மீண்டும் தட்டவும்.',
+  'There’s no comment to reply to.': 'பதில் அனுப்ப கமெண்ட் எதுவும் இல்லை.',
+  'There’s no message from them to answer yet.':
+    'பதில் சொல்ல அவர்களிடமிருந்து இன்னும் மெசேஜ் இல்லை.',
+  'They’ve stopped messages from businesses.':
+    'பிசினஸ்களிடமிருந்து வரும் மெசேஜ்களை அவர்கள் நிறுத்தியுள்ளனர்.',
+  'This enquiry didn’t come from a connected Instagram or WhatsApp. Call or message them yourself.':
+    'இந்த என்கொயரி இணைக்கப்பட்ட Instagram அல்லது WhatsApp-இலிருந்து வரவில்லை. நீங்களே போன் செய்யவும் அல்லது மெசேஜ் அனுப்பவும்.',
+  'This goes as a private message answering their comment. Instagram allows one, so make it count.':
+    'இது அவர்களின் கமெண்ட்டுக்குத் தனிப்பட்ட மெசேஜாகப் போகும். Instagram ஒன்றை மட்டுமே அனுமதிக்கும், அதனால் கவனமாக எழுதவும்.',
+  'This Instagram account is connected to another garage on Detlio.':
+    'இந்த Instagram கணக்கு Detlio-வில் வேறொரு கேரேஜுடன் இணைக்கப்பட்டுள்ளது.',
+  'This Instagram account is connected to another garage on Detlio. Disconnect it there first.':
+    'இந்த Instagram கணக்கு Detlio-வில் வேறொரு கேரேஜுடன் இணைக்கப்பட்டுள்ளது. முதலில் அங்கே துண்டிக்கவும்.',
+  'This Instagram account needs to be a Business or Creator account. In Instagram, open Settings → Account type and tools, switch it, then connect again.':
+    'இந்த Instagram கணக்கு Business அல்லது Creator கணக்காக இருக்க வேண்டும். Instagram-இல் Settings → Account type and tools திறந்து மாற்றி, மீண்டும் இணைக்கவும்.',
+  'This Instagram account needs to be a Business or Creator account. Switch it in Instagram, then connect again.':
+    'இந்த Instagram கணக்கு Business அல்லது Creator கணக்காக இருக்க வேண்டும். Instagram-இல் மாற்றி, மீண்டும் இணைக்கவும்.',
+  'This link has expired. Start again from Detlio.':
+    'இந்த லிங்க் காலாவதியானது. Detlio-விலிருந்து மீண்டும் தொடங்கவும்.',
+  'This WhatsApp number is connected to another garage on Detlio.':
+    'இந்த WhatsApp நம்பர் Detlio-வில் வேறொரு கேரேஜுடன் இணைக்கப்பட்டுள்ளது.',
+  'Too many messages at once. Send it again in a minute.':
+    'ஒரே நேரத்தில் நிறைய மெசேஜ்கள். ஒரு நிமிடம் கழித்து மீண்டும் அனுப்பவும்.',
+  'Too many messages at once. Wait a minute and send again.':
+    'ஒரே நேரத்தில் நிறைய மெசேஜ்கள். ஒரு நிமிடம் காத்திருந்து மீண்டும் அனுப்பவும்.',
+  'Try again in a minute.': 'ஒரு நிமிடம் கழித்து மீண்டும் முயற்சிக்கவும்.',
+  'Turn on AI in Automatic replies first.': 'முதலில் தானியங்கி பதில்களில் AI-ஐ ஆன் செய்யவும்.',
+  'Turn on “Allow access to messages”': '“Allow access to messages”-ஐ ஆன் செய்யவும்',
+  'Type the message, or turn this off.': 'மெசேஜை டைப் செய்யவும், அல்லது இதை ஆஃப் செய்யவும்.',
+  'Type the public reply, or turn it off.':
+    'பொதுப் பதிலை டைப் செய்யவும், அல்லது அதை ஆஃப் செய்யவும்.',
+  'Type your garage name and WhatsApp number':
+    'உங்கள் கேரேஜ் பெயரையும் WhatsApp நம்பரையும் டைப் செய்யவும்',
+  'Use Detlio’s words': 'Detlio-வின் வார்த்தைகளைப் பயன்படுத்தவும்',
+  'Waiting for Meta': 'Meta-வுக்காகக் காத்திருக்கிறது',
+  'WhatsApp asked for a PIN Detlio doesn’t have. In WhatsApp Manager, turn off two-step verification for this number, then connect again.':
+    'Detlio-விடம் இல்லாத PIN-ஐ WhatsApp கேட்டது. WhatsApp Manager-இல் இந்த நம்பருக்கு two-step verification-ஐ ஆஃப் செய்து, மீண்டும் இணைக்கவும்.',
+  'WhatsApp Business': 'WhatsApp Business',
+  'WhatsApp connected': 'WhatsApp இணைக்கப்பட்டது',
+  'WhatsApp couldn’t deliver it to this number.':
+    'இந்த நம்பருக்கு WhatsApp டெலிவர் செய்ய முடியவில்லை.',
+  'WhatsApp didn’t finish connecting. Try again in a minute.':
+    'WhatsApp இணைப்பு முடியவில்லை. ஒரு நிமிடம் கழித்து மீண்டும் முயற்சிக்கவும்.',
+  'WhatsApp held it back to keep their chat from filling up.':
+    'அவர்களின் சாட் நிறைந்துவிடாமல் இருக்க WhatsApp இதை நிறுத்தி வைத்தது.',
+  'WhatsApp signed Detlio out. Connect WhatsApp again.':
+    'WhatsApp, Detlio-வை வெளியேற்றியது. WhatsApp-ஐ மீண்டும் இணைக்கவும்.',
+  'WhatsApp signed Detlio out. New messages won’t come in until you reconnect.':
+    'WhatsApp, Detlio-வை வெளியேற்றியது. மீண்டும் இணைக்கும் வரை புதிய மெசேஜ்கள் வராது.',
+  'WhatsApp template': 'WhatsApp டெம்ப்ளேட்',
+  'WhatsApp template: {status}': 'WhatsApp டெம்ப்ளேட்: {status}',
+  'WhatsApp wasn’t connected. The Facebook window was closed before the last step.':
+    'WhatsApp இணைக்கப்படவில்லை. கடைசி படிக்கு முன் Facebook விண்டோ மூடப்பட்டது.',
+  'WhatsApp · the evening before': 'WhatsApp · முந்தைய நாள் மாலை',
+  'When you book it from the enquiry, or their online booking is paid':
+    'என்கொயரியிலிருந்து புக் செய்யும்போது, அல்லது அவர்களின் ஆன்லைன் புக்கிங் செலுத்தப்பட்டதும்',
+  'When you’re closed, price comments, reminders':
+    'மூடியிருக்கும்போது, விலை கமெண்ட்கள், நினைவூட்டல்கள்',
+  'Which Instagram account is your garage’s?': 'உங்கள் கேரேஜின் Instagram கணக்கு எது?',
+  'Writing…': 'எழுதுகிறது…',
+  'You can reply for {hours} h {minutes} m':
+    'இன்னும் {hours} மணி {minutes} நிமிடம் பதில் அனுப்பலாம்',
+  'You can reply for {minutes} m': 'இன்னும் {minutes} நிமிடம் பதில் அனுப்பலாம்',
+  'your accounts': 'உங்கள் கணக்குகளை',
+  'Your Detlio page': 'உங்கள் Detlio பக்கம்',
+  '{hours} h to reply': 'பதிலுக்கு {hours} மணி',
+  '{minutes} m to reply': 'பதிலுக்கு {minutes} நிமி',
+  '{names} needs connecting again': '{names} மீண்டும் இணைக்க வேண்டும்',
+  '{name} disconnected': '{name} துண்டிக்கப்பட்டது',
+  '{used} of {max}': '{max}-இல் {used}',
+  '{used} of {max} (Instagram counts emoji and Tamil letters as more than one)':
+    '{max}-இல் {used} (எமோஜியையும் தமிழ் எழுத்துகளையும் Instagram ஒன்றுக்கு மேலாக எண்ணும்)',
+  '{variable} can’t be filled in here. Use {allowed}.':
+    '{variable}-ஐ இங்கே நிரப்ப முடியாது. {allowed} பயன்படுத்தவும்.',
+  '“Price?” comments get a DM': '“Price?” கமெண்ட்களுக்கு DM',
+  // Enquiries B2 × the B1 security fix: finishing a connection on the signed-in screen.
+  '{name} wasn’t connected': '{name} இணைக்கப்படவில்லை',
+  'Done — go back to the Detlio app': 'முடிந்தது — Detlio ஆப்புக்குத் திரும்பவும்',
+  'Open the app to finish connecting. It’s ready for the next 15 minutes.':
+    'இணைப்பை முடிக்க ஆப்பைத் திறக்கவும். அடுத்த 15 நிமிடங்களுக்கு இது தயாராக இருக்கும்.',
+  'Open the Detlio app': 'Detlio ஆப்பைத் திறக்கவும்',
+  'Connecting WhatsApp to {garage}': '{garage}-உடன் WhatsApp-ஐ இணைக்கிறது',
+  'That took too long — tap Connect again.':
+    'அதிக நேரம் ஆகிவிட்டது — மீண்டும் Connect-ஐத் தட்டவும்.',
+  'This link was started by a different garage. Start the connection from your own account.':
+    'இந்த லிங்க் வேறொரு கேரேஜால் தொடங்கப்பட்டது. உங்கள் சொந்தக் கணக்கிலிருந்து இணைப்பைத் தொடங்கவும்.',
+  'Still sending — wait a moment.': 'இன்னும் அனுப்புகிறது — சற்று காத்திருக்கவும்.',
+  'Instagram didn’t finish connecting. Try again in a minute.':
+    'Instagram இணைப்பு முடியவில்லை. ஒரு நிமிடம் கழித்து மீண்டும் முயற்சிக்கவும்.',
 }

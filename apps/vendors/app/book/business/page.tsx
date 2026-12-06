@@ -10,6 +10,7 @@ import {
   IconBuildingBank,
   IconChevronRight,
   IconFileImport,
+  IconInbox,
   IconLink,
   IconQrcode,
   IconReceipt,
@@ -36,6 +37,7 @@ import { useT, useTn } from '@repo/core/i18n'
 import { useAuthStore } from '@repo/core/stores/auth-store'
 import { cn } from '@repo/core/utils'
 import { MilestoneCard } from '@/components/book/milestone-card'
+import { useEnquiriesOn } from '@/lib/enquiries'
 import { BookScreen, IconWell, Overline, raised } from '@/components/book/parts'
 
 type Icon = ComponentType<{ size?: number; className?: string; stroke?: string | number }>
@@ -69,6 +71,7 @@ export default function BusinessPage() {
   const expenses = useBookExpenses(undefined, isOwner)
   const [downloading, setDownloading] = useState(false)
   const dueToday = reminders.data?.due.filter((r) => !r.sentAt).length
+  const enquiriesOn = useEnquiriesOn().on
 
   const download = async () => {
     setDownloading(true)
@@ -145,6 +148,7 @@ export default function BusinessPage() {
               },
             ]
           : []),
+        ...(enquiriesOn ? [{ icon: IconInbox, title: t('Enquiries'), line: t('Calls, walk-ins, lists'), href: '/book/enquiries', fresh: true }] : []),
         {
           icon: IconBell,
           title: t('Reminders'),

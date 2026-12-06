@@ -73,6 +73,10 @@ export interface JobRow {
   visitNumber: number
   /** Where it came from (0074): added at the garage, the garage's own link, or a paper book. */
   origin: GarageJobOrigin
+  /** 0088: booked from an enquiry, it holds its Detlio slot for durationMins. */
+  holdsDetlioSlot: boolean
+  durationMins: number | null
+  enquiryId: string | null
 }
 
 export interface DetlioJobRow {
@@ -175,10 +179,14 @@ async function readJobs(executor: Tx | typeof db, where: ReturnType<typeof sql>)
     created_at: Date | string
     visit_number: number | string
     origin: GarageJobOrigin
+    holds_detlio_slot: boolean
+    duration_mins: number | null
+    enquiry_id: string | null
   }>(sql`
     SELECT j.id, j.client_id, j.garage_customer_id, c.name AS customer_name, c.phone AS customer_phone,
            j.car_id, car.plate, car.make, car.model, j.scheduled_at, j.status, j.payment_method,
            j.total_paise, j.remind_in_days, j.done_at, j.created_at, j.origin,
+           j.holds_detlio_slot, j.duration_mins, j.enquiry_id,
            (SELECT count(*) FROM garage_jobs v
              WHERE v.garage_customer_id = j.garage_customer_id AND v.status = 'done'
                AND v.scheduled_at <= j.scheduled_at) AS visit_number
@@ -213,6 +221,9 @@ async function readJobs(executor: Tx | typeof db, where: ReturnType<typeof sql>)
     lines: lines.get(row.id) ?? [],
     visitNumber: num(row.visit_number),
     origin: row.origin ?? 'walk_in',
+    holdsDetlioSlot: Boolean(row.holds_detlio_slot),
+    durationMins: row.duration_mins === null || row.duration_mins === undefined ? null : num(row.duration_mins),
+    enquiryId: row.enquiry_id ?? null,
   }))
 }
 
@@ -403,6 +414,10 @@ export const garageBookRepository = {
       createdBy: string | null
       doneAt: Date | null
       origin?: GarageJobOrigin
+      /** 0088: booked from an enquiry, holding its Detlio slot. */
+      holdsDetlioSlot?: boolean
+      durationMins?: number
+      enquiryId?: string
     },
     lines: Array<{ serviceId: string | null; label: string; pricePaise: number; qty: number }>
   ) {
@@ -429,6 +444,28 @@ export const garageBookRepository = {
       .update(garageJobs)
       .set(data)
       .where(and(eq(garageJobs.vendorId, vendorId), eq(garageJobs.id, jobId)))
+  },
+
+  /**
+   * A job booked from an enquiry was cancelled (0088): the enquiry goes back
+   * to Follow up, unlinked from it, with a line in its thread saying so.
+   */
+  async enquiryJobCancelled(tx: Tx, vendorId: string, enquiryId: string, jobId: string, line: string) {
+    await tx.execute(sql`
+      UPDATE garage_enquiries
+         SET status = 'follow_up', garage_job_id = NULL, updated_at = now()
+       WHERE id = ${enquiryId} AND vendor_id = ${vendorId} AND garage_job_id = ${jobId} AND status = 'booked'
+    `)
+    await this.enquiryNote(tx, vendorId, enquiryId, line)
+  },
+
+  /** A system line in an enquiry's thread (0088). */
+  async enquiryNote(tx: Tx, vendorId: string, enquiryId: string, line: string) {
+    await tx.execute(sql`
+      INSERT INTO garage_enquiry_messages (vendor_id, enquiry_id, direction, channel, kind, body)
+      SELECT ${vendorId}, e.id, 'out', 'note', 'system', ${line}
+        FROM garage_enquiries e WHERE e.id = ${enquiryId} AND e.vendor_id = ${vendorId}
+    `)
   },
 
   async replaceLines(tx: Tx, jobId: string, lines: Array<{ serviceId: string | null; label: string; pricePaise: number; qty: number }>) {

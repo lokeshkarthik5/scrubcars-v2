@@ -35,6 +35,7 @@ import { BinBanner } from './bin-banner'
 import { ClosureRequestCard } from '@/components/closure-request-card'
 import { EditorHeader } from './editor-header'
 import { HowCustomersBook } from './how-customers-book'
+import { EnquiriesPilotCard } from './enquiries-pilot-card'
 import { RepairQuotesCard } from './repair-quotes-card'
 import { StatusPanel } from './status-panel'
 import { DetailsTab } from './tabs/details-tab'
@@ -342,6 +343,8 @@ export default function EditVendorPage({
                 <HoursBookingTab g={g} draft={draft} />
                 {/* Repair & bodywork quotes (0075): saves on tap. */}
                 <RepairQuotesCard vendorId={id} onSaved={afterInstantSave} />
+                {/* Enquiries (pilot, 0089): saves on tap. */}
+                <EnquiriesPilotCard vendorId={id} onSaved={afterInstantSave} />
               </TabsContent>
               <TabsContent value="services">
                 <ServicesTab

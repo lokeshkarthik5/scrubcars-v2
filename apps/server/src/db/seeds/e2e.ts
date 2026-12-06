@@ -156,6 +156,10 @@ import {
   LUXURY_FIXTURES,
   GOOGLE_RATINGS,
   PHOTO_ORDER,
+  ENQUIRIES,
+  CHANNELS,
+  CHANNELS_UI,
+  OWN_LINK,
 } from './e2e-ids.js'
 import { hashPassword } from '../../lib/passwords.js'
 import { codeSuffix, couponCodeHash, couponKeys, deriveCouponCode } from '../../lib/coupons.js'
@@ -4822,6 +4826,14 @@ async function main() {
   await seedGoogleRatingRows()
   console.log('[e2e-seed] photo order…')
   await seedPhotoOrderRows()
+  console.log('[e2e-seed] enquiries…')
+  await seedEnquiryRows()
+  console.log('[e2e-seed] online payment fee…')
+  await seedOwnLinkRows()
+  console.log('[e2e-seed] enquiry channels…')
+  await seedChannelRows()
+  console.log('[e2e-seed] enquiry channels screens…')
+  await seedChannelUiRows()
   console.log('[e2e-seed] done')
   process.exit(0)
 }
@@ -5317,4 +5329,183 @@ async function seedPhotoOrderRows() {
   await db.insert(vendorPhotos).values(
     P.photos.map((photo, sortOrder) => ({ id: photo.id, vendorId: P.garage.id, url: photo.url, sortOrder }))
   )
+}
+
+/**
+ * Enquiries (ENQUIRIES, ids 8500–8549, phones 90000085xx): a one-bay garage
+ * open 08:00–20:00 every day, its owner and operator seats, a wash and a
+ * ceramic coating, and a customer with a paid, finished Detlio booking here
+ * ten days ago. The enquiries themselves are added by the specs.
+ */
+async function seedEnquiryRows() {
+  const E = ENQUIRIES
+  await db.insert(users).values([
+    { id: E.owner.id, name: E.owner.name, phone: E.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const },
+    { id: E.operator.id, name: E.operator.name, phone: E.operator.phone, isCustomer: false, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+    { id: E.paidBefore.id, name: E.paidBefore.name, phone: E.paidBefore.phone, isCustomer: true, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+  ])
+  await db.insert(userVehicles).values({
+    id: E.paidBefore.vehicleId, userId: E.paidBefore.id, make: 'Hyundai', model: 'Creta', color: 'White',
+    licensePlate: 'TN09EQ8503', vehicleType: 'suv', isDefault: true,
+  })
+  await db.insert(vendors).values({
+    id: E.garage.id, ownerId: E.owner.id, businessName: E.garage.name, phone: E.owner.phone,
+    address: '85, Enquiry Street, Varanasi', city: 'Varanasi', pincode: '221001',
+    lat: E.pin.lat, lng: E.pin.lng, geoSource: 'map_pin', geoConfirmedAt: now,
+    vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 1, slotIntervalMins: 30,
+    status: 'active', isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+    // In the Enquiries pilot (0089): every Enquiries route is a 404 for a garage that isn't.
+    enquiriesEnabled: true,
+  })
+  await db.insert(userMemberMapping).values([
+    { vendorId: E.garage.id, userId: E.owner.id, role: 'vendor_admin' as const, status: 'active' as const },
+    { vendorId: E.garage.id, userId: E.operator.id, role: 'vendor_operator' as const, status: 'active' as const },
+  ])
+  await db.insert(vendorWorkingHours).values(hoursFor(E.garage.id, '08:00:00', '20:00:00'))
+  await db.insert(services).values(
+    [E.wash, E.ceramic].map((service) => ({
+      id: service.id, vendorId: E.garage.id, name: service.name, description: 'An enquiries fixture service.',
+      category: 'car_wash' as const, pricingType: 'flat' as const, price: service.price,
+      durationMins: service.durationMins, isActive: true,
+    }))
+  )
+  await insertBooking({
+    id: E.paidBefore.booking, userId: E.paidBefore.id, vendorId: E.garage.id, vehicleId: E.paidBefore.vehicleId,
+    status: 'completed',
+    items: [{ id: E.wash.id, name: E.wash.name, amount: E.wash.price, durationMins: E.wash.durationMins }],
+    scheduledAt: daysAgo(10), createdAt: daysAgo(11), acceptedAt: daysAgo(11), startedAt: daysAgo(10),
+    completedAt: daysAgo(10),
+    payment: { status: 'paid', txnId: 'pay_e2e_enquiries_paid_before', gatewayMode: 'fake', paidAt: daysAgo(11) },
+  })
+}
+
+/**
+ * Enquiries part B (CHANNELS, ids 8700–8799, phones 90000087xx): see
+ * CHANNELS in e2e-ids.ts. Two garages in the Enquiries pilot, one open round
+ * the clock and one closed every day, each with its owner and one service.
+ * Their Instagram and WhatsApp are connected by the spec, through the fake.
+ */
+async function seedChannelRows() {
+  const C = CHANNELS
+  const shops = [C.open, C.closed]
+  await db.insert(users).values(
+    shops.map((shop) => ({
+      id: shop.owner.id, name: shop.owner.name, phone: shop.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const,
+    }))
+  )
+  await db.insert(vendors).values(
+    shops.map((shop, i) => ({
+      id: shop.garage.id, ownerId: shop.owner.id, businessName: shop.garage.name, phone: shop.owner.phone,
+      address: `87${i}, Channel Road, Guwahati`, city: 'Guwahati', pincode: '781001',
+      lat: C.pin.lat + i * 0.01, lng: C.pin.lng, geoSource: 'map_pin' as const, geoConfirmedAt: now,
+      vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 2, slotIntervalMins: 30,
+      status: 'active' as const, isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+      enquiriesEnabled: true,
+    }))
+  )
+  await db.insert(userMemberMapping).values(
+    shops.map((shop) => ({ vendorId: shop.garage.id, userId: shop.owner.id, role: 'vendor_admin' as const, status: 'active' as const }))
+  )
+  await db.insert(vendorWorkingHours).values([
+    ...hoursFor(C.open.garage.id, '00:00:00', '23:59:00'),
+    ...hoursFor(C.closed.garage.id, '09:00:00', '19:00:00').map((day) => ({ ...day, isClosed: true })),
+  ])
+  await db.insert(services).values(
+    shops.map((shop) => ({
+      id: shop.wash.id, vendorId: shop.garage.id, name: shop.wash.name, description: 'An enquiry channels fixture service.',
+      category: 'car_wash' as const, pricingType: 'flat' as const, price: shop.wash.price,
+      durationMins: shop.wash.durationMins, isActive: true,
+    }))
+  )
+}
+
+/**
+ * Enquiries part B's screens (CHANNELS_UI, ids 8800–8899, phones
+ * 90000088xx): see CHANNELS_UI in e2e-ids.ts. Two garages in the Enquiries
+ * pilot, open round the clock: one with an owner and an operator seat for
+ * the portal's screens, one whose pilot the admin switches.
+ */
+async function seedChannelUiRows() {
+  const C = CHANNELS_UI
+  const shops = [C.inbox, C.pilot]
+  await db.insert(users).values([
+    ...shops.map((shop) => ({
+      id: shop.owner.id, name: shop.owner.name, phone: shop.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const,
+    })),
+    { id: C.inbox.operator.id, name: C.inbox.operator.name, phone: C.inbox.operator.phone, isCustomer: false,
+      isVendorOwner: false, phoneVerified: true, status: 'active' as const },
+  ])
+  await db.insert(vendors).values(
+    shops.map((shop, i) => ({
+      id: shop.garage.id, ownerId: shop.owner.id, businessName: shop.garage.name, phone: shop.owner.phone,
+      address: `88${i}, Reply Road, Shillong`, city: 'Shillong', pincode: '793001',
+      lat: C.pin.lat + i * 0.01, lng: C.pin.lng, geoSource: 'map_pin' as const, geoConfirmedAt: now,
+      vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 2, slotIntervalMins: 30,
+      status: 'active' as const, isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+      enquiriesEnabled: true,
+    }))
+  )
+  await db.insert(userMemberMapping).values([
+    ...shops.map((shop) => ({ vendorId: shop.garage.id, userId: shop.owner.id, role: 'vendor_admin' as const, status: 'active' as const })),
+    { vendorId: C.inbox.garage.id, userId: C.inbox.operator.id, role: 'vendor_operator' as const, status: 'active' as const },
+  ])
+  await db.insert(vendorWorkingHours).values(shops.flatMap((shop) => hoursFor(shop.garage.id, '00:00:00', '23:59:00')))
+  await db.insert(services).values(
+    shops.map((shop) => ({
+      id: shop.wash.id, vendorId: shop.garage.id, name: shop.wash.name, description: 'An enquiry screens fixture service.',
+      category: 'car_wash' as const, pricingType: 'flat' as const, price: shop.wash.price,
+      durationMins: shop.wash.durationMins, isActive: true,
+    }))
+  )
+}
+
+/**
+ * Online payment fee for a garage's own customers (OWN_LINK, ids 8600–8699,
+ * phones 90000086xx): see OWN_LINK in e2e-ids.ts. The garage takes the
+ * default rate (own_link_fee_bps null); its one booking is the Detlio
+ * customer's, paid and finished a month ago, at commission.
+ */
+async function seedOwnLinkRows() {
+  const O = OWN_LINK
+  await db.insert(users).values([
+    { id: O.owner.id, name: O.owner.name, phone: O.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const },
+    { id: O.own.id, name: O.own.name, phone: O.own.phone, isCustomer: true, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+    { id: O.detlio.id, name: O.detlio.name, phone: O.detlio.phone, isCustomer: true, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+  ])
+  await db.insert(userVehicles).values([
+    { id: O.own.vehicleId, userId: O.own.id, make: 'Toyota', model: 'Fortuner', color: 'White',
+      licensePlate: 'TN86OL0086', vehicleType: 'suv', isDefault: true },
+    { id: O.detlio.vehicleId, userId: O.detlio.id, make: 'Kia', model: 'Seltos', color: 'Red',
+      licensePlate: 'TN86DC0086', vehicleType: 'suv', isDefault: true },
+  ])
+  await db.insert(vendors).values({
+    id: O.garage.id, ownerId: O.owner.id, businessName: O.garage.name, phone: O.owner.phone,
+    address: '86, Pay Link Road, Chennai', city: 'Chennai', pincode: '600086',
+    lat: ORIGIN.lat - 2.0, lng: ORIGIN.lng - 0.6, geoSource: 'map_pin', geoConfirmedAt: now,
+    vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 4, slotIntervalMins: 30,
+    status: 'active', isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(60),
+  })
+  await db.insert(userMemberMapping).values({
+    vendorId: O.garage.id, userId: O.owner.id, role: 'vendor_admin', status: 'active',
+  })
+  await db.insert(vendorWorkingHours).values(hoursFor(O.garage.id, '06:00:00', '22:00:00'))
+  await db.insert(services).values({
+    id: O.coating.id, vendorId: O.garage.id, name: O.coating.name, description: 'A full ceramic coat, two layers.',
+    category: 'detailing', pricingType: 'flat', price: O.coating.price, durationMins: O.coating.durationMins,
+    isActive: true,
+  })
+  await insertBooking({
+    id: O.priorBooking, userId: O.detlio.id, vendorId: O.garage.id, vehicleId: O.detlio.vehicleId,
+    scheduledAt: daysAgo(30), status: 'completed', completedAt: daysAgo(30), createdAt: daysAgo(31),
+    items: [{ id: O.coating.id, name: O.coating.name, amount: O.coating.price, durationMins: O.coating.durationMins }],
+    payment: { status: 'paid', txnId: 'pay_e2e_ownlink_prior', paidAt: daysAgo(31) },
+  })
 }

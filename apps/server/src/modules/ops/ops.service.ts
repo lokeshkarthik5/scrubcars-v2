@@ -13,6 +13,9 @@ import { garageResponseService } from '../garage-response/garage-response.servic
 import { giftCreditService } from '../gift-credit/gift-credit.service.js'
 import { giftsService } from '../gifts/gifts.service.js'
 import { couponsService } from '../coupons/coupons.service.js'
+import { enquiriesService } from '../enquiries/enquiries.service.js'
+import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
+import { errInfo } from '../enquiry-channels/enquiry-channels.meta.js'
 import { guaranteeService } from '../guarantee/guarantee.service.js'
 import { leadsService } from '../leads/leads.service.js'
 import { payoutsService } from '../payouts/payouts.service.js'
@@ -251,6 +254,24 @@ export const opsService = {
         log.error({ err }, 'ops:shine_score_sweep_failed')
         return { error: true as const }
       })
+    // Enquiries (0088): follow-ups that came due, each claimed then pushed
+    // to the seat it was given to (or the garage). Only while ENQUIRIES and
+    // GARAGE_BOOK are on; bounded, never fails the digest.
+    const enquiryFollowUps = await enquiriesService
+      .sweepFollowUps({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error({ err }, 'ops:enquiry_follow_up_sweep_failed')
+        return { error: true as const }
+      })
+    // Enquiries from Instagram and WhatsApp (0089): webhook events a run
+    // didn't finish, the nudges, reminders and thanks. Bounded; never
+    // fails the digest.
+    const enquiryChannels = await channelHooks
+      .sweep({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error(errInfo(err), 'ops:enquiry_channels_sweep_failed')
+        return { error: true as const }
+      })
     const giftCodeAttemptsPurged = options.dryRun
       ? 0
       : await giftsService.purgeAttempts().catch((err: unknown) => {
@@ -332,6 +353,8 @@ export const opsService = {
       garage,
       googleLeads,
       shineScore,
+      enquiryFollowUps,
+      enquiryChannels,
       missedResponsesYesterday: missedResponses.reduce((sum, row) => sum + row.count, 0),
     }
 

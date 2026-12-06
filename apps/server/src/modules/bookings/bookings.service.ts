@@ -1777,6 +1777,10 @@ export function moveParams(
     travelFee: booking.travelFee ?? '0.00',
     roadKm: booking.roadKm ?? null,
     convenienceFee: booking.convenienceFee ?? '0.00',
+    // The fee it carries (0087): a garage's own customer's online payment
+    // fee moves with the job at its rate.
+    feeKind: booking.feeKind,
+    feeRateBps: booking.feeRateBps,
     discountAmount: booking.discountAmount ?? '0.00',
     discountId: booking.discountId ?? null,
     discountCode: booking.discountCode ?? null,
