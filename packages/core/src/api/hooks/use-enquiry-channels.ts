@@ -6,6 +6,7 @@ import {
   disconnectChannel,
   draftEnquiryReply,
   finishInstagramConnect,
+  finishWhatsAppConnect,
   getAdminEnquiriesPilot,
   getEnquiryAutomations,
   getEnquiryChannels,
@@ -58,10 +59,22 @@ export function usePickInstagramAccount() {
   return useMutation({ mutationFn: pickInstagramAccount, onSuccess: set })
 }
 
-/** TODO(fix/enquiries-b1-security): the owner's finish after `?pending=`. */
-export function useFinishInstagramConnect() {
+/** The owner's finish after Meta's login (`?ig=finish` / `?wa=finish` with `pending`). */
+export function useFinishConnect() {
   const set = useSetChannels()
-  return useMutation({ mutationFn: finishInstagramConnect, onSuccess: set })
+  return useMutation({
+    mutationFn: ({
+      channel,
+      pending,
+    }: {
+      channel: ChannelName
+      pending: string
+    }) =>
+      channel === 'instagram'
+        ? finishInstagramConnect(pending)
+        : finishWhatsAppConnect(pending),
+    onSuccess: set,
+  })
 }
 
 export function useWhatsAppSignupConfig() {
@@ -135,7 +148,13 @@ function useSetEnquiry() {
 
 export function useReplyToEnquiry() {
   const set = useSetEnquiry()
+  const queryClient = useQueryClient()
   return useMutation({
+    // A refused reply stays on the thread as failed (with Try again): shown.
+    onError: (_error, input) =>
+      void queryClient.invalidateQueries({
+        queryKey: [...ENQUIRIES_KEY, 'one', input.id],
+      }),
     mutationFn: ({
       id,
       text,

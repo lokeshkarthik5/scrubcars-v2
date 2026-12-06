@@ -72,6 +72,8 @@ export interface EnquiryMessage {
   automation?: string | null
   /** Meta's refusal on a failed line (0089). */
   errorCode?: string | null
+  /** A refused reply's clientId: Try again sends it once more on the same line (0089). */
+  retryClientId?: string | null
 }
 
 /**

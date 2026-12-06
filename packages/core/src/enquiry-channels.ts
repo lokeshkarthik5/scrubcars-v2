@@ -134,6 +134,8 @@ export type Delivery = 'sending' | 'sent' | 'delivered' | 'read' | 'failed'
 
 /** A sent line's ticks (WhatsApp tells us delivered and read; Instagram only sent). */
 export function deliveryOf(status: string): Delivery | null {
+  // 'pending': claimed and on its way to Meta (the security fix's send).
+  if (status === 'pending') return 'sending'
   if (status === 'sent') return 'sent'
   if (status === 'delivered') return 'delivered'
   if (status === 'read') return 'read'
@@ -142,7 +144,7 @@ export function deliveryOf(status: string): Delivery | null {
 }
 
 export const DELIVERY_WORDS: Record<Delivery, string> = {
-  sending: msg('Sending'),
+  sending: msg('Sending…'),
   sent: msg('Sent'),
   delivered: msg('Delivered'),
   read: msg('Read'),
@@ -329,7 +331,15 @@ export function channelErrorWords(
         'That number isn’t in the WhatsApp account you picked. Connect again and choose the account your number is in.'
       )
     case 'ENQUIRY_CONNECT_EXPIRED':
-      return msg('That took too long. Connect again.')
+      return msg('That took too long — tap Connect again.')
+    case 'ENQUIRY_CONNECT_OTHER_GARAGE':
+      return msg(
+        'This link was started by a different garage. Start the connection from your own account.'
+      )
+    case 'ENQUIRY_REPLY_SENDING':
+      return msg('Still sending — wait a moment.')
+    case 'ENQUIRY_IG_FAILED':
+      return msg('Instagram didn’t finish connecting. Try again in a minute.')
     case 'ENQUIRY_HANDOFF_EXPIRED':
       return msg('This link has expired. Start again from Detlio.')
     case 'ENQUIRY_IG_OFF':
@@ -595,37 +605,75 @@ export function insertVariable(
   return { text: next, cursor: before.length + lead.length + token.length }
 }
 
-// ─── Coming back from Instagram's login ──────────────────────────────────────
-
-export type ConnectReturnState =
-  | { kind: 'connected' }
-  | { kind: 'choose' }
-  /**
-   * The B1 security fix (fix/enquiries-b1-security): the callback keeps the
-   * result as pending and sends back a one-time id; the signed-in owner's
-   * screen saves it with POST /connect/instagram/finish { pendingId }.
-   */
-  | { kind: 'pending'; pendingId: string }
-  | { kind: 'error'; error: ConnectError }
+// ─── Coming back from Meta's login ───────────────────────────────────────────
 
 /**
- * What the Connect screen was sent back with (`?ig=ok|choose`, `?error=`,
- * `?pending=`), on the web page and the app's deep link alike; null for a
- * plain visit. The one place both platforms read it, so a new step lands
- * here once.
+ * Where the Connect screen stands after Meta's login (the B1 security fix):
+ * the login never connects anything itself. It sends the garage back with
+ * `?ig=finish&pending=<id>` (web or app) or, from the WhatsApp page opened
+ * outside the app, `?wa=finish&pending=<id>` (app), and the signed-in
+ * owner's screen finishes it (POST /connect/<channel>/finish { pending }).
+ * `connected` / `choose` are how a finish turned out; `refused` is a finish
+ * the server turned down, by its code.
+ */
+export type ConnectReturnState =
+  | { kind: 'finish'; channel: Channel; pending: string }
+  | { kind: 'connected'; channel: Channel }
+  | { kind: 'choose' }
+  | { kind: 'error'; error: ConnectError }
+  | { kind: 'refused'; channel: Channel; code: string | null }
+
+/** The server's one-time pending id: 32 random bytes, base64url (43 characters). */
+const PENDING_ID = /^[A-Za-z0-9_-]{43}$/
+
+/**
+ * What the Connect screen was sent back with (`?ig=finish|wa=finish` with
+ * `&pending=`, or `?error=`), on the web page and the app's deep link
+ * alike; null for a plain visit (or anything else). The one place both
+ * platforms read it.
  */
 export function readConnectReturn(params: {
   ig?: string | null
+  wa?: string | null
   error?: string | null
   pending?: string | null
 }): ConnectReturnState | null {
-  if (params.pending && /^[A-Za-z0-9_-]{8,128}$/.test(params.pending)) {
-    return { kind: 'pending', pendingId: params.pending }
-  }
   if (params.error) {
     return { kind: 'error', error: connectErrorOf(params.error) ?? 'ig_failed' }
   }
-  if (params.ig === 'ok') return { kind: 'connected' }
-  if (params.ig === 'choose') return { kind: 'choose' }
+  const pending =
+    params.pending && PENDING_ID.test(params.pending) ? params.pending : null
+  if (!pending) return null
+  if (params.ig === 'finish')
+    return { kind: 'finish', channel: 'instagram', pending }
+  if (params.wa === 'finish')
+    return { kind: 'finish', channel: 'whatsapp', pending }
   return null
+}
+
+/** How a finish turned out, from the channels it answered with. */
+export function connectFinished(
+  channel: Channel,
+  channels: { instagram: { status: string }; whatsapp: { status: string } }
+): ConnectReturnState {
+  if (channel === 'instagram' && channels.instagram.status === 'choosing')
+    return { kind: 'choose' }
+  return { kind: 'connected', channel }
+}
+
+/**
+ * A finish the server turned down: Instagram's own refusals
+ * (ENQUIRY_IG_TAKEN, _MESSAGES_OFF, _NOT_PROFESSIONAL, _FAILED…) say what to
+ * do as the login's `?error=` would; anything else (another garage's link,
+ * too late) is said by channelErrorWords.
+ */
+export function connectRefused(
+  channel: Channel,
+  code: string | null | undefined
+): ConnectReturnState {
+  const ig = code?.startsWith('ENQUIRY_IG_')
+    ? connectErrorOf(code.slice('ENQUIRY_'.length).toLowerCase())
+    : null
+  if (ig && ig !== 'ig_off') return { kind: 'error', error: ig }
+  return { kind: 'refused', channel, code: code ?? null }
 }

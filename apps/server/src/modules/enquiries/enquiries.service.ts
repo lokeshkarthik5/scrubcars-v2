@@ -191,6 +191,10 @@ function messageView(row: MessageRow) {
     automation: row.automationKey ?? null,
     // Meta's refusal on a failed line (a WhatsApp delivery that failed).
     errorCode: row.status === 'failed' ? (row.errorCode ?? null) : null,
+    // A refused reply stays on the thread; sending it again with the same
+    // clientId reuses that line (0089), so the screens' Try again needs it.
+    retryClientId:
+      row.status === 'failed' && row.direction === 'out' && row.channel !== 'note' ? (row.clientId ?? null) : null,
   }
 }
 

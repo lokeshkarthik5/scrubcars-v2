@@ -307,7 +307,7 @@ describe('Embedded Signup’s message to the page', () => {
 
   test('FINISH from facebook.com, as a string or an object', () => {
     const expected = {
-      event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',
+      event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING' as const,
       wabaId: '524126980791429',
       phoneNumberId: '106540352242922',
       businessId: '2729063490586005',
@@ -361,11 +361,21 @@ describe('Embedded Signup’s message to the page', () => {
   })
 })
 
-describe('coming back from Instagram', () => {
-  test('ok, choose, a known or unknown error, a pending id, or a plain visit', async () => {
+describe('coming back from Meta’s login', () => {
+  const PENDING = 'aB3_-'.repeat(8) + 'xyz' // 43 characters
+
+  test('ig=finish or wa=finish with a pending id, an error, or nothing', async () => {
     const { readConnectReturn } = await import('./enquiry-channels')
-    expect(readConnectReturn({ ig: 'ok' })).toEqual({ kind: 'connected' })
-    expect(readConnectReturn({ ig: 'choose' })).toEqual({ kind: 'choose' })
+    expect(readConnectReturn({ ig: 'finish', pending: PENDING })).toEqual({
+      kind: 'finish',
+      channel: 'instagram',
+      pending: PENDING,
+    })
+    expect(readConnectReturn({ wa: 'finish', pending: PENDING })).toEqual({
+      kind: 'finish',
+      channel: 'whatsapp',
+      pending: PENDING,
+    })
     expect(readConnectReturn({ error: 'ig_messages_off' })).toEqual({
       kind: 'error',
       error: 'ig_messages_off',
@@ -374,11 +384,70 @@ describe('coming back from Instagram', () => {
       kind: 'error',
       error: 'ig_failed',
     })
-    expect(readConnectReturn({ pending: 'abcDEF12_-x' })).toEqual({
-      kind: 'pending',
-      pendingId: 'abcDEF12_-x',
-    })
-    expect(readConnectReturn({ pending: 'bad id!' })).toBeNull()
+    // The old answers, a short or odd id, or no channel: nothing to do.
+    expect(readConnectReturn({ ig: 'ok' })).toBeNull()
+    expect(readConnectReturn({ ig: 'finish', pending: 'short' })).toBeNull()
+    expect(
+      readConnectReturn({ ig: 'finish', pending: `${PENDING.slice(1)}!` })
+    ).toBeNull()
+    expect(readConnectReturn({ pending: PENDING })).toBeNull()
     expect(readConnectReturn({})).toBeNull()
+  })
+
+  test('a finish turns out connected, choosing, or refused in words', async () => {
+    const { connectFinished, connectRefused, channelErrorWords } =
+      await import('./enquiry-channels')
+    const view = (ig: string, wa = 'disconnected') => ({
+      instagram: { status: ig },
+      whatsapp: { status: wa },
+    })
+    expect(connectFinished('instagram', view('choosing'))).toEqual({
+      kind: 'choose',
+    })
+    expect(connectFinished('instagram', view('connected'))).toEqual({
+      kind: 'connected',
+      channel: 'instagram',
+    })
+    expect(
+      connectFinished('whatsapp', view('disconnected', 'connected'))
+    ).toEqual({
+      kind: 'connected',
+      channel: 'whatsapp',
+    })
+    expect(connectRefused('instagram', 'ENQUIRY_IG_TAKEN')).toEqual({
+      kind: 'error',
+      error: 'ig_taken',
+    })
+    expect(connectRefused('instagram', 'ENQUIRY_IG_MESSAGES_OFF')).toEqual({
+      kind: 'error',
+      error: 'ig_messages_off',
+    })
+    expect(connectRefused('instagram', 'ENQUIRY_IG_NOT_PROFESSIONAL')).toEqual({
+      kind: 'error',
+      error: 'ig_not_professional',
+    })
+    expect(connectRefused('instagram', 'ENQUIRY_IG_FAILED')).toEqual({
+      kind: 'error',
+      error: 'ig_failed',
+    })
+    expect(connectRefused('whatsapp', 'ENQUIRY_CONNECT_OTHER_GARAGE')).toEqual({
+      kind: 'refused',
+      channel: 'whatsapp',
+      code: 'ENQUIRY_CONNECT_OTHER_GARAGE',
+    })
+    expect(
+      channelErrorWords('ENQUIRY_CONNECT_OTHER_GARAGE', 'instagram')
+    ).toContain('different garage')
+    expect(channelErrorWords('ENQUIRY_CONNECT_EXPIRED', 'instagram')).toBe(
+      'That took too long — tap Connect again.'
+    )
+    expect(channelErrorWords('ENQUIRY_REPLY_SENDING', 'whatsapp')).toBe(
+      'Still sending — wait a moment.'
+    )
+  })
+
+  test('a line still on its way to Meta reads as sending', async () => {
+    const { deliveryOf } = await import('./enquiry-channels')
+    expect(deliveryOf('pending')).toBe('sending')
   })
 })

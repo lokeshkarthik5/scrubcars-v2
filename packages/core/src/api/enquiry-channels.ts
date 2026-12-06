@@ -71,6 +71,15 @@ export interface WhatsAppHandoffConfig {
   expiresAt: string
 }
 
+/** The WhatsApp page opened from the app, done: back to the app to finish. */
+export interface WhatsAppHandoffDone {
+  pending: string
+  expiresAt: string
+  garage: string | null
+  /** detliogarages://book/enquiries/connect?wa=finish&pending=… */
+  appUrl: string
+}
+
 /** What Embedded Signup's FINISH message hands the page, as it hands it. */
 export interface WhatsAppFinish {
   code: string
@@ -149,18 +158,28 @@ export function pickInstagramAccount(
 }
 
 /**
- * TODO(fix/enquiries-b1-security): the expected shape of the owner's "finish"
- * after Instagram's login sends back `?pending=<id>` (the callback no longer
- * saves the connection itself). Until that branch is merged the server never
- * sends a pending id, so nothing calls this yet but the Connect screens'
- * return helper.
+ * The owner's finish after Meta's login (the B1 security fix): the login
+ * only kept the result, under a one-time `pending` id that came back as
+ * `?ig=finish&pending=` (web or app) or `?wa=finish&pending=` (the app, from
+ * the WhatsApp page opened in the browser). 403 ENQUIRY_CONNECT_OTHER_GARAGE
+ * for another garage's or owner's id, 410 ENQUIRY_CONNECT_EXPIRED when used
+ * or too old; Instagram's own refusals as ENQUIRY_IG_*.
  */
 export function finishInstagramConnect(
-  pendingId: string
+  pending: string
 ): Promise<EnquiryChannels> {
   return apiClient(`${BASE}/connect/instagram/finish`, {
     method: 'POST',
-    ...json({ pendingId }),
+    ...json({ pending }),
+  })
+}
+
+export function finishWhatsAppConnect(
+  pending: string
+): Promise<EnquiryChannels> {
+  return apiClient(`${BASE}/connect/whatsapp/finish`, {
+    method: 'POST',
+    ...json({ pending }),
   })
 }
 
@@ -196,10 +215,15 @@ export function getWhatsAppHandoff(
   })
 }
 
-/** Embedded Signup finished on the page opened from the phone app: the handoff says whose. */
+/**
+ * Embedded Signup finished on the page opened from the phone app: the
+ * handoff says whose. Nothing is connected yet: the page sends the phone
+ * back to the app with `appUrl` (`?wa=finish&pending=`), where the signed-in
+ * owner finishes it.
+ */
 export function completeWhatsAppHandoff(
   input: WhatsAppFinish & { handoff: string }
-): Promise<EnquiryChannels> {
+): Promise<WhatsAppHandoffDone> {
   return apiClient('/meta/whatsapp/complete', {
     method: 'POST',
     auth: false,

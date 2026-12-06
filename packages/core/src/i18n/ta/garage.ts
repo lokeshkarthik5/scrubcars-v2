@@ -787,7 +787,6 @@ export const garage: Readonly<Record<string, string>> = {
   'Reply window closed — reply in the WhatsApp Business app':
     'பதில் நேரம் முடிந்தது — WhatsApp Business ஆப்பில் பதில் அனுப்பவும்',
   'Send on Instagram': 'Instagram-இல் அனுப்பவும்',
-  'Sending': 'அனுப்புகிறது',
   'Sent': 'அனுப்பப்பட்டது',
   'Sign in with the Instagram account of your garage, or the Facebook login that manages it, then try again.':
     'உங்கள் கேரேஜின் Instagram கணக்கு, அல்லது அதை நிர்வகிக்கும் Facebook லாகின் மூலம் சைன் இன் செய்து, மீண்டும் முயற்சிக்கவும்.',
@@ -889,4 +888,18 @@ export const garage: Readonly<Record<string, string>> = {
   '{variable} can’t be filled in here. Use {allowed}.':
     '{variable}-ஐ இங்கே நிரப்ப முடியாது. {allowed} பயன்படுத்தவும்.',
   '“Price?” comments get a DM': '“Price?” கமெண்ட்களுக்கு DM',
+  // Enquiries B2 × the B1 security fix: finishing a connection on the signed-in screen.
+  '{name} wasn’t connected': '{name} இணைக்கப்படவில்லை',
+  'Done — go back to the Detlio app': 'முடிந்தது — Detlio ஆப்புக்குத் திரும்பவும்',
+  'Open the app to finish connecting. It’s ready for the next 15 minutes.':
+    'இணைப்பை முடிக்க ஆப்பைத் திறக்கவும். அடுத்த 15 நிமிடங்களுக்கு இது தயாராக இருக்கும்.',
+  'Open the Detlio app': 'Detlio ஆப்பைத் திறக்கவும்',
+  'Connecting WhatsApp to {garage}': '{garage}-உடன் WhatsApp-ஐ இணைக்கிறது',
+  'That took too long — tap Connect again.':
+    'அதிக நேரம் ஆகிவிட்டது — மீண்டும் Connect-ஐத் தட்டவும்.',
+  'This link was started by a different garage. Start the connection from your own account.':
+    'இந்த லிங்க் வேறொரு கேரேஜால் தொடங்கப்பட்டது. உங்கள் சொந்தக் கணக்கிலிருந்து இணைப்பைத் தொடங்கவும்.',
+  'Still sending — wait a moment.': 'இன்னும் அனுப்புகிறது — சற்று காத்திருக்கவும்.',
+  'Instagram didn’t finish connecting. Try again in a minute.':
+    'Instagram இணைப்பு முடியவில்லை. ஒரு நிமிடம் கழித்து மீண்டும் முயற்சிக்கவும்.',
 }
