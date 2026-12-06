@@ -188,7 +188,8 @@ describe('verifying a link', () => {
     expect(verifyOwnLink(forge({ ...payload, v: OTHER_GARAGE }), NOW, SECRET).ok).toBe(false)
     expect(verifyOwnLink(forge({ ...payload, x: payload.x + 365 * 86_400 }), NOW, SECRET).ok).toBe(false)
     expect(verifyOwnLink(forge({ ...payload, e: ENQUIRY }), NOW, SECRET).ok).toBe(false)
-    const flipped = signature.slice(0, -1) + (signature.endsWith('A') ? 'B' : 'A')
+    // Change the FIRST character: the last base64url character carries padding bits, so swapping it can decode to the same bytes.
+    const flipped = (signature.startsWith('A') ? 'B' : 'A') + signature.slice(1)
     expect(verifyOwnLink(`${body}.${flipped}`, NOW, SECRET)).toEqual({ ok: false, code: 'own_link_bad_signature' })
     expect(verifyOwnLink(`${body}.${signature.slice(0, 10)}`, NOW, SECRET)).toEqual({
       ok: false,
