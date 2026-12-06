@@ -14,6 +14,8 @@ import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { WashGaugeDial } from '@repo/native-ui/wash-gauge';
 
+import { compactCount } from '@/lib/enquiry-channels-view';
+
 /**
  * The parts every Garage Book screen of the app is built from: the native twins of the web
  * portal's components/book/parts.tsx, drawn as the approved mockup draws them (SPEC.md; the
@@ -96,27 +98,34 @@ export function Seg<V extends string>({
   value,
   options,
   onChange,
+  compact = false,
 }: {
   label: string;
   value: V;
   options: ReadonlyArray<{ value: V; label: string; count?: number }>;
   onChange: (value: V) => void;
+  /**
+   * One line whatever the width (Enquiries' four tabs at 375pt; the web's .gb-seg--compact):
+   * smaller type, tighter padding, a long label cut short, counts over 99 as 99+.
+   */
+  compact?: boolean;
 }) {
   const t = useT();
   const colors = useColors();
   const styles = useStyles();
+  const size = compact ? 12 : 13;
   return (
-    <Recessed radius={18} accessibilityLabel={t(label)} innerStyle={styles.seg}>
+    <Recessed radius={18} accessibilityLabel={t(label)} innerStyle={[styles.seg, compact && styles.segCompact]}>
       {options.map((option) => {
         const on = option.value === value;
         const label = (
-          <View style={styles.segLabel}>
-            <T size={13} weight={on ? 600 : 500} color={on ? colors.textPrimary : colors.textSecondary}>
+          <View style={compact ? styles.segLabelCompact : styles.segLabel}>
+            <T size={size} weight={on ? 600 : 500} color={on ? colors.textPrimary : colors.textSecondary} numberOfLines={compact ? 1 : undefined} style={compact ? styles.shrink : undefined}>
               {t(option.label)}
             </T>
             {option.count !== undefined ? (
-              <T num size={13} weight={600} color={on ? colors.textSecondary : colors.textMuted}>
-                {option.count}
+              <T num size={size} weight={600} color={on ? colors.textSecondary : colors.textMuted} numberOfLines={compact ? 1 : undefined}>
+                {compact ? compactCount(option.count) : option.count}
               </T>
             ) : null}
           </View>
@@ -127,7 +136,7 @@ export function Seg<V extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(option.value)}
-            style={styles.segCell}
+            style={[styles.segCell, compact && styles.segCellCompact]}
           >
             {on ? (
               <Raised radius={14} style={styles.segOn} innerStyle={styles.segOnInner}>
@@ -255,7 +264,8 @@ export function PickTile({ title, sub, on, onPress }: { title: string; sub: stri
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => onChange(!checked)}>
+    // A 44-point touch around the 28-point track.
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => onChange(!checked)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
       <Recessed radius={14} style={styles.switch}>
         {checked ? <RedLight width={12} style={styles.switchLight} /> : null}
         <View style={[styles.knob, checked && styles.knobOn]}>
@@ -523,6 +533,9 @@ export const useStyles = createStyles((c) => ({
   // At least 38; a longer Tamil option wraps to two lines inside it.
   segCell: { flex: 1, minHeight: 38, paddingVertical: 4, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   segLabel: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 4 },
+  segCompact: { gap: 2 },
+  segCellCompact: { minHeight: 44, paddingHorizontal: 3 },
+  segLabelCompact: { flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'center', alignItems: 'center', columnGap: 3, maxWidth: '100%' },
   segOn: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   segOnInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   segLight: { position: 'absolute', bottom: 4, alignSelf: 'center' },

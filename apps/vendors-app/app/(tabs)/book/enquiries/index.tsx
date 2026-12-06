@@ -1,4 +1,5 @@
 import { useEnquiries } from '@repo/core/api/hooks/use-enquiries';
+import { CHANNELS_KEY, useEnquiryChannels } from '@repo/core/api/hooks/use-enquiry-channels';
 import { ENQUIRY_TABS, SOURCE_CHIP_LABELS, SOURCE_GROUPS, TAB_LABELS, type EnquiryTab, type SourceGroup } from '@repo/core/enquiries';
 import { useDebounced } from '@repo/core/hooks/use-debounced';
 import { msg, useT, useTn } from '@repo/core/i18n';
@@ -16,10 +17,12 @@ import { createStyles } from '@repo/native-ui/theme';
 
 import { garageScreen } from '@/components/app-shell';
 import { AddButton, BackHeader, BookInput, Footnote, go, RaisedButton, Seg } from '@/components/book/parts';
-import { IconFileImport } from '@/components/enquiries/icons';
+import { ReconnectBanner } from '@/components/enquiries/channels';
+import { IconFileImport, IconMessageBolt, IconPlugConnected } from '@/components/enquiries/icons';
 import { backTo, EnquiryCard, EnquiryScreen, SOURCE_ICONS } from '@/components/enquiries/parts';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { tabFromParam } from '@/lib/enquiries-view';
+import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 
 const EMPTY: Record<EnquiryTab, string> = {
   new: msg('No new enquiries.'),
@@ -31,8 +34,9 @@ const EMPTY: Record<EnquiryTab, string> = {
 /**
  * Enquiries (E2; the web's app/book/enquiries/page.tsx): every enquiry in one list. New /
  * Follow up / Booked / All with their counts, chips for where they came from (only the ones
- * there are), a search by name, phone or car, and Add. The menu has Bring in a list (the
- * owner's) and Stats. The tab can come from the route (`?tab=all`).
+ * there are), a search by name, phone or car, and Add. The menu has Connect accounts, Automatic
+ * replies and Bring in a list (the owner's), and Stats. A banner says when Instagram or WhatsApp
+ * needs connecting again. The tab can come from the route (`?tab=all`).
  */
 function InboxScreen() {
   const t = useT();
@@ -56,6 +60,9 @@ function InboxScreen() {
   useEffect(() => setSource(undefined), [tab]);
 
   const list = useEnquiries({ tab, source, q: q || undefined });
+  const channels = useEnquiryChannels();
+  useRefreshOnFocus(CHANNELS_KEY);
+  const connected = channels.data?.instagram.status === 'connected' || channels.data?.whatsapp.status === 'connected';
   const first = list.data?.pages[0];
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const counts = first?.counts;
@@ -94,7 +101,10 @@ function InboxScreen() {
         }
       />
 
+      <ReconnectBanner channels={channels.data} />
+
       <Seg<EnquiryTab>
+        compact
         label={msg('Show enquiries')}
         value={tab}
         options={ENQUIRY_TABS.map((value) => ({
@@ -159,10 +169,24 @@ function InboxScreen() {
         </View>
       )}
 
-      <Footnote>{t('Instagram and WhatsApp messages come here too, once you connect them.')}</Footnote>
+      <Footnote>{connected ? t('New Instagram and WhatsApp messages come here by themselves.') : t('Instagram and WhatsApp messages come here too, once you connect them.')}</Footnote>
 
       <ScSheet open={menu} onClose={() => setMenu(false)} accessibilityLabel={t('More')} horizontalPadding={16}>
         <View style={styles.sheet}>
+          <MenuLink
+            icon={<IconPlugConnected size={20} color="#D4D4DA" />}
+            title={t('Connect accounts')}
+            sub={t('Instagram and WhatsApp Business')}
+            onPress={() => open('/book/enquiries/connect')}
+          />
+          {isOwner ? (
+            <MenuLink
+              icon={<IconMessageBolt size={20} color="#D4D4DA" />}
+              title={t('Automatic replies')}
+              sub={t('When you’re closed, price comments, reminders')}
+              onPress={() => open('/book/enquiries/automations')}
+            />
+          ) : null}
           {isOwner ? (
             <MenuLink
               icon={<IconFileImport size={20} color="#D4D4DA" />}

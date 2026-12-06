@@ -34,3 +34,19 @@ export const IconFileSpreadsheet = draw([
 export const IconFileImport = draw(['M14 3v4a1 1 0 0 0 1 1h4', 'M5 13v-8a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5.5m-9.5 -2h7m-3 -3l3 3l-3 3']);
 
 export const IconUserShare = draw(['M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0', 'M6 21v-2a4 4 0 0 1 4 -4h3', 'M16 22l5 -5', 'M21 21.5v-4.5h-4.5']);
+
+// Part B (0089): the thread's ticks, "Open Instagram", and the inbox menu's Connect accounts / Automatic replies.
+export const IconChecks = draw(['M7 12l5 5l10 -10', 'M2 12l5 5m5 -5l5 -5']);
+
+export const IconExternalLink = draw(['M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6', 'M11 13l9 -9', 'M15 4h5v5']);
+
+export const IconPlugConnected = draw([
+  'M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5',
+  'M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5',
+  'M3 21l2.5 -2.5',
+  'M18.5 5.5l2.5 -2.5',
+  'M10 11l-2 2',
+  'M13 14l-2 2',
+]);
+
+export const IconMessageBolt = draw(['M8 9h8', 'M8 13h6', 'M13 18l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v5.5', 'M19 16l-2 3h4l-2 3']);

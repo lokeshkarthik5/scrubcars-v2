@@ -30,6 +30,7 @@ import { T } from '@repo/native-ui/text';
 import { createStyles, ThemeProvider, useColors, useTheme } from '@repo/native-ui/theme';
 import { ToastHost } from '@repo/native-ui/toast';
 import { AppLockGate } from '@/components/app-lock-screen';
+import { ShareIntake } from '@/components/share-intake';
 import { UpdateRequired } from '@/components/update-required';
 import { useForcedUpdate } from '@/lib/app-config';
 import { installUnauthorizedHandler, useAuth, useIsVendorAdmin } from '@/lib/auth';
@@ -130,6 +131,8 @@ function SessionGate() {
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }} />
       {status === 'restoring' || redirect ? <View style={[StyleSheet.absoluteFill, styles.cover]} /> : null}
+      {/* "Share to Detlio" (0089): held until signed in, then Add an enquiry. */}
+      <ShareIntake ready={status === 'ready' && navigatorReady && !redirect} />
     </>
   );
 }

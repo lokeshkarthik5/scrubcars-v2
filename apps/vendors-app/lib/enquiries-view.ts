@@ -14,6 +14,28 @@ export function enquiriesSwitch(answer: unknown): boolean {
   return config.enquiries === true && config.garageBook === true;
 }
 
+/**
+ * Whether GET /vendors/me says Enquiries is on for this garage (0089): `enquiries.enabled` is the
+ * server's switch and the garage's pilot switch (the admin's) together. Anything else is off.
+ */
+export function vendorEnquiriesSwitch(answer: unknown): boolean {
+  if (!answer || typeof answer !== 'object') return false;
+  const enquiries = (answer as { enquiries?: unknown }).enquiries;
+  return Boolean(enquiries && typeof enquiries === 'object' && (enquiries as { enabled?: unknown }).enabled === true);
+}
+
+/**
+ * Enquiries on for this garage: the server's switch (/app-config) first, then the garage's pilot
+ * switch (/vendors/me), each the answer or the one remembered on the phone. `known` once both are
+ * known (or the server's is off, which settles it), or one of them failed with nothing remembered.
+ */
+export function enquiriesOnNow(server: { value?: boolean; failed: boolean }, pilot: { value?: boolean; failed: boolean }): { on: boolean; known: boolean } {
+  if (server.value === false) return { on: false, known: true };
+  if (server.value === undefined) return { on: false, known: server.failed };
+  if (pilot.value !== undefined) return { on: pilot.value, known: true };
+  return { on: false, known: pilot.failed };
+}
+
 /** The inbox's tab from its route param: New when there is none or it is not one. */
 export function tabFromParam(param: string | string[] | undefined): EnquiryTab {
   const value = Array.isArray(param) ? param[0] : param;

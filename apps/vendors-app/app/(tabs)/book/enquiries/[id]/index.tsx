@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Edge, Raised, Recessed } from '@repo/native-ui/finish';
-import { IconBrandWhatsapp, IconCheck, IconClock, IconDots, IconLink, IconPencil, IconPhone } from '@repo/native-ui/icons';
+import { IconBrandWhatsapp, IconCheck, IconClock, IconDots, IconLink, IconPencil, IconPhone, IconSparkles } from '@repo/native-ui/icons';
 import { PressScale } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { AFTER_SHEET_MS, ScSheet } from '@repo/native-ui/sheet';
@@ -18,6 +18,7 @@ import { toast } from '@repo/native-ui/toast';
 
 import { garageScreen } from '@/components/app-shell';
 import { BackHeader, BookInput, FieldLabel, Footnote, go, RaisedButton } from '@/components/book/parts';
+import { ChannelLine, ReplyBox, useNow, WindowTag } from '@/components/enquiries/channels';
 import { IconUserShare } from '@/components/enquiries/icons';
 import { backTo, EnquiryScreen, FollowUpSheet, LostSheet, PeopleSheet, SheetChoice, SourceLine, useWhen } from '@/components/enquiries/parts';
 import { useIsVendorAdmin } from '@/lib/auth';
@@ -36,7 +37,9 @@ const QUIETER = '#8E8E98';
  * (notes and what was done), the details, a note for the team, and what to do next: Book it,
  * Pay link, Give to, Later, and Call / WhatsApp when there is a phone. The menu marks it booked
  * or lost, opens it again, or deletes it. A push about one (a follow-up, given to you, booked
- * for you) opens here.
+ * for you) opens here. One from Instagram or WhatsApp (part B) shows the chat with its ticks,
+ * how long is left to reply, the details the AI read (marked suggested), and the reply box with
+ * "Suggest a reply".
  */
 function EnquiryScreenBody({ id }: { id: string }) {
   const t = useT();
@@ -69,7 +72,9 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
   const update = useUpdateEnquiry();
   const addNote = useAddEnquiryNote();
   const remove = useDeleteEnquiry();
-  const now = new Date();
+  const now = useNow();
+  const channel = detail.channel ?? null;
+  const suggested = new Set(enquiry.aiSuggested ?? []);
   const open = isOpen(enquiry.status);
   const choices = moreChoices(enquiry.status, job !== null);
   const who = enquiryWho(enquiry) ?? t('No name yet');
@@ -110,11 +115,11 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
   };
 
   const assignee = firstName(enquiry.assignee?.name);
-  const cells: Array<{ label: string; value: string | null }> = [
+  const cells: Array<{ label: string; value: string | null; suggested?: boolean }> = [
     { label: t('Phone'), value: enquiry.phone ? spacedTen(enquiry.phone) : null },
-    { label: t('Car'), value: enquiry.car },
-    { label: t('Service'), value: enquiry.service },
-    { label: t('When they want it'), value: enquiry.wanted },
+    { label: t('Car'), value: enquiry.car, suggested: suggested.has('car') },
+    { label: t('Service'), value: enquiry.service, suggested: suggested.has('service') },
+    { label: t('When they want it'), value: enquiry.wanted, suggested: suggested.has('wanted') },
     ...(price && isOwner ? [{ label: t('Your price'), value: rupees(price.pricePaise) }] : []),
     { label: t('Follow up'), value: enquiry.followUpAt ? `${when(enquiry.followUpAt, now)}${assignee ? ` · ${assignee}` : ''}` : null },
   ];
@@ -133,11 +138,14 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
           </View>
         }
         right={
-          <PressScale accessibilityRole="button" accessibilityLabel={t('More')} onPress={() => setSheet('more')} hitSlop={2}>
-            <Raised radius={12} style={styles.square}>
-              <IconDots size={20} />
-            </Raised>
-          </PressScale>
+          <View style={styles.headRight}>
+            {channel?.canReply ? <WindowTag closesAt={channel.closesAt} now={now} /> : null}
+            <PressScale accessibilityRole="button" accessibilityLabel={t('More')} onPress={() => setSheet('more')} hitSlop={2}>
+              <Raised radius={12} style={styles.square}>
+                <IconDots size={20} />
+              </Raised>
+            </PressScale>
+          </View>
         }
       />
 
@@ -160,9 +168,9 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
 
       <View accessibilityLabel={t('Notes and history')} style={styles.thread}>
         {enquiry.note ? <Bubble side="in" body={enquiry.note} meta={t('Note when added')} /> : null}
-        {messages.map((message) => (
-          <Line key={message.id} message={message} now={now} />
-        ))}
+        {messages.map((message) =>
+          channel ? <ChannelLine key={message.id} message={message} at={when(message.createdAt, now)} onChannel /> : <Line key={message.id} message={message} now={now} />
+        )}
         {!enquiry.note && messages.length === 0 ? (
           <T size={12.5} color={QUIETER} align="center">
             {t('No notes yet.')}
@@ -172,9 +180,18 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
 
       <Edge radius={22} innerStyle={styles.details}>
         <View style={styles.detailsHead}>
-          <T size={12} weight={600} color="#D4D4DA">
-            {t('Details')}
-          </T>
+          {suggested.size > 0 ? (
+            <View style={styles.aiRead} testID="ai-read">
+              <IconSparkles size={14} color="#FF8A95" />
+              <T size={12} weight={600} color="#D4D4DA">
+                {t('Detlio read it')}
+              </T>
+            </View>
+          ) : (
+            <T size={12} weight={600} color="#D4D4DA">
+              {t('Details')}
+            </T>
+          )}
           <PressScale accessibilityRole="button" accessibilityLabel={t('Edit details')} onPress={() => setSheet('edit')} style={styles.edit}>
             <IconPencil size={15} color="#D4D4DA" />
             <T size={13} weight={600} color="#D4D4DA">
@@ -185,8 +202,13 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
         <View style={styles.cells}>
           {cells.map((cell) => (
             <Recessed key={cell.label} radius={14} style={styles.cell} innerStyle={styles.cellInner}>
-              <T size={11} color={QUIETER}>
+              <T size={11} color={QUIETER} numberOfLines={1}>
                 {cell.label}
+                {cell.suggested && cell.value ? (
+                  <T size={10} weight={600} color="#FF8A95">
+                    {` · ${t('suggested')}`}
+                  </T>
+                ) : null}
               </T>
               <T size={14} weight={600} numberOfLines={1} color={cell.value ? colors.textPrimary : '#5C5C66'} style={styles.cellValue}>
                 {cell.value ?? '–'}
@@ -195,6 +217,8 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
           ))}
         </View>
       </Edge>
+
+      {channel ? <ReplyBox detail={detail} /> : null}
 
       <Recessed radius={18} innerStyle={styles.composer}>
         <TextInput
@@ -225,7 +249,11 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
       ) : null}
 
       <Footnote>
-        {enquiry.status === 'booked' && !job
+        {channel
+          ? channel.name === 'instagram'
+            ? t('The reply goes from your own Instagram. Customers never see Detlio in the chat.')
+            : t('The reply goes from your own WhatsApp number. Customers never see Detlio in the chat.')
+          : enquiry.status === 'booked' && !job
           ? t('Marked booked by hand: no job was made, so no time is blocked.')
           : t('Book it makes a job in your book and blocks that time for Detlio customers.')}
       </Footnote>
@@ -387,6 +415,8 @@ const useStyles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   square: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  aiRead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   job: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   tick: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(34,197,94,0.15)' },
   thread: { gap: 6 },

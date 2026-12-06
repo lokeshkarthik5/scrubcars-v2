@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test';
 
-import { bookTimes, contactPhone, editPatch, enquiriesSwitch, firstName, moreChoices, remapColumns, rowsToAdd, tabFromParam } from './enquiries-view';
+import { bookTimes, contactPhone, editPatch, enquiriesOnNow, enquiriesSwitch, firstName, moreChoices, remapColumns, rowsToAdd, tabFromParam, vendorEnquiriesSwitch } from './enquiries-view';
 
 describe('the Enquiries switch from /app-config', () => {
   test('on only when the server says enquiries and Garage Book are both on', () => {
@@ -22,6 +22,29 @@ describe('the Enquiries switch from /app-config', () => {
     ]) {
       expect(enquiriesSwitch(answer)).toBe(false);
     }
+  });
+});
+
+describe("the garage's pilot switch (0089)", () => {
+  test('GET /vendors/me: on only when enquiries.enabled is true', () => {
+    expect(vendorEnquiriesSwitch({ id: 'v1', enquiries: { enabled: true } })).toBe(true);
+    for (const answer of [{ enquiries: { enabled: false } }, { enquiries: {} }, { enquiries: true }, { enquiries: { enabled: 'true' } }, {}, null, undefined]) {
+      expect(vendorEnquiriesSwitch(answer)).toBe(false);
+    }
+  });
+
+  test('on only when the server and the garage both say so', () => {
+    expect(enquiriesOnNow({ value: true, failed: false }, { value: true, failed: false })).toEqual({ on: true, known: true });
+    expect(enquiriesOnNow({ value: true, failed: false }, { value: false, failed: false })).toEqual({ on: false, known: true });
+    // The server's off settles it, whatever the garage's says.
+    expect(enquiriesOnNow({ value: false, failed: false }, { value: true, failed: false })).toEqual({ on: false, known: true });
+  });
+
+  test('waits while either is unknown, and gives up when one failed with nothing remembered', () => {
+    expect(enquiriesOnNow({ failed: false }, { failed: false })).toEqual({ on: false, known: false });
+    expect(enquiriesOnNow({ failed: true }, { failed: false })).toEqual({ on: false, known: true });
+    expect(enquiriesOnNow({ value: true, failed: false }, { failed: false })).toEqual({ on: false, known: false });
+    expect(enquiriesOnNow({ value: true, failed: false }, { failed: true })).toEqual({ on: false, known: true });
   });
 });
 
