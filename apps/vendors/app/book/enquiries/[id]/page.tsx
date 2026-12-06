@@ -265,6 +265,8 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
               message={message}
               at={when(message.createdAt, now)}
               onChannel
+              enquiryId={enquiry.id}
+              channel={channel.name}
             />
           ) : (
             <Line key={message.id} message={message} now={now} />

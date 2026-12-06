@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { IconBrandWhatsapp, IconCircleCheck } from '@tabler/icons-react'
 import { ApiError } from '@repo/core/api/client'
+import type { WhatsAppHandoffDone } from '@repo/core/api/enquiry-channels'
 import {
   useCompleteWhatsAppHandoff,
   useWhatsAppHandoff,
@@ -19,12 +20,11 @@ import { useEmbeddedSignup } from '@/lib/whatsapp-signup'
  * Connect WhatsApp, opened from the garage app in the phone's browser
  * (Embedded Signup runs only on a web page). No sign-in here: the one-time
  * handoff in the link (10 minutes) says which garage, and the page says it
- * ("Connecting to <garage>") before Meta's window opens on Continue. When
- * it's done the garage goes back to the app, which reads the new status.
- *
- * TODO(fix/enquiries-b1-security): the handoff-info endpoint
- * (GET .../connect/whatsapp/handoff/:token) replaces POST /meta/whatsapp/handoff
- * once merged; getWhatsAppHandoff in core is the one place to change.
+ * ("Connecting WhatsApp to <garage>", POST /meta/whatsapp/handoff) before
+ * Meta's window opens on Continue. Nothing is connected from here (the B1
+ * security fix): POST /meta/whatsapp/complete keeps the result and answers
+ * with the app's link (`?wa=finish&pending=`), where the signed-in owner
+ * finishes it within 15 minutes.
  */
 export default function WhatsAppHandoffPage() {
   return (
@@ -43,15 +43,14 @@ function Handoff() {
   const handoff = raw && HANDOFF.test(raw) ? raw : null
   const info = useWhatsAppHandoff(handoff)
   const complete = useCompleteWhatsAppHandoff()
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState<WhatsAppHandoffDone | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
 
   const signup = useEmbeddedSignup(info.data ?? null, async (finish) => {
     if (!handoff) return
     setFailure(null)
     try {
-      await complete.mutateAsync({ ...finish, handoff })
-      setDone(true)
+      setDone(await complete.mutateAsync({ ...finish, handoff }))
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined
       const words = channelErrorWords(code, 'whatsapp')
@@ -85,11 +84,22 @@ function Handoff() {
         >
           <IconCircleCheck size={36} className="text-[#22C55E]" aria-hidden />
           <p className="text-t2 font-semibold text-text-primary">
-            {t('WhatsApp connected')}
+            {t('Done — go back to the Detlio app')}
           </p>
           <p className="text-t4 text-[#A8A8B2]">
-            {t('Go back to the Detlio Garage app. It shows the new status.')}
+            {t(
+              'Open the app to finish connecting. It’s ready for the next 15 minutes.'
+            )}
           </p>
+          <a
+            href={done.appUrl}
+            className={cn(
+              redButton,
+              'mt-2 flex h-[50px] w-full items-center justify-center rounded-[18px] text-[15px] font-semibold text-white'
+            )}
+          >
+            {t('Open the Detlio app')}
+          </a>
         </div>
       ) : expired ? (
         <p
@@ -109,7 +119,9 @@ function Handoff() {
         <div className="fx-edge flex flex-col gap-3 rounded-surface px-4 py-4">
           <p className="text-t3 text-text-primary" data-testid="handoff-garage">
             {info.data?.garage
-              ? t('Connecting to {garage}', { garage: info.data.garage })
+              ? t('Connecting WhatsApp to {garage}', {
+                  garage: info.data.garage,
+                })
               : t('Connecting to your garage on Detlio')}
           </p>
           <ol className="m-0 list-decimal pl-[18px] text-[13px] leading-5 text-[#C8C8D0]">

@@ -8,6 +8,7 @@ import {
   IconChecks,
   IconClock,
   IconExternalLink,
+  IconRefresh,
   IconSend,
   IconSparkles,
 } from '@tabler/icons-react'
@@ -182,6 +183,8 @@ function Ticks({ status }: { status: string }) {
   const delivery = deliveryOf(status)
   if (!delivery || delivery === 'failed') return null
   const label = t(DELIVERY_WORDS[delivery])
+  if (delivery === 'sending')
+    return <span className="text-[#8E8E98]">{label}</span>
   return (
     <span
       role="img"
@@ -211,12 +214,19 @@ export function ChannelLine({
   message,
   at,
   onChannel,
+  enquiryId,
+  channel,
 }: {
   message: EnquiryMessage
   at: string
   onChannel: boolean
+  /** With the channel: a refused reply gets Try again (the same clientId, the same line). */
+  enquiryId?: string
+  channel?: Channel
 }) {
   const t = useT()
+  const channelError = useChannelError()
+  const reply = useReplyToEnquiry()
   if (message.kind === 'system') {
     return (
       <p className="self-center px-2 py-1 text-center text-[12px] text-[#8E8E98]">
@@ -277,6 +287,43 @@ export function ChannelLine({
           {t(DELIVERY_WORDS.failed)}: {t(failureWords(message.errorCode))}
         </span>
       )}
+      {failed &&
+        enquiryId &&
+        channel &&
+        message.retryClientId &&
+        message.replyKind !== 'public_reply' && (
+          <button
+            type="button"
+            disabled={reply.isPending}
+            onClick={() =>
+              reply.mutate(
+                {
+                  id: enquiryId,
+                  text: message.body,
+                  clientId: message.retryClientId!,
+                },
+                {
+                  onSuccess: () => toast.success(t('Sent')),
+                  onError: (error) =>
+                    toast.error(
+                      channelError(
+                        error,
+                        channel,
+                        t("Couldn't send it. Try again.")
+                      )
+                    ),
+                }
+              )
+            }
+            className={cn(
+              raised,
+              'flex h-11 items-center gap-1.5 rounded-small px-3.5 text-[13px] font-semibold text-text-primary disabled:text-[#8E8E98]'
+            )}
+          >
+            <IconRefresh size={15} aria-hidden />
+            {reply.isPending ? t('Sending…') : t('Try again')}
+          </button>
+        )}
     </div>
   )
 }

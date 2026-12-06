@@ -21,7 +21,10 @@ import {
   useStartInstagramConnect,
   useWhatsAppSignupConfig,
 } from '@repo/core/api/hooks/use-enquiry-channels'
-import { CONNECT_ERROR_WORDS } from '@repo/core/enquiry-channels'
+import {
+  CONNECT_ERROR_WORDS,
+  channelErrorWords,
+} from '@repo/core/enquiry-channels'
 import { sinceWords } from '@repo/core/enquiries'
 import { useIsVendorAdmin } from '@repo/core/hooks/use-vendor-role'
 import { useT } from '@repo/core/i18n'
@@ -70,13 +73,35 @@ function Connect() {
   useEffect(() => {
     if (back.state?.kind === 'connected' && !toasted.current) {
       toasted.current = true
-      toast.success(t('Instagram connected'))
-      void channels.refetch()
+      toast.success(
+        back.state.channel === 'instagram'
+          ? t('Instagram connected')
+          : t('WhatsApp connected')
+      )
     }
   }, [back.state, channels, t])
 
   const error =
-    back.state?.kind === 'error' ? CONNECT_ERROR_WORDS[back.state.error] : null
+    back.state?.kind === 'error'
+      ? {
+          title: t(CONNECT_ERROR_WORDS[back.state.error].title),
+          body: t(CONNECT_ERROR_WORDS[back.state.error].body),
+        }
+      : back.state?.kind === 'refused'
+        ? {
+            title: t('{name} wasn’t connected', {
+              name:
+                back.state.channel === 'instagram' ? 'Instagram' : 'WhatsApp',
+            }),
+            body: (() => {
+              const words = channelErrorWords(
+                back.state.code,
+                back.state.channel
+              )
+              return words ? t(words) : t('Try again in a minute.')
+            })(),
+          }
+        : null
 
   return (
     <EnquiryScreen className="gap-4">
@@ -100,10 +125,10 @@ function Connect() {
           />
           <span className="min-w-0 flex-1">
             <span className="block text-t3 font-semibold text-text-primary">
-              {t(error.title)}
+              {error.title}
             </span>
             <span className="mt-0.5 block text-[12.5px] leading-[17px] text-[#A8A8B2]">
-              {t(error.body)}
+              {error.body}
             </span>
           </span>
           <button
