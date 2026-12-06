@@ -372,7 +372,13 @@ test.describe('enquiries API', () => {
 
   test('bring in a CSV list: columns matched, duplicates left out, added once', async () => {
     const s = stamp()
-    const dupPhone = phoneFor(`${s}d`)
+    // Its own phone, used by no other test: a shared pool could clash with
+    // another test's open enquiry and count as an extra duplicate. Close any
+    // left open by an earlier run so only this list's own repeat counts.
+    const dupPhone = '9000008529'
+    await sql`update garage_enquiries set status = 'lost', lost_reason = 'other'
+      where vendor_id = ${ENQUIRIES.garage.id} and phone = ${dupPhone}
+        and status in ('new', 'replied', 'follow_up')`
     const csv = [
       'Leads list,,,,,',
       'Customer Name,Mobile,Vehicle,Enquiry for,Remarks,Follow-up date',
