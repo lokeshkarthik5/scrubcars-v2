@@ -27,6 +27,7 @@ import {
   PAYOUT_METHOD_LABEL,
   commissionLabel,
   earningsRange,
+  feeRowLabel,
   istDateLabel,
   lineKindLabel,
   rupeesLabel,
@@ -167,7 +168,8 @@ function LineCard({ line }: { line: GarageStatementLine }) {
           <Figure label={t('Refunded')} value={rupeesLabel(line.refunds)} minus />
         )}
         <div className="flex items-baseline justify-between gap-3 text-[12px]">
-          <dt className="text-text-secondary">{t('Detlio commission')}</dt>
+          {/* "Online payment fee" on a pay-link booking from the garage's own customer (0087). */}
+          <dt className="text-text-secondary">{feeRowLabel(line)}</dt>
           <dd
             className={cn(
               'text-right',

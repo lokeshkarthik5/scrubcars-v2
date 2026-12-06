@@ -589,6 +589,13 @@
       "when": 1788870989749,
       "tag": "0083_luxury_specialists",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1788870989754,
+      "tag": "0087_own_link_fee",
+      "breakpoints": true
     }
   ]
 }

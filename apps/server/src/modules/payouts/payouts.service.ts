@@ -154,6 +154,13 @@ function lineView(line: StatementLine, chain: (EarningChainRow & { items: Earnin
     /** The garage's part of refunds on it. */
     refunds: rupees(e.refundSharePaise),
     commission: {
+      /**
+       * Which fee this is (0087): 'commission', or 'own_link', the online
+       * payment fee on a garage's own customer who paid through its Detlio
+       * pay link. The apps word the line by it, never "commission" for the
+       * second.
+       */
+      kind: e.feeKind,
       rates: e.commissionRates,
       amount: rupees(e.commissionPaise),
       /** Its place in the first 25 (no commission), or null. */
@@ -215,6 +222,8 @@ function adminPayoutView(payout: PayoutRecord, items: PayoutItemRecord[]) {
       garagePromo: Number(item.garagePromo),
       refunds: Number(item.refunds),
       commission: Number(item.commission),
+      /** Which fee `commission` is (0087). */
+      feeKind: item.feeKind,
       freePosition: item.freePosition,
       share: Number(item.garageShare),
       heldByGarage: Number(item.heldByGarage),
@@ -464,6 +473,7 @@ export const payoutsService = {
             garagePromo: paiseToRupees(line.earning.garagePromoPaise),
             refunds: paiseToRupees(line.earning.refundSharePaise),
             commission: paiseToRupees(line.earning.commissionPaise),
+            feeKind: line.earning.feeKind,
             freePosition: line.earning.freePosition,
             garageShare: paiseToRupees(line.earning.sharePaise),
             heldByGarage: paiseToRupees(line.earning.heldByGaragePaise),

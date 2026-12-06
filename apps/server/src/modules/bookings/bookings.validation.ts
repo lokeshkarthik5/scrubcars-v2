@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ADD_ON_LIMITS, MAX_BOOKING_LINES, MAX_SERVICE_LINES } from '../../lib/add-ons.js'
 import { GARAGE_CANCEL_RULES } from '../../lib/garage-cancel.js'
+import { OWN_LINK_TOKEN_MAX_LENGTH } from '../../lib/own-link.js'
 
 export const bookingStatusSchema = z.enum([
   'pending',
@@ -107,6 +108,11 @@ export const createBookingSchema = z
     // customer is told the new fee (PICKUP_FEE_CHANGED). Optional: an
     // older app sends none.
     pickupFee: z.number().int().min(0).max(599).optional(),
+    // A garage's Detlio pay link (0087, lib/own-link.ts): the `own` token
+    // from the link checkout was opened on. Only checkout (POST
+    // /booking-intents) reads it. A token that doesn't hold up is ignored
+    // (the booking takes normal commission); it is never an error.
+    ownLink: z.string().trim().max(OWN_LINK_TOKEN_MAX_LENGTH).optional().catch(undefined),
   })
   .transform(({ serviceId, serviceIds, ...rest }) => ({
     ...rest,

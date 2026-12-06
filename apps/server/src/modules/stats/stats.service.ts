@@ -23,7 +23,9 @@ import {
   counted,
   garageViewsWithBookings,
   isPaid,
+  isOwnLinkChain,
   itemsByChain,
+  onlinePaymentFeeByChain,
   paidBookings,
   previousRange,
   rangeDays,
@@ -106,7 +108,8 @@ export const statsService = {
         summariseKpis(
           period.chains,
           period.open,
-          commissionByChain(period.chains, period.items, positions)
+          commissionByChain(period.chains, period.items, positions),
+          onlinePaymentFeeByChain(period.chains, period.items)
         )
 
       return {
@@ -160,7 +163,8 @@ export const statsService = {
       const queue = await reads.queue(end, query.vendorId)
 
       const commission = commissionByChain(chains, items, queuePositions(queue))
-      const totals = summariseKpis(chains, { pending: 0, failed: 0 }, commission)
+      const fees = onlinePaymentFeeByChain(chains, items)
+      const totals = summariseKpis(chains, { pending: 0, failed: 0 }, commission, fees)
       const garages = garageCommissionStatus(
         queue,
         counted(chains).map((chain) => ({
@@ -168,6 +172,8 @@ export const statsService = {
           vendorId: chain.vendorId,
           paid: isPaid(chain),
           commission: commission.get(chain.rootId) ?? 0,
+          ownLink: isOwnLinkChain(chain),
+          onlinePaymentFee: fees.get(chain.rootId) ?? 0,
         })),
         range
       )
@@ -176,6 +182,14 @@ export const statsService = {
         range: describe(range),
         rules: commissionRules(),
         commission: totals.commission,
+        /**
+         * Online payment fees (0087) on the period's pay-link bookings: a
+         * garage's own customers, charged this instead of commission. Not
+         * part of `commission`.
+         */
+        onlinePaymentFees: totals.onlinePaymentFees,
+        /** The paid pay-link bookings those fees are on; `bookings` counts every paid one. */
+        onlinePaymentFeeBookings: totals.ownLinkBookings,
         collected: totals.collected,
         bookings: totals.bookings,
         active: garages.active,

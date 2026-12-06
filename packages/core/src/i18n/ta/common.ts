@@ -773,6 +773,8 @@ export const common: Readonly<Record<string, string>> = {
   Other: 'மற்றவை',
   'Customer no-show': 'வாடிக்கையாளர் வரவில்லை',
   'Refunded after payout': 'பணம் கொடுத்த பிறகு திருப்பித் தரப்பட்டது',
+  // 0087: Detlio's fee on a garage's own customer who paid through its pay link. Never "commission".
+  'Online payment fee': 'ஆன்லைன் பேமெண்ட் கட்டணம்',
   'Shop photo': 'கடை போட்டோ',
   'Owner ID': 'உரிமையாளர் ID',
   'Bank proof': 'வங்கிச் சான்று',
