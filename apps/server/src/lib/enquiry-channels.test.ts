@@ -106,10 +106,12 @@ describe('Meta’s errors as Detlio’s', () => {
 
 describe('the Instagram connect’s way back', () => {
   test('the portal page or the app’s deep link', () => {
-    expect(connectReturnUrl('web', 'https://vendor.detlio.com', { ok: true })).toBe(
-      'https://vendor.detlio.com/book/enquiries/connect?ig=ok'
+    expect(connectReturnUrl('web', 'https://vendor.detlio.com', { ok: true, pending: 'abc_DEF-123' })).toBe(
+      'https://vendor.detlio.com/book/enquiries/connect?ig=finish&pending=abc_DEF-123'
     )
-    expect(connectReturnUrl('web', 'https://vendor.detlio.com', { ok: true, choose: true })).toEndWith('?ig=choose')
+    expect(connectReturnUrl('app', 'https://vendor.detlio.com', { ok: true, pending: 'p1' })).toBe(
+      'detliogarages://book/enquiries/connect?ig=finish&pending=p1'
+    )
     expect(connectReturnUrl('app', 'https://vendor.detlio.com', { ok: false, error: 'ig_cancelled' })).toBe(
       'detliogarages://book/enquiries/connect?error=ig_cancelled'
     )

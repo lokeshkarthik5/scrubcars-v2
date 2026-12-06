@@ -19,8 +19,9 @@ import {
 import { garageEnquiryMessage } from '../../lib/push-messages.js'
 import { pushService } from '../push/push.service.js'
 import { automationsEngine } from './enquiry-channels.automations.js'
-import { appSecretFor, graphConfig, unseal } from './enquiry-channels.meta.js'
+import { appSecretFor, errInfo, graphConfig, unseal } from './enquiry-channels.meta.js'
 import { channelsRepository as repo, type ConnectionRow, type GarageFacts } from './enquiry-channels.repository.js'
+import { AUTOMATION_ECHO_WINDOW_MS, textHash } from './enquiry-channels.send.js'
 
 /**
  * Meta's webhooks for Enquiries (0089): verified, stored, answered 200 at
@@ -37,6 +38,25 @@ const log = logger.child({ module: 'enquiry-channels' })
 /** A burst of messages is one push: none while the previous message is this fresh. */
 const PUSH_QUIET_MS = 5 * 60 * 1000
 
+/**
+ * Reading Meta's webhooks within Vercel's 60 s (vercel.json maxDuration):
+ * one event's background read stops starting new items after 25 s (the
+ * rest is picked up by the sweep, the attempt given back); the ops sweep
+ * reads at most 20 events a run, within its own time box.
+ */
+export const WEBHOOK_PROCESSING = { eventBudgetMs: 25_000, sweepEvents: 20, maxAttempts: 10 } as const
+
+/** When a failed event is tried again: 1, 2, 4, 8… minutes after its attempt, at most an hour. */
+export function retryDelayMs(attempts: number): number {
+  return Math.min(60_000 * 2 ** Math.max(0, attempts - 1), 60 * 60_000)
+}
+
+/** A message stored this recently but not yet handled is still being handled by the run that stored it. */
+const HANDLING_GRACE_MS = 2 * 60 * 1000
+
+/** Enquiries is on server-wide (ENQUIRIES and GARAGE_BOOK): else events wait, unread, until it is. */
+const serverOn = () => env.garageBook && env.enquiries
+
 let aiClient: TextClient | null | undefined
 
 /** The AI that reads messages: AI_FAKE's fixed rules in E2E, OpenAI with a key, none without. */
@@ -52,6 +72,9 @@ export function setEnquiryAiClient(client: TextClient | null | undefined) {
   aiClient = client
 }
 
+/** What a deletion record keeps of the person: a hash of their id, never the id. */
+const userHashOf = (app: ChannelName, userId: string) => createHash('sha256').update(`${app}:${userId}`).digest('hex')
+
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a)
   const y = Buffer.from(b)
@@ -60,8 +83,9 @@ function safeEqual(a: string, b: string): boolean {
 
 type ContactKeys = { igUserId?: string | null; waUserId?: string | null; waId?: string | null; phone?: string | null }
 
-/** Which live connection an event is for, at a garage that has Enquiries on. */
+/** Which live connection an event is for, at a garage that has Enquiries on (and the server too). */
 async function liveConnection(channel: ChannelName, accountId: string): Promise<{ connection: ConnectionRow; garage: GarageFacts } | null> {
+  if (!serverOn()) return null
   const connection = await repo.connectionByAccount(channel, accountId)
   if (!connection || (connection.status !== 'connected' && connection.status !== 'needs_reconnect')) return null
   const garage = await repo.garage(connection.vendorId)
@@ -86,13 +110,27 @@ async function inbound(
 ) {
   const { connection, garage } = live
   const vendorId = connection.vendorId
-  const contactKey = keys.igUserId ?? keys.waUserId ?? keys.waId
-  if (!contactKey) return
+  // Every key the contact came with is locked (one fixed order), so two first
+  // messages naming the same person differently still make one enquiry.
+  const contactKeys = channel === 'instagram' ? [keys.igUserId] : [keys.waUserId, keys.waId]
+  if (!contactKeys.some(Boolean)) return
   const contactName = contactNameFrom(message.name)
   const handle = handleFrom(message.handle)
   const result = await repo.transaction(async (tx) => {
     // Lock order: contact, then enquiry (nothing else takes the contact's).
-    await repo.lockContact(tx, vendorId, channel, contactKey)
+    await repo.lockContact(tx, vendorId, channel, contactKeys)
+    // Already stored (Meta delivering it again, or a run that stopped after
+    // saving it): only the steps still owed are done, on the enquiry it is on.
+    const stored = await repo.messageByExternal(tx, vendorId, message.externalId)
+    if (stored) {
+      const owed =
+        stored.direction === 'in' &&
+        stored.handledAt === null &&
+        Date.now() - message.at.getTime() > HANDLING_GRACE_MS
+      return owed
+        ? { enquiryId: stored.enquiryId, messageId: stored.id, isNew: false, previousInboundAt: null, retry: true }
+        : null
+    }
     const open = await repo.openEnquiryFor(tx, vendorId, channel, keys)
     let enquiryId: string
     if (open) {
@@ -133,11 +171,39 @@ async function inbound(
       waId: keys.waId ?? null,
       waUserId: keys.waUserId ?? null,
     })
-    return { enquiryId, isNew: !open, previousInboundAt: open?.lastInboundAt ?? null }
+    return { enquiryId, messageId, isNew: !open, previousInboundAt: open?.lastInboundAt ?? null, retry: false }
   })
   if (!result) return
-  log.info({ vendorId, enquiryId: result.enquiryId, channel, kind: message.kind, isNew: result.isNew }, 'enquiry_channels:inbound')
+  log.info(
+    { vendorId, enquiryId: result.enquiryId, channel, kind: message.kind, isNew: result.isNew, retry: result.retry },
+    'enquiry_channels:inbound'
+  )
+  if (!result.retry) await announce(channel, live, keys, message, result, handle)
+  if (message.kind !== 'media' && garage.aiEnabled) await readWithAi(vendorId, result.enquiryId)
 
+  await automationsEngine.onInbound({
+    connection,
+    garageName: garage.businessName,
+    enquiryId: result.enquiryId,
+    kind: message.kind === 'comment' ? 'comment' : 'message',
+    commentId: message.commentId ?? null,
+    text: message.text,
+  })
+  // Done: Meta's resend of it, or the sweep, finds nothing more owed.
+  await repo.markHandled(result.messageId, new Date())
+}
+
+/** A new message's first steps: the contact's Instagram profile, and the push. Not repeated on a retry. */
+async function announce(
+  channel: ChannelName,
+  live: { connection: ConnectionRow; garage: GarageFacts },
+  keys: ContactKeys,
+  message: { at: Date },
+  result: { enquiryId: string; isNew: boolean; previousInboundAt: Date | null },
+  handle: string | null
+) {
+  const { connection } = live
+  const vendorId = connection.vendorId
   // A new Instagram contact's name and username, best effort.
   if (result.isNew && channel === 'instagram' && keys.igUserId && !handle) {
     const token = unseal(connection.tokenCiphertext, vendorId, 'instagram')
@@ -159,17 +225,6 @@ async function inbound(
   ) {
     pushService.notify({ audience: 'garage', vendorId }, garageEnquiryMessage(result.enquiryId, channel, result.isNew))
   }
-
-  if (message.kind !== 'media' && garage.aiEnabled) await readWithAi(vendorId, result.enquiryId)
-
-  await automationsEngine.onInbound({
-    connection,
-    garageName: garage.businessName,
-    enquiryId: result.enquiryId,
-    kind: message.kind === 'comment' ? 'comment' : 'message',
-    commentId: message.commentId ?? null,
-    text: message.text,
-  })
 }
 
 /**
@@ -177,10 +232,17 @@ async function inbound(
  * into car / service / wanted / area / intent, kept in ai_fields; it fills
  * car, service and wanted only where nobody has typed over them.
  */
-async function readWithAi(vendorId: string, enquiryId: string) {
+async function readWithAi(vendorId: string, enquiryId: string, now = new Date()) {
   const client = enquiryAiClient()
-  if (!client) return
+  if (!client || !serverOn()) return
   try {
+    // A garage's reads are capped per hour (cost): past it, messages arrive
+    // unread, and the next message after the hour is read with the thread.
+    const hour = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000)
+    if ((await repo.countAiRead(vendorId, hour)) > env.enquiryAiReadsPerHour) {
+      log.info({ vendorId, enquiryId }, 'enquiry_channels:ai_read_capped')
+      return
+    }
     const facts = await repo.facts(vendorId, enquiryId)
     if (!facts) return
     const thread = await repo.thread(vendorId, enquiryId, 12)
@@ -201,7 +263,7 @@ async function readWithAi(vendorId: string, enquiryId: string) {
     )
   } catch (err) {
     // OpenAI down or a bad answer: the enquiry is there without it.
-    log.warn({ err, enquiryId }, 'enquiry_channels:ai_read_failed')
+    log.warn({ ...errInfo(err), enquiryId }, 'enquiry_channels:ai_read_failed')
   }
 }
 
@@ -218,19 +280,29 @@ async function echo(
     // A conversation the garage started itself isn't an enquiry.
     if (!found) return
     await repo.lockEnquiry(tx, found.id)
+    // Instagram echoes Detlio's own sends too, sometimes before Detlio has
+    // recorded them: an automatic message's echo (same words, claimed in the
+    // last minutes) is the automation's, and doesn't count as replying.
+    const automationKey =
+      channel === 'instagram'
+        ? await repo.automationEcho(tx, found.id, textHash(message.text), new Date(Date.now() - AUTOMATION_ECHO_WINDOW_MS))
+        : null
     const id = await repo.addMessage(tx, {
       vendorId,
       enquiryId: found.id,
       direction: 'out',
       channel,
-      kind: message.kind,
+      kind: automationKey ? 'auto' : message.kind,
       body: storedBody(message.text) || '[message]',
       externalId: message.externalId,
       status: 'sent',
       replyKind: channel === 'instagram' ? 'dm' : null,
+      automationKey,
       at: message.at,
     })
-    if (id) await repo.touchOutbound(tx, found.id, message.at)
+    if (!id) return
+    if (automationKey) await repo.touchLastMessage(tx, found.id, message.at)
+    else await repo.touchOutbound(tx, found.id, message.at)
   })
 }
 
@@ -297,7 +369,12 @@ async function handle(event: ChannelEvent) {
     case 'wa_status': {
       const connection = await repo.connectionByAccount('whatsapp', event.phoneNumberId)
       if (!connection) return
-      await repo.updateDelivery(connection.vendorId, event.messageId, event.status, event.errorCode, event.at)
+      const moved = await repo.updateDelivery(connection.vendorId, event.messageId, event.status, event.errorCode, event.at)
+      // Before Detlio knew the message by this id (the webhook beat Meta's
+      // answer to the send): kept, and applied when the id is set.
+      if (!moved && !(await repo.hasExternal(connection.vendorId, event.messageId))) {
+        await repo.keepEarlyStatus(connection.vendorId, event.messageId, event.status, event.errorCode, event.at)
+      }
       return
     }
     case 'wa_account': {
@@ -339,42 +416,79 @@ export const ingestService = {
   },
 
   /**
-   * A webhook POST: the signature checked against the app that owns the
-   * object (Instagram's app secret for "instagram", WhatsApp's for
-   * "whatsapp_business_account"), stored, and read after the response.
+   * A webhook POST: the signature checked over the exact bytes, before
+   * anything parses them, against each app's secret (the Instagram app signs
+   * object "instagram", the WhatsApp app "whatsapp_business_account"); then
+   * the object must be the one the verifying app owns. Stored, and read
+   * after the response (not while Enquiries is off server-wide: the events
+   * wait, unread, for the sweep once it is on).
    */
-  async receive(rawBody: string, signature: string | undefined, now = new Date()) {
+  async receive(rawBody: Buffer | string, signature: string | undefined, now = new Date()) {
+    const raw = typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody
+    const signedBy = (['instagram', 'whatsapp'] as const).filter((app) =>
+      verifyMetaSignature(raw, signature, appSecretFor(app))
+    )
+    if (signedBy.length === 0) {
+      log.warn({}, 'enquiry_channels:webhook_bad_signature')
+      throw new AppError(401, 'Bad signature', 'META_WEBHOOK_SIGNATURE')
+    }
     let body: unknown
     try {
-      body = JSON.parse(rawBody)
+      body = JSON.parse(raw.toString('utf8'))
     } catch {
       throw new AppError(400, 'Bad payload', 'META_WEBHOOK_BAD_PAYLOAD')
     }
     const object = webhookObject(body)
     if (!object) throw new AppError(400, 'Unknown object', 'META_WEBHOOK_UNKNOWN_OBJECT')
-    const secret = appSecretFor(object === 'instagram' ? 'instagram' : 'whatsapp')
-    if (!secret) throw new AppError(404, 'Not found', 'NOT_FOUND')
-    if (!verifyMetaSignature(rawBody, signature, secret)) {
-      log.warn({ object }, 'enquiry_channels:webhook_bad_signature')
+    if (!signedBy.includes(object === 'instagram' ? 'instagram' : 'whatsapp')) {
+      // Signed with one app's secret, but the other app's object.
+      log.warn({ object }, 'enquiry_channels:webhook_wrong_app')
       throw new AppError(401, 'Bad signature', 'META_WEBHOOK_SIGNATURE')
     }
     const id = await repo.storeEvent(object, body, now)
-    runInBackground('meta_webhook', () => ingestService.processEvent(id))
+    if (serverOn()) {
+      runInBackground('meta_webhook', () =>
+        ingestService.processEvent(id).catch((err: unknown) => log.error({ ...errInfo(err), eventId: id }, 'enquiry_channels:webhook_read_failed'))
+      )
+    }
     return { received: true }
   },
 
-  /** Read one stored event (claimed first, so a retry and the sweep never both do). */
-  async processEvent(id: string | null, now = new Date()): Promise<'done' | 'failed' | 'none'> {
+  /**
+   * Read one stored event (claimed first, so a retry and the sweep never
+   * both do): this one, or (null) the oldest due again. Nothing is read
+   * while Enquiries is off server-wide. A failure is tried again later
+   * (retryDelayMs); a run out of time (`deadline`) stops between items and
+   * leaves the rest for the next, its attempt given back.
+   */
+  async processEvent(
+    id: string | null,
+    options: { now?: Date; deadline?: number } = {}
+  ): Promise<'done' | 'failed' | 'stopped' | 'none' | 'off'> {
+    if (!serverOn()) return 'off'
+    const now = options.now ?? new Date()
+    const deadline = options.deadline ?? Date.now() + WEBHOOK_PROCESSING.eventBudgetMs
     const claimed = await repo.claimEvent(id, now)
     if (!claimed) return 'none'
     const events = channelEvents(claimed.payload, claimed.receivedAt)
     try {
-      for (const event of events) await handle(event)
-      await repo.finishEvent(claimed.id, new Date(), null)
+      for (const event of events) {
+        if (Date.now() > deadline) {
+          await repo.finishEvent(claimed.id, new Date(), { errorCode: 'time_budget', retryAt: new Date(), countAttempt: false })
+          log.info({ eventId: claimed.id, items: events.length }, 'enquiry_channels:webhook_out_of_time')
+          return 'stopped'
+        }
+        await handle(event)
+      }
+      await repo.finishEvent(claimed.id, new Date(), { errorCode: null })
       return 'done'
     } catch (err) {
-      log.error({ err, eventId: claimed.id, attempts: claimed.attempts }, 'enquiry_channels:webhook_failed')
-      await repo.finishEvent(claimed.id, new Date(), err instanceof Error ? err.name.slice(0, 60) : 'error')
+      log.error({ ...errInfo(err), eventId: claimed.id, attempts: claimed.attempts }, 'enquiry_channels:webhook_failed')
+      const at = new Date()
+      await repo.finishEvent(claimed.id, at, {
+        errorCode: err instanceof Error ? err.name.slice(0, 60) : 'error',
+        retryAt: new Date(at.getTime() + retryDelayMs(claimed.attempts)),
+      })
       return 'failed'
     }
   },
@@ -383,26 +497,44 @@ export const ingestService = {
 
   /**
    * Deauthorize: the person removed Detlio's app from their account. Every
-   * connection they made is disconnected (token gone); messages stay.
+   * connection they made is disconnected (token gone); messages stay. Meta
+   * names them by their app-scoped id, matched against every id Detlio
+   * learned for them at connect (/me and debug_token's user_id). Recorded;
+   * when nothing matched it stays pending for ops (the pending digest).
    */
   async deauthorize(app: ChannelName, signedRequest: string | undefined, now = new Date()) {
     const parsed = parseSignedRequest(signedRequest, appSecretFor(app))
     if (!parsed) throw new AppError(400, 'Bad signed request', 'META_SIGNED_REQUEST_INVALID')
+    const found = await repo.connectionsByMetaUser(app, parsed.userId)
     let count = 0
-    for (const connection of await repo.connectionsByMetaUser(app, parsed.userId)) {
+    for (const connection of found) {
       if (connection.status === 'disconnected') continue
       await repo.disconnect(connection.id, now, { errorCode: 'deauthorized' })
       count += 1
     }
-    log.info({ app, connections: count }, 'enquiry_channels:deauthorized')
+    await repo.recordDeletion({
+      code: randomBytes(10).toString('hex'),
+      app,
+      kind: 'deauthorize',
+      userHash: userHashOf(app, parsed.userId),
+      connections: count,
+      messages: 0,
+      completed: found.length > 0,
+      now,
+    })
+    if (found.length === 0) log.warn({ app }, 'enquiry_channels:deauthorize_unmatched')
+    else log.info({ app, connections: count }, 'enquiry_channels:deauthorized')
     return { success: true }
   },
 
   /**
    * Data deletion: the person asked Meta for their data to be deleted. Each
    * connection they made is disconnected and wiped, with every Instagram or
-   * WhatsApp message on that garage (lib note in the repository). Answers
-   * Meta's {url, confirmation_code}; the URL shows the request's status.
+   * WhatsApp message on that garage and what came with them (the
+   * repository's deleteChannelData). Answers Meta's {url, confirmation_code};
+   * the URL shows the request's status: complete, or pending when no
+   * connection matched the id Meta named (ops looks; the pending digest
+   * counts them).
    */
   async deleteData(app: ChannelName, signedRequest: string | undefined, statusBase: string, now = new Date()) {
     const parsed = parseSignedRequest(signedRequest, appSecretFor(app))
@@ -417,12 +549,15 @@ export const ingestService = {
     await repo.recordDeletion({
       code,
       app,
-      userHash: createHash('sha256').update(`${app}:${parsed.userId}`).digest('hex'),
+      kind: 'data_deletion',
+      userHash: userHashOf(app, parsed.userId),
       connections,
       messages,
+      completed: connections > 0,
       now,
     })
-    log.info({ app, connections, messages }, 'enquiry_channels:data_deleted')
+    if (connections === 0) log.warn({ app }, 'enquiry_channels:data_deletion_unmatched')
+    else log.info({ app, connections, messages }, 'enquiry_channels:data_deleted')
     return { url: `${statusBase}/${code}`, confirmation_code: code }
   },
 

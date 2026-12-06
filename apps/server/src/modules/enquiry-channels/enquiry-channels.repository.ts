@@ -5,10 +5,12 @@ import type {
   ChannelStatus,
   ChannelTemplateState,
   EnquiryAutomationKey,
+  EnquiryMessageStatus,
   EnquiryReplyKind,
   EnquirySource,
   EnquiryStatus,
 } from '../../db/schema.js'
+import { AUTOMATION_DEFAULTS } from '../../lib/enquiry-automations.js'
 import { OPEN_STATUSES } from '../../lib/enquiries.js'
 import { num, type Tx } from '../garage-book/garage-book.repository.js'
 
@@ -27,6 +29,22 @@ export const ENQUIRIES_AUDIT_ACTION = 'enquiries_switched'
 const date = (value: unknown): Date | null =>
   value === null || value === undefined ? null : new Date(value as string)
 const iso = (value: Date) => value.toISOString()
+
+/**
+ * The sweeps' filters (finding the rows a run will act on, so rows it would
+ * skip never block the batch): the garage has the rule on (no saved row: the
+ * rule's default), and the enquiry has Meta's contact id for its channel.
+ */
+function ruleOn(key: EnquiryAutomationKey): SQL {
+  const saved = sql`(SELECT a.enabled FROM garage_enquiry_automations a WHERE a.vendor_id = e.vendor_id AND a.key = ${key})`
+  return sql`coalesce(${saved}, ${AUTOMATION_DEFAULTS[key].enabled})`
+}
+const ON_CHANNEL = sql.raw(`(CASE WHEN e.source = 'whatsapp' THEN (e.wa_user_id IS NOT NULL OR e.wa_id IS NOT NULL)
+  ELSE e.ig_user_id IS NOT NULL END)`)
+const connectionIs = (statuses: readonly ChannelStatus[]) => sql`EXISTS (
+  SELECT 1 FROM garage_channel_connections c WHERE c.vendor_id = e.vendor_id
+     AND c.channel = (CASE WHEN e.source = 'whatsapp' THEN 'whatsapp' ELSE 'instagram' END)
+     AND c.status IN (${sql.join(statuses.map((status) => sql`${status}`), sql`, `)}))`
 const inList = (values: readonly string[]) =>
   sql.join(
     values.map((value) => sql`${value}`),
@@ -49,8 +67,8 @@ export interface ConnectionRow {
   onBusinessApp: boolean | null
   platformType: string | null
   metaUserId: string | null
+  metaUserIds: string[]
   tokenCiphertext: string | null
-  pinCiphertext: string | null
   templates: Record<string, ChannelTemplateState> | null
   connectedAt: Date | null
   lastEventAt: Date | null
@@ -77,8 +95,8 @@ function toConnection(raw: RawConnection): ConnectionRow {
     onBusinessApp: (raw.on_business_app as boolean | null) ?? null,
     platformType: (raw.platform_type as string | null) ?? null,
     metaUserId: (raw.meta_user_id as string | null) ?? null,
+    metaUserIds: Array.isArray(raw.meta_user_ids) ? (raw.meta_user_ids as string[]) : [],
     tokenCiphertext: (raw.token_ciphertext as string | null) ?? null,
-    pinCiphertext: (raw.pin_ciphertext as string | null) ?? null,
     templates: (raw.templates as ConnectionRow['templates']) ?? null,
     connectedAt: date(raw.connected_at),
     lastEventAt: date(raw.last_event_at),
@@ -106,8 +124,8 @@ export interface ConnectionWrite {
   onBusinessApp?: boolean | null
   platformType?: string | null
   metaUserId?: string | null
+  metaUserIds?: string[] | null
   tokenCiphertext?: string | null
-  pinCiphertext?: string | null
   templates?: Record<string, ChannelTemplateState> | null
   connectedBy?: string | null
   connectedAt?: Date | null
@@ -127,8 +145,8 @@ const COLUMN: Record<keyof ConnectionWrite, string> = {
   onBusinessApp: 'on_business_app',
   platformType: 'platform_type',
   metaUserId: 'meta_user_id',
+  metaUserIds: 'meta_user_ids',
   tokenCiphertext: 'token_ciphertext',
-  pinCiphertext: 'pin_ciphertext',
   templates: 'templates',
   connectedBy: 'connected_by',
   connectedAt: 'connected_at',
@@ -137,8 +155,13 @@ const COLUMN: Record<keyof ConnectionWrite, string> = {
 
 const JSON_COLUMNS = new Set(['accountChoices', 'templates'])
 
+/** A text[] literal from strings, as bound parameters. */
+const textArray = (values: readonly string[]): SQL =>
+  values.length === 0 ? sql`'{}'::text[]` : sql`ARRAY[${sql.join(values.map((v) => sql`${v}`), sql`, `)}]::text[]`
+
 function valueSql(key: keyof ConnectionWrite, value: unknown): SQL {
   if (value === null) return sql`NULL`
+  if (key === 'metaUserIds') return textArray(value as string[])
   if (JSON_COLUMNS.has(key)) return sql`${JSON.stringify(value)}::jsonb`
   if (value instanceof Date) return sql`${iso(value)}::timestamptz`
   return sql`${value}`
@@ -202,7 +225,7 @@ export interface ChannelMessageWrite {
   externalId?: string | null
   sentByUserId?: string | null
   automationKey?: EnquiryAutomationKey | null
-  status: 'received' | 'sent' | 'delivered' | 'read' | 'failed'
+  status: EnquiryMessageStatus
   errorCode?: string | null
   commentId?: string | null
   mediaId?: string | null
@@ -245,11 +268,25 @@ export const channelsRepository = {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`garage-enquiry:${enquiryId}`})::bigint)`)
   },
 
-  /** One contact on one garage's channel at a time: two webhooks for a new contact make one enquiry. */
-  async lockContact(tx: Tx, vendorId: string, source: string, key: string) {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`garage-enquiry-contact:${vendorId}:${source}:${key}`})::bigint)`
-    )
+  /**
+   * One contact on one garage's channel at a time: two webhooks for a new
+   * contact make one enquiry. A WhatsApp contact may come with its
+   * business-scoped id, its wa_id or both, so every key it has is locked, in
+   * one fixed (sorted) order: two messages sharing any key queue, and no two
+   * runs ever wait on each other's second lock.
+   */
+  async lockContact(tx: Tx, vendorId: string, source: string, keys: ReadonlyArray<string | null | undefined>) {
+    const unique = [...new Set(keys.filter((key): key is string => Boolean(key)))].sort()
+    for (const key of unique) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`garage-enquiry-contact:${vendorId}:${source}:${key}`})::bigint)`
+      )
+    }
+  },
+
+  /** An enquiry's automatic messages one at a time: the cap's check and the claim are one step. */
+  async lockAutomations(tx: Tx, enquiryId: string) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`garage-enquiry-automation:${enquiryId}`})::bigint)`)
   },
 
   /** A garage's connect writes: one at a time per garage and channel. */
@@ -366,8 +403,12 @@ export const channelsRepository = {
     return connections(db, sql`channel = 'whatsapp' AND waba_id = ${wabaId} AND status <> 'disconnected'`)
   },
 
+  /** The connections a Meta person made, by any id Detlio learned for them (/me, debug_token). */
   async connectionsByMetaUser(channel: ChannelName, metaUserId: string): Promise<ConnectionRow[]> {
-    return connections(db, sql`channel = ${channel} AND meta_user_id = ${metaUserId}`)
+    return connections(
+      db,
+      sql`channel = ${channel} AND (meta_user_ids @> ${textArray([metaUserId])} OR meta_user_id = ${metaUserId})`
+    )
   },
 
   /** Insert or update the garage's row for the channel. Throws Postgres 23505 when the account is another garage's. */
@@ -424,16 +465,21 @@ export const channelsRepository = {
     `)
   },
 
-  /** Disconnected: the token, PIN and account choices gone; the account's ids kept for the garage's own record. */
+  /**
+   * Disconnected: the token and account choices gone; the account's ids kept
+   * for the garage's own record (a WhatsApp number's PIN is kept apart, in
+   * garage_whatsapp_pins, so connecting again can register it).
+   */
   async disconnect(id: string, now: Date, options: { wipeAccount?: boolean; errorCode?: string | null } = {}, executor: Executor = db) {
     await executor.execute(sql`
       UPDATE garage_channel_connections
-         SET status = 'disconnected', token_ciphertext = NULL, pin_ciphertext = NULL, account_choices = NULL,
+         SET status = 'disconnected', token_ciphertext = NULL, account_choices = NULL,
              disconnected_at = ${iso(now)}::timestamptz, updated_at = ${iso(now)}::timestamptz,
              last_error_code = ${options.errorCode ?? null}
              ${options.wipeAccount
                ? sql`, external_account_id = NULL, ig_username = NULL, client_business_id = NULL, waba_id = NULL,
-                    business_id = NULL, display_phone = NULL, verified_name = NULL, meta_user_id = NULL, templates = NULL`
+                    business_id = NULL, display_phone = NULL, verified_name = NULL, meta_user_id = NULL,
+                    meta_user_ids = NULL, templates = NULL`
                : sql``}
        WHERE id = ${id}
     `)
@@ -471,6 +517,58 @@ export const channelsRepository = {
 
   async purgeHandoffs(before: Date) {
     await db.execute(sql`DELETE FROM meta_connect_handoffs WHERE expires_at < ${iso(before)}::timestamptz`)
+    await db.execute(sql`DELETE FROM meta_connect_pending WHERE expires_at < ${iso(before)}::timestamptz`)
+  },
+
+  // ─── Logins finished at Meta, waiting for the garage's owner ───────────────
+
+  async createPending(input: { hash: string; channel: ChannelName; vendorId: string; userId: string; sealed: string; expiresAt: Date }) {
+    await db.execute(sql`
+      INSERT INTO meta_connect_pending (token_hash, channel, vendor_id, user_id, sealed, expires_at)
+      VALUES (${input.hash}, ${input.channel}, ${input.vendorId}, ${input.userId}, ${input.sealed},
+        ${iso(input.expiresAt)}::timestamptz)
+    `)
+  },
+
+  /**
+   * Use a pending login up, once, whoever asks: the caller then checks it is
+   * theirs. A second try, an expired one or another channel's gets null.
+   */
+  async consumePending(hash: string, channel: ChannelName, now: Date): Promise<{ vendorId: string; userId: string; sealed: string } | null> {
+    const rows = await db.execute<{ vendor_id: string; user_id: string; sealed: string }>(sql`
+      UPDATE meta_connect_pending SET used_at = ${iso(now)}::timestamptz
+       WHERE token_hash = ${hash} AND channel = ${channel} AND used_at IS NULL AND expires_at > ${iso(now)}::timestamptz
+      RETURNING vendor_id, user_id, sealed
+    `)
+    const row = Array.from(rows)[0]
+    return row ? { vendorId: row.vendor_id, userId: row.user_id, sealed: row.sealed } : null
+  },
+
+  // ─── A WhatsApp number's PIN ────────────────────────────────────────────────
+
+  /** The PIN this garage registered the number with (sealed), keeping the first one ever stored. */
+  async keepWhatsAppPin(vendorId: string, phoneNumberId: string, sealed: string): Promise<string> {
+    await db.execute(sql`
+      INSERT INTO garage_whatsapp_pins (vendor_id, phone_number_id, pin_ciphertext)
+      VALUES (${vendorId}, ${phoneNumberId}, ${sealed})
+      ON CONFLICT (vendor_id, phone_number_id) DO NOTHING
+    `)
+    return (await channelsRepository.whatsAppPin(vendorId, phoneNumberId)) ?? sealed
+  },
+
+  async whatsAppPin(vendorId: string, phoneNumberId: string): Promise<string | null> {
+    const rows = await db.execute<{ pin_ciphertext: string }>(sql`
+      SELECT pin_ciphertext FROM garage_whatsapp_pins WHERE vendor_id = ${vendorId} AND phone_number_id = ${phoneNumberId}
+    `)
+    return Array.from(rows)[0]?.pin_ciphertext ?? null
+  },
+
+  /** A PIN that no longer opens (a key gone): replaced by the new one. */
+  async replaceWhatsAppPin(vendorId: string, phoneNumberId: string, sealed: string) {
+    await db.execute(sql`
+      UPDATE garage_whatsapp_pins SET pin_ciphertext = ${sealed}
+       WHERE vendor_id = ${vendorId} AND phone_number_id = ${phoneNumberId}
+    `)
   },
 
   // ─── Meta's webhook inbox ───────────────────────────────────────────────────
@@ -485,8 +583,9 @@ export const channelsRepository = {
   },
 
   /**
-   * Claim an event to process: this one, or (id null) the oldest still to
-   * do. A claim older than 5 minutes is a run that died, and is taken over.
+   * Claim an event to process: this one (just received), or (id null) the
+   * oldest one due again. A claim older than 5 minutes is a run that died,
+   * and is taken over.
    */
   async claimEvent(id: string | null, now: Date): Promise<{ id: string; object: string; payload: unknown; receivedAt: Date; attempts: number } | null> {
     const stale = iso(new Date(now.getTime() - 5 * 60_000))
@@ -494,8 +593,9 @@ export const channelsRepository = {
       ? sql`SELECT id FROM meta_webhook_events WHERE id = ${id} AND processed_at IS NULL
               AND (claimed_at IS NULL OR claimed_at < ${stale}::timestamptz) FOR UPDATE SKIP LOCKED`
       : sql`SELECT id FROM meta_webhook_events WHERE processed_at IS NULL AND attempts < 10
+              AND next_attempt_at <= ${iso(now)}::timestamptz
               AND (claimed_at IS NULL OR claimed_at < ${stale}::timestamptz)
-              ORDER BY received_at LIMIT 1 FOR UPDATE SKIP LOCKED`
+              ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED`
     const rows = await db.execute<{ id: string; object: string; payload: unknown; received_at: string; attempts: number }>(sql`
       UPDATE meta_webhook_events SET claimed_at = ${iso(now)}::timestamptz, attempts = attempts + 1
        WHERE id = (${pick})
@@ -507,12 +607,37 @@ export const channelsRepository = {
       : null
   },
 
-  async finishEvent(id: string, now: Date, errorCode: string | null) {
+  /**
+   * Done, or not: a failure is tried again from `retryAt`; a run that
+   * stopped for time (`countAttempt` false) gives its attempt back.
+   */
+  async finishEvent(
+    id: string,
+    now: Date,
+    outcome: { errorCode: null } | { errorCode: string; retryAt: Date; countAttempt?: boolean }
+  ) {
     await db.execute(
-      errorCode
-        ? sql`UPDATE meta_webhook_events SET claimed_at = NULL, error_code = ${errorCode} WHERE id = ${id}`
-        : sql`UPDATE meta_webhook_events SET processed_at = ${iso(now)}::timestamptz, error_code = NULL WHERE id = ${id}`
+      outcome.errorCode === null
+        ? sql`UPDATE meta_webhook_events SET processed_at = ${iso(now)}::timestamptz, claimed_at = NULL, error_code = NULL WHERE id = ${id}`
+        : sql`UPDATE meta_webhook_events SET claimed_at = NULL, error_code = ${outcome.errorCode},
+                next_attempt_at = ${iso(outcome.retryAt)}::timestamptz
+                ${outcome.countAttempt === false ? sql`, attempts = GREATEST(attempts - 1, 0)` : sql``}
+               WHERE id = ${id}`
     )
+  },
+
+  /**
+   * A garage's events in Meta's inbox (a data deletion): Instagram's name
+   * the account in entry[].id, WhatsApp's the WABA.
+   */
+  async deleteEventsFor(tx: Executor, object: 'instagram' | 'whatsapp_business_account', entryId: string): Promise<number> {
+    const rows = await tx.execute<{ id: string }>(sql`
+      DELETE FROM meta_webhook_events WHERE object = ${object} AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(payload->'entry') = 'array' THEN payload->'entry' ELSE '[]'::jsonb END) AS e
+         WHERE e->>'id' = ${entryId})
+      RETURNING id
+    `)
+    return Array.from(rows).length
   },
 
   async countPendingEvents(): Promise<number> {
@@ -618,6 +743,27 @@ export const channelsRepository = {
     return Array.from(rows)[0]?.id ?? null
   },
 
+  /** A message already stored under Meta's id: whose, and whether the steps after it are done. */
+  async messageByExternal(
+    tx: Executor,
+    vendorId: string,
+    externalId: string
+  ): Promise<{ id: string; enquiryId: string; direction: 'in' | 'out'; handledAt: Date | null } | null> {
+    const rows = await tx.execute<{ id: string; enquiry_id: string; direction: 'in' | 'out'; handled_at: string | null }>(sql`
+      SELECT id, enquiry_id, direction, handled_at FROM garage_enquiry_messages
+       WHERE vendor_id = ${vendorId} AND external_id = ${externalId} LIMIT 1
+    `)
+    const row = Array.from(rows)[0]
+    return row ? { id: row.id, enquiryId: row.enquiry_id, direction: row.direction, handledAt: date(row.handled_at) } : null
+  },
+
+  /** The steps after a message in are done (a retried webhook skips it). */
+  async markHandled(messageId: string, now: Date) {
+    await db.execute(sql`
+      UPDATE garage_enquiry_messages SET handled_at = ${iso(now)}::timestamptz WHERE id = ${messageId} AND handled_at IS NULL
+    `)
+  },
+
   /** Whether Meta's id is already in this garage's threads. */
   async hasExternal(vendorId: string, externalId: string, executor: Executor = db): Promise<boolean> {
     const rows = await executor.execute<{ n: number | string }>(sql`
@@ -704,11 +850,47 @@ export const channelsRepository = {
     return row ? { enquiryId: row.enquiry_id } : null
   },
 
+  /**
+   * A status for a message Detlio doesn't know by that id yet (the webhook
+   * beat the send's answer): kept an hour, applied when the id is set.
+   */
+  async keepEarlyStatus(vendorId: string, externalId: string, status: string, errorCode: string | null, at: Date) {
+    await db.execute(sql`
+      INSERT INTO meta_early_statuses (vendor_id, external_id, status, error_code, status_at)
+      VALUES (${vendorId}, ${externalId}, ${status}, ${errorCode}, ${iso(at)}::timestamptz)
+      ON CONFLICT (vendor_id, external_id, status) DO NOTHING
+    `)
+  },
+
+  /** Statuses that came before the message's id was known, applied now (forward only; failed wins). */
+  async applyEarlyStatuses(tx: Executor, vendorId: string, externalId: string) {
+    const rows = await tx.execute<{ status: string; error_code: string | null; status_at: string }>(sql`
+      DELETE FROM meta_early_statuses WHERE vendor_id = ${vendorId} AND external_id = ${externalId}
+      RETURNING status, error_code, status_at
+    `)
+    const rank: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 }
+    const best = Array.from(rows).sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0))[0]
+    if (!best) return
+    await tx.execute(sql`
+      UPDATE garage_enquiry_messages SET status = ${best.status}, error_code = ${best.error_code},
+        status_at = ${iso(new Date(best.status_at))}::timestamptz
+       WHERE vendor_id = ${vendorId} AND external_id = ${externalId} AND direction = 'out'
+         AND (${best.status} = 'failed' OR (status <> 'failed' AND
+           (CASE status WHEN 'pending' THEN 0 WHEN 'sent' THEN 1 WHEN 'delivered' THEN 2 WHEN 'read' THEN 3 ELSE 0 END) <
+           (CASE ${best.status} WHEN 'sent' THEN 1 WHEN 'delivered' THEN 2 WHEN 'read' THEN 3 ELSE 0 END)))
+    `)
+  },
+
+  async purgeEarlyStatuses(before: Date) {
+    await db.execute(sql`DELETE FROM meta_early_statuses WHERE created_at < ${iso(before)}::timestamptz`)
+  },
+
   /** The thread as the AI and the window rules read it: the latest lines, oldest first. */
   async thread(vendorId: string, enquiryId: string, limit = 20): Promise<ThreadLine[]> {
     const rows = await db.execute<{ direction: 'in' | 'out'; kind: string; body: string; created_at: string }>(sql`
       SELECT direction, kind, body, created_at FROM garage_enquiry_messages
        WHERE vendor_id = ${vendorId} AND enquiry_id = ${enquiryId} AND channel <> 'note'
+         AND status NOT IN ('pending', 'failed')
        ORDER BY created_at DESC, id DESC LIMIT ${limit}
     `)
     return Array.from(rows)
@@ -769,11 +951,17 @@ export const channelsRepository = {
     return Array.from(rows)[0]?.id ?? null
   },
 
-  async messageByClientId(enquiryId: string, clientId: string) {
-    const rows = await db.execute<{ id: string }>(sql`
-      SELECT id FROM garage_enquiry_messages WHERE enquiry_id = ${enquiryId} AND client_id = ${clientId}
+  /** A person's reply by its clientId: where it got to. */
+  async messageByClientId(
+    enquiryId: string,
+    clientId: string,
+    executor: Executor = db
+  ): Promise<{ id: string; status: EnquiryMessageStatus; statusAt: Date | null; createdAt: Date } | null> {
+    const rows = await executor.execute<{ id: string; status: EnquiryMessageStatus; status_at: string | null; created_at: string }>(sql`
+      SELECT id, status, status_at, created_at FROM garage_enquiry_messages WHERE enquiry_id = ${enquiryId} AND client_id = ${clientId}
     `)
-    return Array.from(rows)[0] ?? null
+    const row = Array.from(rows)[0]
+    return row ? { id: row.id, status: row.status, statusAt: date(row.status_at), createdAt: new Date(row.created_at) } : null
   },
 
   /** The enquiry a pay link was sent from (its system line keeps the link's id). */
@@ -855,15 +1043,41 @@ export const channelsRepository = {
     `)
   },
 
-  /** Claim a send; null when it was claimed before (by this run or another). */
-  async claimSend(vendorId: string, enquiryId: string, key: EnquiryAutomationKey, ref: string, now: Date): Promise<string | null> {
-    const rows = await db.execute<{ id: string }>(sql`
-      INSERT INTO garage_enquiry_automation_sends (vendor_id, enquiry_id, key, ref, status, created_at, updated_at)
-      VALUES (${vendorId}, ${enquiryId}, ${key}, ${ref.slice(0, 128)}, 'claimed', ${iso(now)}::timestamptz, ${iso(now)}::timestamptz)
+  /**
+   * Claim a send (or record it skipped at once); null when it was claimed
+   * before (by this run or another). `textHash` names the words about to go.
+   */
+  async claimSend(
+    vendorId: string,
+    enquiryId: string,
+    key: EnquiryAutomationKey,
+    ref: string,
+    now: Date,
+    options: { status?: 'claimed' | 'skipped'; errorCode?: string | null; textHash?: string | null } = {},
+    executor: Executor = db
+  ): Promise<string | null> {
+    const rows = await executor.execute<{ id: string }>(sql`
+      INSERT INTO garage_enquiry_automation_sends (vendor_id, enquiry_id, key, ref, status, error_code, text_hash, created_at, updated_at)
+      VALUES (${vendorId}, ${enquiryId}, ${key}, ${ref.slice(0, 128)}, ${options.status ?? 'claimed'}, ${options.errorCode ?? null},
+        ${options.textHash ?? null}, ${iso(now)}::timestamptz, ${iso(now)}::timestamptz)
       ON CONFLICT (enquiry_id, key, ref) DO NOTHING
       RETURNING id
     `)
     return Array.from(rows)[0]?.id ?? null
+  },
+
+  /**
+   * An automatic message on its way or just sent with these words (an
+   * Instagram echo of it that beat Detlio's own record): its rule, or null.
+   */
+  async automationEcho(tx: Executor, enquiryId: string, textHash: string, since: Date): Promise<EnquiryAutomationKey | null> {
+    const rows = await tx.execute<{ key: EnquiryAutomationKey }>(sql`
+      SELECT key FROM garage_enquiry_automation_sends
+       WHERE enquiry_id = ${enquiryId} AND text_hash = ${textHash} AND status IN ('claimed', 'sent')
+         AND created_at >= ${iso(since)}::timestamptz
+       ORDER BY created_at DESC LIMIT 1
+    `)
+    return Array.from(rows)[0]?.key ?? null
   },
 
   async finishSend(id: string, status: 'sent' | 'skipped' | 'failed', now: Date, extra: { errorCode?: string | null; messageId?: string | null } = {}) {
@@ -873,12 +1087,16 @@ export const channelsRepository = {
     `)
   },
 
-  /** When automatic messages last went to this enquiry's contact: any capped rule's, and this rule's. */
-  async lastSends(enquiryId: string, key: EnquiryAutomationKey): Promise<{ anyCapped: Date | null; sameRule: Date | null }> {
-    const rows = await db.execute<{ any_capped: string | null; same_rule: string | null }>(sql`
+  /**
+   * When automatic messages last went (or are going: a claim not yet
+   * finished counts) to this enquiry's contact: any capped rule's, and this
+   * rule's. Read under lockAutomations, with the claim in the same step.
+   */
+  async lastSends(enquiryId: string, key: EnquiryAutomationKey, executor: Executor = db): Promise<{ anyCapped: Date | null; sameRule: Date | null }> {
+    const rows = await executor.execute<{ any_capped: string | null; same_rule: string | null }>(sql`
       SELECT max(created_at) FILTER (WHERE key NOT IN ('booking_confirmation', 'follow_up_nudge')) AS any_capped,
              max(created_at) FILTER (WHERE key = ${key}) AS same_rule
-        FROM garage_enquiry_automation_sends WHERE enquiry_id = ${enquiryId} AND status = 'sent'
+        FROM garage_enquiry_automation_sends WHERE enquiry_id = ${enquiryId} AND status IN ('claimed', 'sent')
     `)
     const row = Array.from(rows)[0]
     return { anyCapped: date(row?.any_capped), sameRule: date(row?.same_rule) }
@@ -904,9 +1122,11 @@ export const channelsRepository = {
          AND e.last_inbound_at > ${iso(new Date(now.getTime() - 24 * 3_600_000))}::timestamptz
          AND e.status IN (${inList(OPEN_STATUSES)})
          AND e.source IN ('instagram_dm', 'instagram_comment', 'whatsapp')
+         AND ${ON_CHANNEL} AND ${ruleOn('follow_up_nudge')} AND ${connectionIs(['connected', 'needs_reconnect'])}
          AND NOT EXISTS (
            SELECT 1 FROM garage_enquiry_messages o WHERE o.enquiry_id = e.id AND o.direction = 'out'
-              AND o.kind NOT IN ('system', 'auto') AND o.channel <> 'note' AND o.created_at >= e.last_inbound_at)
+              AND o.kind NOT IN ('system', 'auto') AND o.channel <> 'note' AND o.status IN ('sent', 'delivered', 'read')
+              AND o.created_at >= e.last_inbound_at)
          AND NOT EXISTS (
            SELECT 1 FROM garage_enquiry_automation_sends s WHERE s.enquiry_id = e.id AND s.key = 'follow_up_nudge'
               AND s.ref = to_char(e.last_inbound_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
@@ -927,8 +1147,10 @@ export const channelsRepository = {
         FROM garage_jobs j
         JOIN garage_enquiries e ON e.id = j.enquiry_id AND e.deleted_at IS NULL
         JOIN vendors v ON v.id = j.vendor_id AND v.deleted_at IS NULL AND v.enquiries_enabled
-       WHERE j.status = 'booked' AND j.scheduled_at >= ${iso(dayStart)}::timestamptz AND j.scheduled_at < ${iso(dayEnd)}::timestamptz
+       WHERE j.status = 'booked' AND j.enquiry_id IS NOT NULL
+         AND j.scheduled_at >= ${iso(dayStart)}::timestamptz AND j.scheduled_at < ${iso(dayEnd)}::timestamptz
          AND e.source IN ('instagram_dm', 'instagram_comment', 'whatsapp')
+         AND ${ON_CHANNEL} AND ${ruleOn('day_before_reminder')} AND ${connectionIs(['connected'])}
          AND NOT EXISTS (SELECT 1 FROM garage_enquiry_automation_sends s
               WHERE s.enquiry_id = e.id AND s.key = 'day_before_reminder' AND s.ref = j.id::text)
        ORDER BY j.scheduled_at LIMIT ${limit}
@@ -943,10 +1165,11 @@ export const channelsRepository = {
         FROM garage_jobs j
         JOIN garage_enquiries e ON e.id = j.enquiry_id AND e.deleted_at IS NULL
         JOIN vendors v ON v.id = j.vendor_id AND v.deleted_at IS NULL AND v.enquiries_enabled
-       WHERE j.status = 'done'
+       WHERE j.status = 'done' AND j.enquiry_id IS NOT NULL
          AND j.done_at <= ${iso(new Date(now.getTime() - 2 * 3_600_000))}::timestamptz
          AND j.done_at > ${iso(new Date(now.getTime() - 26 * 3_600_000))}::timestamptz
          AND e.source IN ('instagram_dm', 'instagram_comment', 'whatsapp')
+         AND ${ON_CHANNEL} AND ${ruleOn('thanks')} AND ${connectionIs(['connected'])}
          AND NOT EXISTS (SELECT 1 FROM garage_enquiry_automation_sends s
               WHERE s.enquiry_id = e.id AND s.key = 'thanks' AND s.ref = j.id::text)
        ORDER BY j.done_at LIMIT ${limit}
@@ -954,24 +1177,81 @@ export const channelsRepository = {
     return Array.from(rows).map((row) => ({ jobId: row.job_id, vendorId: row.vendor_id, enquiryId: row.enquiry_id }))
   },
 
-  /** A person's reply, claimed before it goes (unique per enquiry + clientId): the line's id, or null when already there. */
-  async claimOutbound(tx: Executor, data: ChannelMessageWrite): Promise<string | null> {
+  /**
+   * A person's reply, claimed before it goes (unique per enquiry + clientId)
+   * as a `pending` line: the line's id, or null when already there.
+   */
+  async claimOutbound(tx: Executor, data: ChannelMessageWrite & { status: 'pending' }): Promise<string | null> {
     return channelsRepository.addMessage(tx, data)
   },
 
-  /** Meta took it: its id on the line (an echo stored first with the same id is folded in). */
-  async confirmOutbound(tx: Executor, vendorId: string, id: string, externalId: string | null) {
-    if (!externalId) return
+  /** The same clientId again after it failed (or stuck pending): the line pending again, with these words. */
+  async reclaimOutbound(
+    tx: Executor,
+    id: string,
+    data: Pick<ChannelMessageWrite, 'body' | 'replyKind' | 'replyToCommentId' | 'sentByUserId' | 'at'>
+  ) {
     await tx.execute(sql`
-      DELETE FROM garage_enquiry_messages WHERE vendor_id = ${vendorId} AND external_id = ${externalId}
-         AND id <> ${id} AND direction = 'out' AND client_id IS NULL
+      UPDATE garage_enquiry_messages SET status = 'pending', error_code = NULL, body = ${data.body},
+        reply_kind = ${data.replyKind ?? null}, reply_to_comment_id = ${data.replyToCommentId ?? null},
+        sent_by_user_id = ${data.sentByUserId ?? null}, status_at = ${iso(data.at)}::timestamptz
+       WHERE id = ${id}
     `)
-    await tx.execute(sql`UPDATE garage_enquiry_messages SET external_id = ${externalId} WHERE id = ${id}`)
   },
 
-  /** Meta refused it: the claimed line goes, so the same clientId can try again. */
-  async dropOutbound(id: string) {
-    await db.execute(sql`DELETE FROM garage_enquiry_messages WHERE id = ${id}`)
+  /**
+   * Meta took it: sent, with its id (an echo stored first with the same id is
+   * folded in, and a WhatsApp status that came first applied).
+   */
+  async confirmOutbound(tx: Executor, vendorId: string, id: string, externalId: string | null, now: Date) {
+    if (externalId) {
+      await tx.execute(sql`
+        DELETE FROM garage_enquiry_messages WHERE vendor_id = ${vendorId} AND external_id = ${externalId}
+           AND id <> ${id} AND direction = 'out' AND client_id IS NULL
+      `)
+    }
+    await tx.execute(sql`
+      UPDATE garage_enquiry_messages SET status = 'sent', error_code = NULL, status_at = ${iso(now)}::timestamptz
+        ${externalId ? sql`, external_id = ${externalId}` : sql``}
+       WHERE id = ${id}
+    `)
+    if (externalId) await channelsRepository.applyEarlyStatuses(tx, vendorId, externalId)
+  },
+
+  /** Meta refused it (or couldn't be reached): the line stays, failed, and the same clientId may try again. */
+  async failOutbound(id: string, errorCode: string, now: Date) {
+    await db.execute(sql`
+      UPDATE garage_enquiry_messages SET status = 'failed', error_code = ${errorCode.slice(0, 64)},
+        status_at = ${iso(now)}::timestamptz
+       WHERE id = ${id} AND status = 'pending'
+    `)
+  },
+
+  /** Replies stuck pending (the run sending them died): failed, so the person sees it and can send again. */
+  async failStaleOutbound(before: Date, now: Date): Promise<number> {
+    const rows = await db.execute<{ id: string }>(sql`
+      UPDATE garage_enquiry_messages SET status = 'failed', error_code = 'stale', status_at = ${iso(now)}::timestamptz
+       WHERE status = 'pending' AND created_at < ${iso(before)}::timestamptz
+         AND coalesce(status_at, created_at) < ${iso(before)}::timestamptz
+      RETURNING id
+    `)
+    return Array.from(rows).length
+  },
+
+  // ─── The AI's reads per garage per hour ─────────────────────────────────────
+
+  /** One more read this hour for the garage: the count after it (the caller skips past the cap). */
+  async countAiRead(vendorId: string, hour: Date): Promise<number> {
+    const rows = await db.execute<{ reads: number | string }>(sql`
+      INSERT INTO garage_enquiry_ai_usage (vendor_id, hour, reads) VALUES (${vendorId}, ${iso(hour)}::timestamptz, 1)
+      ON CONFLICT (vendor_id, hour) DO UPDATE SET reads = garage_enquiry_ai_usage.reads + 1
+      RETURNING reads
+    `)
+    return num(Array.from(rows)[0]?.reads)
+  },
+
+  async purgeAiUsage(before: Date) {
+    await db.execute(sql`DELETE FROM garage_enquiry_ai_usage WHERE hour < ${iso(before)}::timestamptz`)
   },
 
   // ─── Admin: the pilot switch ────────────────────────────────────────────────
@@ -1034,15 +1314,32 @@ export const channelsRepository = {
 
   /**
    * A Meta data-deletion request for these connections: every message that
-   * came through or went out on the channel, the contact keys Meta gave, and
-   * the connection's token and account ids. The enquiries stay (what the
-   * garage typed itself: name, phone, car, notes), with no channel thread.
+   * came through or went out on the channel, the contact keys Meta gave, the
+   * connection's token and account ids, its pending logins and PINs, and
+   * Meta's webhook payloads for the account still in the inbox.
+   *
+   * Enquiries the channel made (Instagram's always; WhatsApp's with no
+   * person who typed them, created_by null) also lose the name, handle and
+   * phone Meta gave and what the AI wrote that nobody typed over. Enquiries a
+   * person typed in by hand keep everything they typed; only Meta's ids and
+   * the AI's reading go.
    */
   async deleteChannelData(connection: ConnectionRow, now: Date): Promise<number> {
     return db.transaction(async (tx) => {
       const deleted = await tx.execute<{ id: string }>(sql`
         DELETE FROM garage_enquiry_messages WHERE vendor_id = ${connection.vendorId} AND channel = ${connection.channel}
         RETURNING id
+      `)
+      const sources = connection.channel === 'instagram' ? ['instagram_dm', 'instagram_comment'] : ['whatsapp']
+      const channelBorn =
+        connection.channel === 'instagram' ? sql`true` : sql`(e.created_by IS NULL)`
+      await tx.execute(sql`
+        UPDATE garage_enquiries e SET
+          contact_name = NULL, handle = NULL, phone = NULL,
+          car = CASE WHEN e.car = e.ai_fields->>'car' THEN NULL ELSE e.car END,
+          service = CASE WHEN e.service = e.ai_fields->>'service' THEN NULL ELSE e.service END,
+          wanted = CASE WHEN e.wanted = e.ai_fields->>'wanted' THEN NULL ELSE e.wanted END
+         WHERE e.vendor_id = ${connection.vendorId} AND e.source IN (${inList(sources)}) AND ${channelBorn}
       `)
       await tx.execute(
         connection.channel === 'instagram'
@@ -1051,17 +1348,54 @@ export const channelsRepository = {
           : sql`UPDATE garage_enquiries SET wa_user_id = NULL, wa_id = NULL, ai_fields = NULL
                  WHERE vendor_id = ${connection.vendorId} AND source = 'whatsapp'`
       )
+      const entryId = connection.channel === 'instagram' ? connection.externalAccountId : connection.wabaId
+      if (entryId) {
+        await channelsRepository.deleteEventsFor(
+          tx,
+          connection.channel === 'instagram' ? 'instagram' : 'whatsapp_business_account',
+          entryId
+        )
+      }
+      await tx.execute(sql`
+        DELETE FROM meta_connect_pending WHERE vendor_id = ${connection.vendorId} AND channel = ${connection.channel}
+      `)
+      if (connection.channel === 'whatsapp') {
+        await tx.execute(sql`DELETE FROM garage_whatsapp_pins WHERE vendor_id = ${connection.vendorId}`)
+        await tx.execute(sql`DELETE FROM meta_early_statuses WHERE vendor_id = ${connection.vendorId}`)
+      }
       await channelsRepository.disconnect(connection.id, now, { wipeAccount: true, errorCode: 'data_deleted' }, tx)
       return Array.from(deleted).length
     })
   },
 
-  async recordDeletion(input: { code: string; app: ChannelName; userHash: string; connections: number; messages: number; now: Date }) {
+  /**
+   * A data-deletion or deauthorize request, as it went: completed when it
+   * matched a connection, else pending for ops (no connection had the id
+   * Meta named; the status page says pending).
+   */
+  async recordDeletion(input: {
+    code: string
+    app: ChannelName
+    kind: 'data_deletion' | 'deauthorize'
+    userHash: string
+    connections: number
+    messages: number
+    completed: boolean
+    now: Date
+  }) {
     await db.execute(sql`
-      INSERT INTO meta_data_deletions (confirmation_code, app, meta_user_hash, connections, messages_deleted, requested_at, completed_at)
-      VALUES (${input.code}, ${input.app}, ${input.userHash}, ${input.connections}, ${input.messages},
-        ${iso(input.now)}::timestamptz, ${iso(input.now)}::timestamptz)
+      INSERT INTO meta_data_deletions (confirmation_code, app, kind, meta_user_hash, connections, messages_deleted, requested_at, completed_at)
+      VALUES (${input.code}, ${input.app}, ${input.kind}, ${input.userHash}, ${input.connections}, ${input.messages},
+        ${iso(input.now)}::timestamptz, ${input.completed ? iso(input.now) : null}::timestamptz)
     `)
+  },
+
+  /** Meta's requests that matched nothing, for ops (the pending digest). */
+  async countPendingDeletions(): Promise<number> {
+    const rows = await db.execute<{ n: number | string }>(
+      sql`SELECT count(*) AS n FROM meta_data_deletions WHERE completed_at IS NULL`
+    )
+    return num(Array.from(rows)[0]?.n)
   },
 
   async deletion(code: string) {

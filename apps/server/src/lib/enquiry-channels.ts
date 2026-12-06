@@ -191,16 +191,27 @@ export const CONNECT_ERRORS = [
 ] as const
 export type ConnectError = (typeof CONNECT_ERRORS)[number]
 
-/** Where to send the garage after Instagram's login: the web page, or the app's deep link. */
+/**
+ * Where to send the garage after Instagram's login: the web page, or the
+ * app's deep link. A login that worked comes back as `ig=finish&pending=<id>`:
+ * nothing is connected until the garage's own signed-in owner posts that id
+ * to `/connect/instagram/finish` (a link forwarded to another garage's owner
+ * connects nothing).
+ */
 export function connectReturnUrl(
   target: ConnectReturn,
   vendorSiteUrl: string,
-  outcome: { ok: true; choose?: boolean } | { ok: false; error: ConnectError }
+  outcome: { ok: true; pending: string } | { ok: false; error: ConnectError }
 ): string {
-  const query = outcome.ok ? (outcome.choose ? 'ig=choose' : 'ig=ok') : `error=${outcome.error}`
+  const query = outcome.ok ? `ig=finish&pending=${encodeURIComponent(outcome.pending)}` : `error=${outcome.error}`
   return target === 'app'
     ? `detliogarages://book/enquiries/connect?${query}`
     : `${vendorSiteUrl}/book/enquiries/connect?${query}`
+}
+
+/** Where the WhatsApp connect page (opened from the app) sends the phone back to finish in the app. */
+export function whatsAppFinishAppUrl(pending: string): string {
+  return `detliogarages://book/enquiries/connect?wa=finish&pending=${encodeURIComponent(pending)}`
 }
 
 /** A connect error from Meta's answer during the Instagram login. */

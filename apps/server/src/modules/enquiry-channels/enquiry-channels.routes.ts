@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { env, isInstagramConfigured, isWhatsAppConfigured } from '../../lib/env.js'
 import {
@@ -17,6 +18,7 @@ import * as controller from './enquiry-channels.controller.js'
 import {
   adminEnquiriesSchema,
   automationsSchema,
+  connectFinishSchema,
   deletionCodeParamSchema,
   handoffSchema,
   instagramCallbackQuerySchema,
@@ -39,9 +41,11 @@ import {
  *
  *   GET    /channels                      seat   what's connected
  *   POST   /connect/instagram/start       owner  { return: web|app } → { url }
+ *   POST   /connect/instagram/finish      owner  { pending } (from ?ig=finish&pending=)
  *   POST   /connect/instagram/pick        owner  { accountId }
  *   POST   /connect/whatsapp/config       owner  → app, config, handoff
- *   POST   /connect/whatsapp/complete     owner  Embedded Signup's FINISH
+ *   POST   /connect/whatsapp/complete     owner  Embedded Signup's FINISH (signed in: connects)
+ *   POST   /connect/whatsapp/finish       owner  { pending } (the connect page's, opened from the app)
  *   POST   /channels/:channel/disconnect  owner
  *   GET    /automations                   owner
  *   PUT    /automations                   owner  { ai?, rules? }
@@ -59,6 +63,12 @@ const channelParam = zValidator('param', z.object({ channel: z.enum(['instagram'
 garageChannelRoutes.get('/channels', ...seat, controller.channels)
 garageChannelRoutes.post('/connect/instagram/start', ...owner, zValidator('json', instagramStartSchema), (c) =>
   controller.instagramStart(c, c.req.valid('json'))
+)
+garageChannelRoutes.post('/connect/instagram/finish', ...owner, zValidator('json', connectFinishSchema), (c) =>
+  controller.instagramFinish(c, c.req.valid('json').pending)
+)
+garageChannelRoutes.post('/connect/whatsapp/finish', ...owner, zValidator('json', connectFinishSchema), (c) =>
+  controller.whatsAppFinish(c, c.req.valid('json').pending)
 )
 garageChannelRoutes.post('/connect/instagram/pick', ...owner, zValidator('json', instagramPickSchema), (c) =>
   controller.instagramPick(c, c.req.valid('json').accountId)
@@ -93,14 +103,28 @@ garageChannelRoutes.post('/:id/draft', ...seat, enquiryAiRateLimiter, zValidator
  * app is set up (not tied to any garage's switch; each answer checks the
  * garage itself).
  *
- *   GET  /instagram/callback               the login's redirect URI
- *   POST /whatsapp/handoff                 { handoff } → the connect page's config
- *   POST /whatsapp/complete                FINISH from a page outside the app
+ *   GET  /instagram/callback               the login's redirect URI → ?ig=finish&pending=
+ *   POST /whatsapp/handoff                 { handoff } → the connect page's config + garage name
+ *   POST /whatsapp/complete                FINISH from a page outside the app → { pending, appUrl }
  *   POST /:app/deauthorize                 signed_request (app removed)
  *   POST /:app/data-deletion               signed_request → { url, confirmation_code }
  *   GET  /data-deletion/:code              the deletion's status
  */
 export const metaPublicRoutes = new Hono()
+
+/** Larger bodies are refused before they are read: 413 with a code. */
+function limit(maxSize: number, code: string) {
+  return bodyLimit({
+    maxSize,
+    onError: (c: Context) => c.json({ success: false, message: 'Payload too large', code }, 413),
+  })
+}
+
+/** Meta's webhook batches (up to 1,000 events) stay well under 2 MB. */
+export const META_WEBHOOK_MAX_BYTES = 2 * 1024 * 1024
+/** A signed_request is a few hundred bytes. */
+const META_CALLBACK_MAX_BYTES = 16 * 1024
+const callbackLimit = limit(META_CALLBACK_MAX_BYTES, 'META_CALLBACK_TOO_LARGE')
 
 metaPublicRoutes.get(
   '/instagram/callback',
@@ -108,20 +132,21 @@ metaPublicRoutes.get(
   zValidator('query', instagramCallbackQuerySchema),
   (c) => controller.instagramCallback(c, c.req.valid('query'))
 )
-metaPublicRoutes.post('/whatsapp/handoff', notFoundUnless(isWhatsAppConfigured), zValidator('json', handoffSchema), (c) =>
+metaPublicRoutes.post('/whatsapp/handoff', notFoundUnless(isWhatsAppConfigured), callbackLimit, zValidator('json', handoffSchema), (c) =>
   controller.whatsAppHandoff(c, c.req.valid('json').handoff)
 )
 metaPublicRoutes.post(
   '/whatsapp/complete',
   notFoundUnless(isWhatsAppConfigured),
+  callbackLimit,
   zValidator('json', whatsAppPublicCompleteSchema),
   (c) => controller.whatsAppCompletePublic(c, c.req.valid('json'))
 )
 const appOn = notFoundUnless(() => Boolean(env.igMetaAppSecret || env.waMetaAppSecret))
-metaPublicRoutes.post('/:app/deauthorize', appOn, zValidator('param', metaAppParamSchema), (c) =>
+metaPublicRoutes.post('/:app/deauthorize', appOn, callbackLimit, zValidator('param', metaAppParamSchema), (c) =>
   controller.deauthorize(c, c.req.valid('param').app)
 )
-metaPublicRoutes.post('/:app/data-deletion', appOn, zValidator('param', metaAppParamSchema), (c) =>
+metaPublicRoutes.post('/:app/data-deletion', appOn, callbackLimit, zValidator('param', metaAppParamSchema), (c) =>
   controller.dataDeletion(c, c.req.valid('param').app)
 )
 metaPublicRoutes.get('/data-deletion/:code', appOn, zValidator('param', deletionCodeParamSchema), (c) =>
@@ -135,7 +160,12 @@ metaPublicRoutes.get('/data-deletion/:code', appOn, zValidator('param', deletion
 export const metaWebhookRoutes = new Hono()
 
 metaWebhookRoutes.get('/', notFoundUnless(() => Boolean(env.metaWebhookVerifyToken)), controller.webhookVerify)
-metaWebhookRoutes.post('/', notFoundUnless(() => Boolean(env.igMetaAppSecret || env.waMetaAppSecret)), controller.webhookReceive)
+metaWebhookRoutes.post(
+  '/',
+  notFoundUnless(() => Boolean(env.igMetaAppSecret || env.waMetaAppSecret)),
+  limit(META_WEBHOOK_MAX_BYTES, 'META_WEBHOOK_TOO_LARGE'),
+  controller.webhookReceive
+)
 
 /**
  * Admin, mounted at the admin root: GET / PUT /admin/vendors/:vendorId/enquiries,

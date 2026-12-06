@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ChannelName, EnquiryAutomationKey, EnquiryReplyKind } from '../../db/schema.js'
 import { AppError } from '../../lib/errors.js'
 import { channelError, metaErrorTag, storedBody, type ChannelErrorView } from '../../lib/enquiry-channels.js'
@@ -45,6 +46,21 @@ export function whatsAppTo(facts: Pick<ChannelEnquiryFacts, 'waId' | 'waUserId' 
   if (facts.waUserId) return { userId: facts.waUserId }
   return null
 }
+
+/**
+ * SHA-256 of the words of a message as stored, spaces folded: an automatic
+ * message's claim keeps it, so Instagram's echo of the send (which can come
+ * before Detlio records it) is known for what it is.
+ */
+export function textHash(text: string): string {
+  return createHash('sha256').update(storedBody(text).replace(/\s+/g, ' ')).digest('hex')
+}
+
+/** A reply claimed this long ago and still pending is taken as failed (the run sending it died). */
+export const OUTBOUND_STALE_MS = 5 * 60 * 1000
+
+/** How long after its claim an automatic message's echo is still recognised. */
+export const AUTOMATION_ECHO_WINDOW_MS = 10 * 60 * 1000
 
 /** What channelError() reads as "the token is gone": the garage connects again. */
 const tokenGone = () => new MetaError('token', 401, 190, null, 'OAuthException')
@@ -100,7 +116,6 @@ export async function sendOnChannel(
   }
 }
 
-
 /**
  * The sent line on the thread. Its echo (Instagram sends one back for every
  * message) may have been stored first: then that row becomes this one.
@@ -141,6 +156,8 @@ export async function recordSent(input: {
       ...fields,
     })
     if (!id && input.messageId) id = await repo.adoptEcho(tx, connection.vendorId, input.messageId, fields)
+    // A WhatsApp status for it may have come before Meta's answer did.
+    if (input.messageId) await repo.applyEarlyStatuses(tx, connection.vendorId, input.messageId)
     if (input.byPerson) await repo.touchOutbound(tx, input.enquiryId, now)
     else await repo.touchLastMessage(tx, input.enquiryId, now)
     return id

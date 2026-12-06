@@ -36,18 +36,70 @@ export const ENQUIRY_AI_LIMITS = {
 // ─── Redaction ───────────────────────────────────────────────────────────────
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+// An address written out to dodge filters: "ravi at gmail dot com",
+// "ravi(at)gmail(dot)com", "ravi [at] gmail . in".
+const AT_WORD = String.raw`(?:\s*(?:\(at\)|\[at\])\s*|\s+at\s+)`
+const DOT_WORD = String.raw`(?:\s*(?:\(dot\)|\[dot\]|\.)\s*|\s+dot\s+)`
+const SPELLED_EMAIL = new RegExp(
+  String.raw`\b[A-Za-z0-9._%+-]+${AT_WORD}[A-Za-z0-9-]+(?:${DOT_WORD}[A-Za-z0-9-]+)*${DOT_WORD}(?:com|in|net|org|co|io|me|info|biz|edu)\b`,
+  'gi'
+)
 // A link, without the punctuation that ends the sentence it is in.
 const URL_RE = /\b(?:https?:\/\/|www\.)\S*[^\s.,!?;:)'"]/gi
 const HANDLE = /(^|[^A-Za-z0-9._])@[A-Za-z0-9._]{2,30}/g
-// Six or more digits, with spaces, dashes, dots or brackets between, and an
-// optional + in front: phones (+91 98400 12345), and anything like them.
-const PHONEISH = /\+?\d[\d\s().-]{4,}\d/g
-// "my name is X" takes the next word whatever its case; "I am X" only a
-// capitalised one ("I am Ravi", not "I am looking").
-const NAME_SAID = /\b(my name is|name is|en peru|en per|peru)\s+([\p{L}]+)(\s+[A-Z][a-z]+)?/giu
-const NAME_INTRO = /\b([Tt]his is|[Ii] am|[Ii]'m|[Nn]aan)\s+([A-Z][a-z]+)(\s+[A-Z][a-z]+)?/g
+// Digits with anything a number is written with between them (spaces,
+// dashes, dots, brackets, slashes, commas, underscores) and an optional +
+// in front: phones (+91 98400 12345, 98400/12345, 98400_12345), and anything
+// like them. Judged by how many digits and what joins them (phoneLike).
+const NUMBERISH = /\+?\d[\d\s()./,_-]{4,}\d/g
+// "my name is X" takes the next word whatever its case.
+const NAME_SAID = /\b(my name is|name is|en peru|en per|peru)\s+([\p{L}]+)(\s+\p{L}+)?/giu
+// "I am X" / "this is X": a capitalised X always ("I am Ravi"); a lowercase
+// one ("i am ravi") unless it is an ordinary word ("i am looking").
+const NAME_INTRO = /\b(this is|i am|i'm|im|naan)\s+([\p{L}]+)(\s+\p{L}+)?/giu
+const NOT_NAMES = new Set([
+  'a', 'an', 'the', 'here', 'there', 'from', 'in', 'at', 'on', 'near', 'not', 'also', 'just', 'still', 'very', 'so',
+  'ok', 'okay', 'fine', 'good', 'interested', 'available', 'free', 'busy', 'ready', 'sorry', 'new', 'sure', 'happy',
+  'glad', 'done', 'back', 'outside', 'inside', 'home', 'owner', 'customer', 'regarding', 'about', 'your', 'you', 'it',
+  'that', 'this', 'what', 'how', 'to', 'for', 'with', 'and', 'or', 'but', 'too', 'only', 'really', 'already', 'planning',
+  'unable', 'able', 'waiting', 'looking', 'asking', 'going', 'coming', 'calling', 'writing', 'messaging', 'texting',
+  'bringing', 'driving', 'enquiring', 'inquiring', 'trying', 'thinking', 'wondering', 'having', 'getting', 'using',
+  'confused', 'tired', 'late', 'early', 'nearby', 'close', 'far', 'staying', 'living', 'travelling', 'traveling',
+  'satisfied', 'disappointed', 'shifting', 'moving', 'selling', 'buying', 'hoping', 'expecting', 'checking',
+])
+
+/** The word after a name: dropped when it is a capitalised surname ("Ravi Kumar"), kept otherwise ("Ravi from"). */
+const keepUnlessSurname = (more: string | undefined) =>
+  more && /^\s+\p{Lu}\p{Ll}+$/u.test(more) && !NOT_NAMES.has(more.trim().toLowerCase()) ? '' : (more ?? '')
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Every decimal digit as its ASCII digit: Tamil ௯, Devanagari ९, fullwidth ９,
+ * mathematical 𝟗… become 9, so a number written in any script is still
+ * seen (and taken out) as one.
+ */
+export function asciiDigits(text: string): string {
+  return text.replace(/\p{Nd}/gu, (digit) => {
+    if (digit >= '0' && digit <= '9') return digit
+    const folded = digit.normalize('NFKC')
+    if (/^[0-9]$/.test(folded)) return folded
+    // Unicode keeps each script's digits as a run of ten from its zero.
+    const cp = digit.codePointAt(0)!
+    let zero = cp
+    while (zero > cp - 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero -= 1
+    return String((cp - zero) % 10)
+  })
+}
+
+/** Whether a run of digits reads as a phone number rather than a price, a year or a date. */
+function phoneLike(match: string): boolean {
+  const digits = match.replace(/\D/g, '').length
+  if (digits >= 10) return true
+  // Six to nine digits only when written the way a phone is (spaces,
+  // dashes, dots, brackets), not "2,50,000", "12/12/2026" or "2021, 1500".
+  return digits >= 6 && !/[/,_]/.test(match)
+}
 
 /**
  * The text with contact details and known names taken out. `names` are the
@@ -55,13 +107,20 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * each word of three letters or more is replaced wherever it stands alone.
  */
 export function redact(text: string, names: ReadonlyArray<string | null | undefined> = []): string {
-  let out = text
+  let out = asciiDigits(text)
     .replace(EMAIL, '[email]')
+    .replace(SPELLED_EMAIL, '[email]')
     .replace(URL_RE, '[link]')
     .replace(HANDLE, (_all, before: string) => `${before}[handle]`)
-    .replace(PHONEISH, (match) => (match.replace(/\D/g, '').length >= 6 ? '[phone]' : match))
-    .replace(NAME_SAID, (_all, phrase: string) => `${phrase} [name]`)
-    .replace(NAME_INTRO, (_all, phrase: string) => `${phrase} [name]`)
+    .replace(NUMBERISH, (match) => (phoneLike(match) ? '[phone]' : match))
+    .replace(NAME_SAID, (_all, phrase: string, _word: string, more: string | undefined) => `${phrase} [name]${keepUnlessSurname(more)}`)
+    .replace(NAME_INTRO, (all: string, phrase: string, word: string, more: string | undefined) => {
+      const capitalised = /^\p{Lu}/u.test(word)
+      const lower = word.toLowerCase()
+      if (NOT_NAMES.has(lower)) return all
+      if (!capitalised && (/(?:ing|ed|ly)$/.test(lower) || word.length < 3)) return all
+      return `${phrase} [name]${keepUnlessSurname(more)}`
+    })
   const words = new Set<string>()
   for (const name of names) {
     for (const word of (name ?? '').split(/[\s._@]+/)) {

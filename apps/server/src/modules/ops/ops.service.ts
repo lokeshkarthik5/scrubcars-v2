@@ -15,6 +15,7 @@ import { giftsService } from '../gifts/gifts.service.js'
 import { couponsService } from '../coupons/coupons.service.js'
 import { enquiriesService } from '../enquiries/enquiries.service.js'
 import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
+import { errInfo } from '../enquiry-channels/enquiry-channels.meta.js'
 import { guaranteeService } from '../guarantee/guarantee.service.js'
 import { leadsService } from '../leads/leads.service.js'
 import { payoutsService } from '../payouts/payouts.service.js'
@@ -268,7 +269,7 @@ export const opsService = {
     const enquiryChannels = await channelHooks
       .sweep({ dryRun: options.dryRun })
       .catch((err: unknown) => {
-        log.error({ err }, 'ops:enquiry_channels_sweep_failed')
+        log.error(errInfo(err), 'ops:enquiry_channels_sweep_failed')
         return { error: true as const }
       })
     const giftCodeAttemptsPurged = options.dryRun

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { TextRequest } from './ai.js'
 import {
   FAKE_DRAFT_START,
+  asciiDigits,
   dayNamed,
   draftReply,
   enquiryReadingSchema,
@@ -29,6 +30,40 @@ describe('redaction: what reaches OpenAI', () => {
 
   test('short numbers (prices, years) stay', () => {
     expect(redact('Creta 2021, budget 1500')).toBe('Creta 2021, budget 1500')
+  })
+
+  test('phones split any way, and in any script', () => {
+    expect(redact('call 98400/12345 or 98400,12345 or 98400_12345')).toBe('call [phone] or [phone] or [phone]')
+    expect(redact('no: 98 400 123 45 or 984.001.2345')).toBe('no: [phone] or [phone]')
+    expect(redact('ph 9840 0123')).toBe('ph [phone]')
+    // Tamil, Devanagari and fullwidth digits are numbers too.
+    expect(redact('call ௯௮௪௦௦௧௨௩௪௫')).toBe('call [phone]')
+    expect(redact('call ९८४०० १२३४५')).toBe('call [phone]')
+    expect(redact('call ９８４００１２３４５')).toBe('call [phone]')
+    expect(asciiDigits('௯ ९ ９ 𝟗 9')).toBe('9 9 9 9 9')
+  })
+
+  test('prices, dates and years written with commas or slashes stay', () => {
+    expect(redact('budget 2,50,000 by 12/12/2026')).toBe('budget 2,50,000 by 12/12/2026')
+    expect(redact('Creta 2021, 1500 km')).toBe('Creta 2021, 1500 km')
+  })
+
+  test('names said in lowercase', () => {
+    expect(redact('hi i am ravi, price?')).toBe('hi i am [name], price?')
+    expect(redact("i'm suresh from velachery")).toBe("i'm [name] from velachery")
+    expect(redact('my name is ravi kumar')).toBe('my name is [name] kumar')
+    expect(redact('this is karthik')).toBe('this is [name]')
+    expect(redact('i am looking for a wash, i am interested, i am from anna nagar')).toBe(
+      'i am looking for a wash, i am interested, i am from anna nagar'
+    )
+    expect(redact('I am Ravi Kumar from Adyar')).toBe('I am [name] from Adyar')
+  })
+
+  test('emails spelled out to dodge filters', () => {
+    expect(redact('mail ravi at gmail dot com')).toBe('mail [email]')
+    expect(redact('ravi.k(at)yahoo(dot)co(dot)in thanks')).toBe('[email] thanks')
+    expect(redact('ravi [at] outlook . com')).toBe('[email]')
+    expect(redact('I am at home, look at gmail later')).toBe('I am at home, look at gmail later')
   })
 })
 

@@ -42,6 +42,16 @@ export async function instagramStart(c: GarageContext, input: InstagramStartInpu
   return ok(c, channelsService.instagramStart(viewer(c), input))
 }
 
+export async function instagramFinish(c: GarageContext, pending: string) {
+  noStore(c)
+  return ok(c, await channelsService.instagramFinish(viewer(c), pending))
+}
+
+export async function whatsAppFinish(c: GarageContext, pending: string) {
+  noStore(c)
+  return ok(c, await channelsService.whatsAppFinish(viewer(c), pending))
+}
+
 export async function instagramPick(c: GarageContext, accountId: string) {
   noStore(c)
   return ok(c, await channelsService.instagramPick(viewer(c), accountId))
@@ -143,8 +153,9 @@ export function webhookVerify(c: Context) {
 }
 
 export async function webhookReceive(c: Context) {
-  // The exact bytes Meta signed: read before anything parses them.
-  const raw = await c.req.text()
+  // The exact bytes Meta signed (bodyLimit has capped them): checked before
+  // anything decodes or parses them.
+  const raw = Buffer.from(await c.req.arrayBuffer())
   return c.json(await ingestService.receive(raw, c.req.header('x-hub-signature-256')))
 }
 

@@ -5849,6 +5849,9 @@ export const garageJobs = pgTable(
     ),
     check('garage_jobs_holds_slot_check', sql`not ${table.holdsDetlioSlot} or ${table.durationMins} is not null`),
     index('garage_jobs_vendor_holds_slot_idx').on(table.vendorId, table.scheduledAt).where(sql`${table.holdsDetlioSlot}`),
+    // Enquiries' reminder and thanks sweeps (0089).
+    index('garage_jobs_enquiry_scheduled_idx').on(table.scheduledAt).where(sql`${table.enquiryId} is not null`),
+    index('garage_jobs_enquiry_done_idx').on(table.doneAt).where(sql`${table.enquiryId} is not null`),
   ]
 )
 
@@ -6457,7 +6460,8 @@ export const garageEnquiryMessages = pgTable(
     externalId: varchar('external_id', { length: 255 }),
     sentByUserId: uuid('sent_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     automationKey: varchar('automation_key', { length: 64 }),
-    status: text('status').$type<'received' | 'sent' | 'delivered' | 'read' | 'failed'>().default('sent').notNull(),
+    // 'pending' (0089): a reply claimed but not yet taken by Meta.
+    status: text('status').$type<EnquiryMessageStatus>().default('sent').notNull(),
     errorCode: varchar('error_code', { length: 64 }),
     // Meta's extras (0089): the comment and post an Instagram comment was
     // on; the comment a private or public reply answers, and which it was;
@@ -6470,9 +6474,13 @@ export const garageEnquiryMessages = pgTable(
     statusAt: timestamp('status_at', { withTimezone: true }),
     payLinkId: varchar('pay_link_id', { length: 32 }),
     clientId: varchar('client_id', { length: 64 }),
+    // When the steps after a message in (push, AI read, automations) finished;
+    // a retried webhook redoes what is still owed (0089).
+    handledAt: timestamp('handled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    index('garage_enquiry_messages_pending_idx').on(table.createdAt).where(sql`${table.status} = 'pending'`),
     index('garage_enquiry_messages_reply_to_idx')
       .on(table.vendorId, table.replyToCommentId, table.replyKind)
       .where(sql`${table.replyToCommentId} is not null`),
@@ -6496,7 +6504,7 @@ export const garageEnquiryMessages = pgTable(
     ),
     check(
       'garage_enquiry_messages_status_check',
-      sql`${table.status} in ('received', 'sent', 'delivered', 'read', 'failed')`
+      sql`${table.status} in ('received', 'pending', 'sent', 'delivered', 'read', 'failed')`
     ),
     check('garage_enquiry_messages_body_check', sql`char_length(btrim(${table.body})) between 1 and 4096`),
   ]
@@ -6505,6 +6513,7 @@ export const garageEnquiryMessages = pgTable(
 // ─── Enquiries, part B: Instagram and WhatsApp (0089) ───────────────────────
 
 export type EnquiryReplyKind = 'dm' | 'private_reply' | 'public_reply' | 'template'
+export type EnquiryMessageStatus = 'received' | 'pending' | 'sent' | 'delivered' | 'read' | 'failed'
 export type ChannelName = 'instagram' | 'whatsapp'
 export type ChannelStatus = 'choosing' | 'connected' | 'needs_reconnect' | 'disconnected'
 export type EnquiryAutomationKey =
@@ -6548,8 +6557,10 @@ export const garageChannelConnections = pgTable(
     onBusinessApp: boolean('on_business_app'),
     platformType: varchar('platform_type', { length: 32 }),
     metaUserId: varchar('meta_user_id', { length: 64 }),
+    // Every id Meta may name this person by in a deauthorize or data-deletion
+    // callback (/me, debug_token's user_id).
+    metaUserIds: text('meta_user_ids').array(),
     tokenCiphertext: text('token_ciphertext'),
-    pinCiphertext: text('pin_ciphertext'),
     templates: jsonb('templates').$type<Record<string, ChannelTemplateState>>(),
     connectedBy: uuid('connected_by').references(() => users.id, { onDelete: 'set null' }),
     connectedAt: timestamp('connected_at', { withTimezone: true }),
@@ -6564,9 +6575,7 @@ export const garageChannelConnections = pgTable(
     uniqueIndex('garage_channel_connections_account_key')
       .on(table.channel, table.externalAccountId)
       .where(sql`${table.status} <> 'disconnected' and ${table.externalAccountId} is not null`),
-    index('garage_channel_connections_meta_user_idx')
-      .on(table.metaUserId)
-      .where(sql`${table.metaUserId} is not null`),
+    index('garage_channel_connections_meta_users_idx').using('gin', table.metaUserIds),
     index('garage_channel_connections_waba_idx').on(table.wabaId).where(sql`${table.wabaId} is not null`),
     check('garage_channel_connections_channel_check', sql`${table.channel} in ('instagram', 'whatsapp')`),
     check(
@@ -6575,7 +6584,7 @@ export const garageChannelConnections = pgTable(
     ),
     check(
       'garage_channel_connections_live_check',
-      sql`(${table.status} = 'disconnected' and ${table.tokenCiphertext} is null and ${table.pinCiphertext} is null)
+      sql`(${table.status} = 'disconnected' and ${table.tokenCiphertext} is null)
         or (${table.status} = 'choosing' and ${table.tokenCiphertext} is not null and ${table.accountChoices} is not null)
         or (${table.status} in ('connected', 'needs_reconnect') and ${table.tokenCiphertext} is not null and ${table.externalAccountId} is not null)`
     ),
@@ -6596,12 +6605,14 @@ export const metaWebhookEvents = pgTable(
     signatureVerified: boolean('signature_verified').notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    // When the sweep may try it again (backoff after a failure).
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
     processedAt: timestamp('processed_at', { withTimezone: true }),
     attempts: integer('attempts').default(0).notNull(),
     errorCode: varchar('error_code', { length: 64 }),
   },
   (table) => [
-    index('meta_webhook_events_pending_idx').on(table.receivedAt).where(sql`${table.processedAt} is null`),
+    index('meta_webhook_events_pending_idx').on(table.nextAttemptAt).where(sql`${table.processedAt} is null`),
     index('meta_webhook_events_processed_idx').on(table.processedAt).where(sql`${table.processedAt} is not null`),
     check('meta_webhook_events_object_check', sql`${table.object} in ('instagram', 'whatsapp_business_account')`),
     check('meta_webhook_events_signed_check', sql`${table.signatureVerified}`),
@@ -6633,6 +6644,86 @@ export const metaConnectHandoffs = pgTable(
   ]
 )
 
+/**
+ * A login finished at Meta but not yet claimed (0089): the sealed token and
+ * choices under a one-time id, 15 minutes, finished only by the signed-in
+ * owner of the garage that started it.
+ */
+export const metaConnectPending = pgTable(
+  'meta_connect_pending',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    channel: text('channel').$type<ChannelName>().notNull(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sealed: text('sealed').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('meta_connect_pending_token_hash_key').on(table.tokenHash),
+    index('meta_connect_pending_vendor_idx').on(table.vendorId, table.channel),
+    check('meta_connect_pending_channel_check', sql`${table.channel} in ('instagram', 'whatsapp')`),
+    check('meta_connect_pending_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/** The PIN Detlio registered a WhatsApp number with, sealed; kept across disconnects (0089). */
+export const garageWhatsappPins = pgTable(
+  'garage_whatsapp_pins',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    phoneNumberId: varchar('phone_number_id', { length: 64 }).notNull(),
+    pinCiphertext: text('pin_ciphertext').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ name: 'garage_whatsapp_pins_pkey', columns: [table.vendorId, table.phoneNumberId] })]
+)
+
+/** A WhatsApp delivery status that came before Detlio knew the message's id (0089). */
+export const metaEarlyStatuses = pgTable(
+  'meta_early_statuses',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    externalId: varchar('external_id', { length: 255 }).notNull(),
+    status: text('status').$type<'sent' | 'delivered' | 'read' | 'failed'>().notNull(),
+    errorCode: varchar('error_code', { length: 64 }),
+    statusAt: timestamp('status_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'meta_early_statuses_pkey', columns: [table.vendorId, table.externalId, table.status] }),
+    index('meta_early_statuses_created_idx').on(table.createdAt),
+    check('meta_early_statuses_status_check', sql`${table.status} in ('sent', 'delivered', 'read', 'failed')`),
+  ]
+)
+
+/** The AI's reads of channel messages per garage per hour (the cap, 0089). */
+export const garageEnquiryAiUsage = pgTable(
+  'garage_enquiry_ai_usage',
+  {
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    hour: timestamp('hour', { withTimezone: true }).notNull(),
+    reads: integer('reads').default(0).notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'garage_enquiry_ai_usage_pkey', columns: [table.vendorId, table.hour] }),
+    check('garage_enquiry_ai_usage_reads_check', sql`${table.reads} >= 0`),
+  ]
+)
+
 /** Meta's data-deletion requests and what became of them (0089). */
 export const metaDataDeletions = pgTable(
   'meta_data_deletions',
@@ -6640,6 +6731,7 @@ export const metaDataDeletions = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     confirmationCode: varchar('confirmation_code', { length: 40 }).notNull(),
     app: text('app').$type<ChannelName>().notNull(),
+    kind: text('kind').$type<'data_deletion' | 'deauthorize'>().default('data_deletion').notNull(),
     metaUserHash: varchar('meta_user_hash', { length: 64 }).notNull(),
     connections: integer('connections').default(0).notNull(),
     messagesDeleted: integer('messages_deleted').default(0).notNull(),
@@ -6648,7 +6740,9 @@ export const metaDataDeletions = pgTable(
   },
   (table) => [
     uniqueIndex('meta_data_deletions_code_key').on(table.confirmationCode),
+    index('meta_data_deletions_pending_idx').on(table.requestedAt).where(sql`${table.completedAt} is null`),
     check('meta_data_deletions_app_check', sql`${table.app} in ('instagram', 'whatsapp')`),
+    check('meta_data_deletions_kind_check', sql`${table.kind} in ('data_deletion', 'deauthorize')`),
   ]
 )
 
@@ -6696,6 +6790,8 @@ export const garageEnquiryAutomationSends = pgTable(
     status: text('status').$type<'claimed' | 'sent' | 'skipped' | 'failed'>().default('claimed').notNull(),
     errorCode: varchar('error_code', { length: 64 }),
     messageId: uuid('message_id').references(() => garageEnquiryMessages.id, { onDelete: 'set null' }),
+    // SHA-256 of the words sent (an early Instagram echo of it is recognised).
+    textHash: varchar('text_hash', { length: 64 }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
