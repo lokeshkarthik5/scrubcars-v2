@@ -3,7 +3,9 @@
  * (Instagram through the fake's login, Meta's refusals in plain words), a
  * DM arriving in the inbox with its Instagram mark, the enquiry's thread,
  * the reply box (Send on Instagram into the fake's outbox, "Suggest a
- * reply", the window closing), the reconnect banner, Automatic replies,
+ * reply", the window closing, a refused reply's Try again), WhatsApp's
+ * handoff page and the finish on the signed-in screen (the B1 security
+ * fix), the reconnect banner, Automatic replies,
  * the four tabs on one line at 375px, and the admin's pilot switch.
  *
  * CHANNELS_UI's garages (ids 8800–8899), both in the Enquiries pilot, used
@@ -49,7 +51,8 @@ async function channels(api: APIRequestContext) {
 
 /**
  * The inbox garage's Instagram, connected through the login with the page's
- * own cookies (the start URL, the fake's dialog, the API's callback): the
+ * own cookies (the start URL, the fake's dialog, the API's callback, then the
+ * owner's own finish with the callback's `pending`, as the page does): the
  * tests that start from a DM need an account, whichever ran first.
  */
 async function instagramAccount(api: APIRequestContext): Promise<string> {
@@ -65,7 +68,17 @@ async function instagramAccount(api: APIRequestContext): Promise<string> {
   const back = await api.get(toCallback.headers()['location']!, {
     maxRedirects: 0,
   })
-  expect(back.headers()['location']).toContain('ig=ok')
+  const location = new URL(back.headers()['location']!)
+  expect(location.pathname).toBe('/book/enquiries/connect')
+  expect(location.searchParams.get('ig')).toBe('finish')
+  const pending = location.searchParams.get('pending')!
+  expect(pending).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  await data(
+    await api.post(`${API}${BASE}/connect/instagram/finish`, {
+      headers: AT,
+      data: { pending },
+    })
+  )
   const after = await channels(api)
   expect(after.instagram.status).toBe('connected')
   return after.instagram.account.id
@@ -229,6 +242,108 @@ test.describe('Enquiries part B in the garage portal (owner)', () => {
         'The reply goes from your own Instagram. Customers never see Detlio in the chat.'
       )
     ).toBeVisible()
+  })
+
+  test('a reply Meta refuses stays on the thread as failed; Try again resends it on the same line', async ({
+    page,
+    request,
+  }) => {
+    const s = stamp()
+    const { id, from } = await dmEnquiry(page, `Free on Friday? ${s}`)
+    await page.goto(`/book/enquiries/${id}`)
+    const box = page.getByTestId('reply-box')
+    // The fake refuses a message with [fail-rate] in it, as Meta does when too many go at once.
+    const refused = `Friday 10:00 works [fail-rate] ${s}`
+    await box.getByRole('textbox', { name: 'Reply' }).fill(refused)
+    await box.getByRole('button', { name: 'Send on Instagram' }).click()
+    const line = page.getByTestId('thread-line').filter({ hasText: s })
+    const failed = line.filter({ hasText: 'Friday 10:00' })
+    await expect(failed).toHaveCount(1)
+    await expect(failed).toContainText('Not delivered')
+    const retry = failed.getByRole('button', { name: 'Try again' })
+    await expect(retry).toBeVisible()
+    expect(await outbox(request, from)).toHaveLength(0)
+
+    // Meta lets it through now (the fake goes by the words, so the words lose the marker).
+    await sql`
+      update garage_enquiry_messages set body = ${`Friday 10:00 works ${s}`}
+       where enquiry_id = ${id} and direction = 'out'`
+    await page.reload()
+    await failed.getByRole('button', { name: 'Try again' }).click()
+    await expect(toast(page, /^Sent$/)).toBeVisible()
+    await expect(failed).toHaveCount(1)
+    await expect(failed.getByRole('button', { name: 'Try again' })).toHaveCount(
+      0
+    )
+    await expect(failed).not.toContainText('Not delivered')
+    await expect
+      .poll(async () =>
+        (await outbox(request, from)).map((entry) => entry.text)
+      )
+      .toEqual([`Friday 10:00 works ${s}`])
+    const lines = await sql<{ n: number }[]>`
+      select count(*)::int as n from garage_enquiry_messages
+       where enquiry_id = ${id} and direction = 'out'`
+    expect(lines[0]?.n).toBe(1)
+  })
+
+  test('WhatsApp from the phone: the handoff page names the garage; the signed-in screen finishes it once', async ({
+    page,
+    request,
+  }) => {
+    const api = page.context().request
+    const config = await data<{ handoff: string; connectUrl: string }>(
+      await api.post(`${API}${BASE}/connect/whatsapp/config`, { headers: AT })
+    )
+    await page.goto(
+      `/book/enquiries/connect/whatsapp?handoff=${config.handoff}`
+    )
+    await expect(page.getByTestId('handoff-garage')).toHaveText(
+      `Connecting WhatsApp to ${INBOX.garage.name}`
+    )
+    // Continue waits on Facebook's SDK, which never loads here: the steps say what it does.
+    await expect(
+      page.getByText('Tap Continue and sign in with Facebook')
+    ).toBeVisible()
+
+    // Meta's window (Facebook's SDK) can't run here: its answer goes straight to the API.
+    const waba = `1088${stamp()}`
+    const kept = await data<{ pending: string; appUrl: string }>(
+      await request.post(`${API}/api/v1/meta/whatsapp/complete`, {
+        data: {
+          handoff: config.handoff,
+          code: `wa-${stamp()}`,
+          waba_id: waba,
+          phone_number_id: (BigInt(waba) + 1n).toString(),
+          event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',
+        },
+      })
+    )
+    expect(kept.appUrl).toBe(
+      `detliogarages://book/enquiries/connect?wa=finish&pending=${kept.pending}`
+    )
+
+    // The app's link, opened where the owner is signed in, finishes it; the address is cleared.
+    await page.goto(`/book/enquiries/connect?wa=finish&pending=${kept.pending}`)
+    await expect(toast(page, 'WhatsApp connected')).toBeVisible()
+    await expect(page).toHaveURL(/\/book\/enquiries\/connect$/)
+    const card = page.getByRole('region', { name: 'WhatsApp Business' })
+    await expect(card).toHaveAttribute('data-status', 'connected')
+
+    // The same link again is spent: said plainly.
+    await page.goto(`/book/enquiries/connect?wa=finish&pending=${kept.pending}`)
+    const refusal = page.getByTestId('connect-error')
+    await expect(refusal).toContainText('WhatsApp wasn’t connected')
+    await expect(refusal).toContainText(
+      'That took too long — tap Connect again.'
+    )
+    await expect(page).toHaveURL(/\/book\/enquiries\/connect$/)
+
+    await data(
+      await api.post(`${API}${BASE}/channels/whatsapp/disconnect`, {
+        headers: AT,
+      })
+    )
   })
 
   test('24 hours after their last message the box closes, with Open Instagram', async ({
