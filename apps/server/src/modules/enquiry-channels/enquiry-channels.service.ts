@@ -592,7 +592,8 @@ export const channelsService = {
     if (!lastCustomer) throw new AppError(409, 'There’s no message from them to answer yet.', 'ENQUIRY_NOTHING_TO_ANSWER')
     const services = (await repo.services(viewer.vendorId)).map((service) => ({
       name: service.name,
-      priceRupees: service.price,
+      // "700.00" → "700", "749.50" → "749.50": the AI repeats what it's given.
+      priceRupees: String(service.price).replace(/\.00$/, ''),
       durationMins: service.durationMins,
     }))
     let freeTimes: { day: string; times: string[] } | null = null

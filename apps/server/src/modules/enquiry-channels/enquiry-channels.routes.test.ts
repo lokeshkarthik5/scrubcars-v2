@@ -1478,7 +1478,7 @@ describe('the AI draft', () => {
     const enquiry = enquiryFor('IGSID-14')
     const res = await call('POST', `/${enquiry.id}/draft`, 'operator')
     expect(res.status).toBe(200)
-    expect(res.body.data.draft).toStartWith('Thanks for your message! Foam wash is ₹500.00.')
+    expect(res.body.data.draft).toStartWith('Thanks for your message! Foam wash is ₹500.')
     expect(await outbox('IGSID-14')).toHaveLength(0)
     garages[GARAGE]!.aiEnabled = false
     expect((await call('POST', `/${enquiry.id}/draft`, 'operator')).body.code).toBe('ENQUIRY_AI_OFF')
