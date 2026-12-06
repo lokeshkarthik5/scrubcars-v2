@@ -2798,3 +2798,30 @@ export const CHANNELS = {
     igAccount: '17841487000000020',
   },
 } as const
+
+/**
+ * Enquiries part B's screens (0089; ids 8800–8899, phones 90000088xx): the
+ * garage portal's Connect, inbox, enquiry, reply box and Automatic replies,
+ * and the admin's pilot switch, by specs/vendors/enquiries-channels-ui.spec.ts
+ * alone. Two garages of their own, both in the Enquiries pilot:
+ *
+ *   inbox  open 00:00–23:59 every day, an owner and an operator seat; its
+ *          Instagram is connected by the spec through the fake's login
+ *   pilot  an owner seat; the spec switches its pilot off and on again in
+ *          the admin, and nothing else uses it
+ */
+export const CHANNELS_UI = {
+  // Shillong: far from every other fixture (CHANNELS is in Guwahati, ~100 km).
+  pin: { lat: 25.57, lng: 91.88 },
+  inbox: {
+    owner: { id: id(8800), phone: '9000008800', name: 'Inbox Owner Nila' },
+    operator: { id: id(8801), phone: '9000008801', name: 'Inbox Staff Ravi' },
+    garage: { id: id(8810), name: 'Reply Room Car Care' },
+    wash: { id: id(8820), name: 'Reply Room Foam Wash', price: '700.00', durationMins: 60 },
+  },
+  pilot: {
+    owner: { id: id(8802), phone: '9000008802', name: 'Pilot Owner Dev' },
+    garage: { id: id(8811), name: 'Pilot Switch Garage' },
+    wash: { id: id(8821), name: 'Pilot Switch Wash', price: '500.00', durationMins: 45 },
+  },
+} as const

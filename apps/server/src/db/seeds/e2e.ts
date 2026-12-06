@@ -158,6 +158,7 @@ import {
   PHOTO_ORDER,
   ENQUIRIES,
   CHANNELS,
+  CHANNELS_UI,
   OWN_LINK,
 } from './e2e-ids.js'
 import { hashPassword } from '../../lib/passwords.js'
@@ -4831,6 +4832,8 @@ async function main() {
   await seedOwnLinkRows()
   console.log('[e2e-seed] enquiry channels…')
   await seedChannelRows()
+  console.log('[e2e-seed] enquiry channels screens…')
+  await seedChannelUiRows()
   console.log('[e2e-seed] done')
   process.exit(0)
 }
@@ -5414,6 +5417,47 @@ async function seedChannelRows() {
   await db.insert(services).values(
     shops.map((shop) => ({
       id: shop.wash.id, vendorId: shop.garage.id, name: shop.wash.name, description: 'An enquiry channels fixture service.',
+      category: 'car_wash' as const, pricingType: 'flat' as const, price: shop.wash.price,
+      durationMins: shop.wash.durationMins, isActive: true,
+    }))
+  )
+}
+
+/**
+ * Enquiries part B's screens (CHANNELS_UI, ids 8800–8899, phones
+ * 90000088xx): see CHANNELS_UI in e2e-ids.ts. Two garages in the Enquiries
+ * pilot, open round the clock: one with an owner and an operator seat for
+ * the portal's screens, one whose pilot the admin switches.
+ */
+async function seedChannelUiRows() {
+  const C = CHANNELS_UI
+  const shops = [C.inbox, C.pilot]
+  await db.insert(users).values([
+    ...shops.map((shop) => ({
+      id: shop.owner.id, name: shop.owner.name, phone: shop.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const,
+    })),
+    { id: C.inbox.operator.id, name: C.inbox.operator.name, phone: C.inbox.operator.phone, isCustomer: false,
+      isVendorOwner: false, phoneVerified: true, status: 'active' as const },
+  ])
+  await db.insert(vendors).values(
+    shops.map((shop, i) => ({
+      id: shop.garage.id, ownerId: shop.owner.id, businessName: shop.garage.name, phone: shop.owner.phone,
+      address: `88${i}, Reply Road, Shillong`, city: 'Shillong', pincode: '793001',
+      lat: C.pin.lat + i * 0.01, lng: C.pin.lng, geoSource: 'map_pin' as const, geoConfirmedAt: now,
+      vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 2, slotIntervalMins: 30,
+      status: 'active' as const, isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(30),
+      enquiriesEnabled: true,
+    }))
+  )
+  await db.insert(userMemberMapping).values([
+    ...shops.map((shop) => ({ vendorId: shop.garage.id, userId: shop.owner.id, role: 'vendor_admin' as const, status: 'active' as const })),
+    { vendorId: C.inbox.garage.id, userId: C.inbox.operator.id, role: 'vendor_operator' as const, status: 'active' as const },
+  ])
+  await db.insert(vendorWorkingHours).values(shops.flatMap((shop) => hoursFor(shop.garage.id, '00:00:00', '23:59:00')))
+  await db.insert(services).values(
+    shops.map((shop) => ({
+      id: shop.wash.id, vendorId: shop.garage.id, name: shop.wash.name, description: 'An enquiry screens fixture service.',
       category: 'car_wash' as const, pricingType: 'flat' as const, price: shop.wash.price,
       durationMins: shop.wash.durationMins, isActive: true,
     }))
