@@ -2,19 +2,28 @@ import { describe, expect, test } from 'bun:test';
 
 import { compactCount, connectReturnFromParams, connectReturnFromUrl, contactFiles, isShareExtensionLink, sharePrefill, shareStep } from './enquiry-channels-view';
 
-describe("coming back from Instagram's login", () => {
+const PENDING = 'p'.repeat(20) + '_-' + 'A1'.repeat(10) + 'z'; // 43 characters
+
+describe('coming back to the Connect screen', () => {
   test('from the deep link the router opened', () => {
-    expect(connectReturnFromParams({ ig: 'ok' })).toEqual({ kind: 'connected' });
-    expect(connectReturnFromParams({ ig: ['choose'] })).toEqual({ kind: 'choose' });
+    expect(PENDING).toHaveLength(43);
+    expect(connectReturnFromParams({ ig: 'finish', pending: PENDING })).toEqual({ kind: 'finish', channel: 'instagram', pending: PENDING });
+    expect(connectReturnFromParams({ wa: ['finish'], pending: [PENDING] })).toEqual({ kind: 'finish', channel: 'whatsapp', pending: PENDING });
     expect(connectReturnFromParams({ error: 'ig_messages_off' })).toEqual({ kind: 'error', error: 'ig_messages_off' });
     expect(connectReturnFromParams({ error: 'something_new' })).toEqual({ kind: 'error', error: 'ig_failed' });
-    expect(connectReturnFromParams({ pending: 'pend_12345678' })).toEqual({ kind: 'pending', pendingId: 'pend_12345678' });
+    // The old answers, and a pending id that is not one, are nothing.
+    expect(connectReturnFromParams({ ig: 'ok' })).toBeNull();
+    expect(connectReturnFromParams({ ig: 'choose' })).toBeNull();
+    expect(connectReturnFromParams({ ig: 'finish', pending: 'pend_12345678' })).toBeNull();
+    expect(connectReturnFromParams({ ig: 'finish' })).toBeNull();
     expect(connectReturnFromParams({})).toBeNull();
   });
 
   test('from the address the login browser closed on', () => {
-    expect(connectReturnFromUrl('detliogarages://book/enquiries/connect?ig=ok')).toEqual({ kind: 'connected' });
+    expect(connectReturnFromUrl(`detliogarages://book/enquiries/connect?ig=finish&pending=${PENDING}`)).toEqual({ kind: 'finish', channel: 'instagram', pending: PENDING });
+    expect(connectReturnFromUrl(`detliogarages://book/enquiries/connect?wa=finish&pending=${PENDING}`)).toEqual({ kind: 'finish', channel: 'whatsapp', pending: PENDING });
     expect(connectReturnFromUrl('detliogarages://book/enquiries/connect?error=ig_not_professional')).toEqual({ kind: 'error', error: 'ig_not_professional' });
+    expect(connectReturnFromUrl('detliogarages://book/enquiries/connect?ig=ok')).toBeNull();
     expect(connectReturnFromUrl('detliogarages://book/enquiries/connect')).toBeNull();
     expect(connectReturnFromUrl('not a url')).toBeNull();
     expect(connectReturnFromUrl(null)).toBeNull();

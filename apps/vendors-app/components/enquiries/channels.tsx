@@ -22,7 +22,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Edge, Recessed, RedButton } from '@repo/native-ui/finish';
-import { IconAlertTriangle, IconCheck, IconClock, IconSend, IconSparkles } from '@repo/native-ui/icons';
+import { IconAlertTriangle, IconCheck, IconClock, IconRefresh, IconSend, IconSparkles } from '@repo/native-ui/icons';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -138,6 +138,13 @@ function Ticks({ status }: { status: string }) {
   const delivery = deliveryOf(status);
   if (!delivery || delivery === 'failed') return null;
   const label = t(DELIVERY_WORDS[delivery]);
+  if (delivery === 'sending') {
+    return (
+      <T size={11} color={QUIETER}>
+        {label}
+      </T>
+    );
+  }
   const color = delivery === 'read' ? '#5AB2FF' : QUIETER;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label}>
@@ -151,9 +158,24 @@ function Ticks({ status }: { status: string }) {
  * right with who sent it and its ticks; an automatic reply, a public reply or a team note
  * labelled; a failed one in red with why. System lines stay quiet lines in the middle.
  */
-export function ChannelLine({ message, at, onChannel }: { message: EnquiryMessage; at: string; onChannel: boolean }) {
+export function ChannelLine({
+  message,
+  at,
+  onChannel,
+  enquiryId,
+  channel,
+}: {
+  message: EnquiryMessage;
+  at: string;
+  onChannel: boolean;
+  /** With the channel: a refused reply gets Try again (the same clientId, the same line). */
+  enquiryId?: string;
+  channel?: Channel;
+}) {
   const t = useT();
   const styles = useStyles();
+  const channelError = useChannelError();
+  const reply = useReplyToEnquiry();
   if (message.kind === 'system') {
     return (
       <T size={12} color={QUIETER} align="center" style={styles.system}>
@@ -192,6 +214,24 @@ export function ChannelLine({ message, at, onChannel }: { message: EnquiryMessag
             {`${t(DELIVERY_WORDS.failed)}: ${t(failureWords(message.errorCode))}`}
           </T>
         </View>
+      ) : null}
+      {failed && enquiryId && channel && message.retryClientId && message.replyKind !== 'public_reply' ? (
+        <RaisedButton
+          label={reply.isPending ? t('Sending…') : t('Try again')}
+          height={44}
+          radius={12}
+          icon={<IconRefresh size={15} color="#D4D4DA" />}
+          disabled={reply.isPending}
+          onPress={() =>
+            reply.mutate(
+              { id: enquiryId, text: message.body, clientId: message.retryClientId! },
+              {
+                onSuccess: () => toast.success(t('Sent')),
+                onError: (error) => toast.error(channelError(error, channel, t("Couldn't send it. Try again."))),
+              }
+            )
+          }
+        />
       ) : null}
     </View>
   );

@@ -4,15 +4,20 @@ import { sharedToPrefill } from '@repo/core/vcard';
 
 /**
  * Enquiries part B's rules on the phone that are not drawing (0089): coming back from Instagram's
- * login, and "Share to Detlio". Pure, so they are tested here; the reading of `?ig=` itself is
- * core's readConnectReturn, the same one the web's Connect page uses.
+ * login or the WhatsApp page, and "Share to Detlio". Pure, so they are tested here; the reading of
+ * `?ig=` / `?wa=` itself is core's readConnectReturn, the same one the web's Connect page uses.
  */
 
 const one = (value: string | string[] | undefined | null): string | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null));
 
-/** What the Connect screen was sent back with, from the route's params (the app's deep link). */
-export function connectReturnFromParams(params: { ig?: string | string[]; error?: string | string[]; pending?: string | string[] }): ConnectReturnState | null {
-  return readConnectReturn({ ig: one(params.ig), error: one(params.error), pending: one(params.pending) });
+type ReturnParams = { ig?: string | string[]; wa?: string | string[]; error?: string | string[]; pending?: string | string[] };
+
+/**
+ * What the Connect screen was sent back with, from the route's params (the app's deep link):
+ * `?ig=finish&pending=` from Instagram's login, `?wa=finish&pending=` from the WhatsApp page.
+ */
+export function connectReturnFromParams(params: ReturnParams): ConnectReturnState | null {
+  return readConnectReturn({ ig: one(params.ig), wa: one(params.wa), error: one(params.error), pending: one(params.pending) });
 }
 
 /**
@@ -23,7 +28,7 @@ export function connectReturnFromUrl(url: string | null | undefined): ConnectRet
   if (!url) return null;
   try {
     const query = new URL(url).searchParams;
-    return readConnectReturn({ ig: query.get('ig'), error: query.get('error'), pending: query.get('pending') });
+    return readConnectReturn({ ig: query.get('ig'), wa: query.get('wa'), error: query.get('error'), pending: query.get('pending') });
   } catch {
     return null;
   }

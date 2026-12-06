@@ -169,7 +169,7 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
       <View accessibilityLabel={t('Notes and history')} style={styles.thread}>
         {enquiry.note ? <Bubble side="in" body={enquiry.note} meta={t('Note when added')} /> : null}
         {messages.map((message) =>
-          channel ? <ChannelLine key={message.id} message={message} at={when(message.createdAt, now)} onChannel /> : <Line key={message.id} message={message} now={now} />
+          channel ? <ChannelLine key={message.id} message={message} at={when(message.createdAt, now)} onChannel enquiryId={enquiry.id} channel={channel.name} /> : <Line key={message.id} message={message} now={now} />
         )}
         {!enquiry.note && messages.length === 0 ? (
           <T size={12.5} color={QUIETER} align="center">

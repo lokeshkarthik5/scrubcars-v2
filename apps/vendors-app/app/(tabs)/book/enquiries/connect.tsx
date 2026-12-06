@@ -7,7 +7,7 @@ import {
   useStartInstagramConnect,
   useWhatsAppSignupConfig,
 } from '@repo/core/api/hooks/use-enquiry-channels';
-import { CONNECT_ERROR_WORDS } from '@repo/core/enquiry-channels';
+import { channelErrorWords, CONNECT_ERROR_WORDS } from '@repo/core/enquiry-channels';
 import { sinceWords } from '@repo/core/enquiries';
 import { useT } from '@repo/core/i18n';
 import * as WebBrowser from 'expo-web-browser';
@@ -39,8 +39,9 @@ const INSTAGRAM_RETURN = `${APP_SCHEME}://book/enquiries/connect`;
  * Connect your accounts (E7; the web's app/book/enquiries/connect/page.tsx): Instagram through
  * Meta's Instagram login in the phone's sign-in browser, which comes back to this screen;
  * WhatsApp Business through Embedded Signup, which runs only on a web page, so the app opens the
- * garage website's WhatsApp page (a one-time handoff in its link) in the phone's browser and reads
- * the new status when the garage comes back. The owner connects and disconnects; a staff seat
+ * garage website's WhatsApp page (a one-time handoff in its link) in the phone's browser, and that
+ * page's "Open the Detlio app" comes back here with `?wa=finish&pending=`. Either way this screen
+ * finishes the connection (lib/enquiry-connect.ts). The owner connects and disconnects; a staff seat
  * sees how each one stands.
  */
 function ConnectScreen() {
@@ -64,11 +65,22 @@ function ConnectScreen() {
   useEffect(() => {
     if (back.state?.kind !== 'connected' || toasted.current === back.state) return;
     toasted.current = back.state;
-    toast.success(t('Instagram connected'));
+    toast.success(back.state.channel === 'instagram' ? t('Instagram connected') : t('WhatsApp connected'));
     void refetch();
   }, [back.state, refetch, t]);
 
-  const error = back.state?.kind === 'error' ? CONNECT_ERROR_WORDS[back.state.error] : null;
+  const error =
+    back.state?.kind === 'error'
+      ? { title: t(CONNECT_ERROR_WORDS[back.state.error].title), body: t(CONNECT_ERROR_WORDS[back.state.error].body) }
+      : back.state?.kind === 'refused'
+        ? {
+            title: t('{name} wasn’t connected', { name: back.state.channel === 'instagram' ? 'Instagram' : 'WhatsApp' }),
+            body: (() => {
+              const words = channelErrorWords(back.state.code, back.state.channel);
+              return words ? t(words) : t('Try again in a minute.');
+            })(),
+          }
+        : null;
 
   return (
     <EnquiryScreen>
@@ -82,10 +94,10 @@ function ConnectScreen() {
           <IconAlertTriangle size={20} color="#F5A524" />
           <View style={styles.flex}>
             <T variant="t3" weight={600}>
-              {t(error.title)}
+              {error.title}
             </T>
             <T size={12.5} lh={17} color={QUIET}>
-              {t(error.body)}
+              {error.body}
             </T>
           </View>
           <PressScale accessibilityRole="button" accessibilityLabel={t('OK')} onPress={back.dismiss} style={styles.ok}>
