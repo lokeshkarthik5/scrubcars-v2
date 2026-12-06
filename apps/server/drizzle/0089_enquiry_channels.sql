@@ -26,8 +26,24 @@
 --                                  garage app open the WhatsApp connect page in
 --                                  the phone's browser without a sign-in
 --                                  there (only its SHA-256 is kept)
---   meta_data_deletions            Meta's data-deletion requests and what
---                                  became of them (the status page)
+--   meta_connect_pending           a login finished at Meta but not yet
+--                                  claimed: the sealed token and choices,
+--                                  kept 15 minutes under a one-time id (its
+--                                  SHA-256 only) until the garage's own
+--                                  signed-in owner finishes it, so a link
+--                                  forwarded to another garage connects
+--                                  nothing
+--   garage_whatsapp_pins           the 6-digit PIN Detlio registered a
+--                                  number with (sealed), kept across
+--                                  disconnects so connecting again reuses it
+--   meta_early_statuses            a WhatsApp delivery status that came
+--                                  before Detlio knew the message's id,
+--                                  applied when it does (kept an hour)
+--   garage_enquiry_ai_usage        AI reads per garage per hour (the cap)
+--   meta_data_deletions            Meta's data-deletion and deauthorize
+--                                  requests and what became of them (the
+--                                  status page); one that matched no
+--                                  connection stays pending for ops
 --   garage_enquiry_automations     a garage's automatic replies: on/off, its
 --                                  own words, settings (no row: the default)
 --   garage_enquiry_automation_sends
@@ -71,11 +87,14 @@ CREATE TABLE IF NOT EXISTS "garage_channel_connections" (
   "verified_name" varchar(120),
   "on_business_app" boolean,
   "platform_type" varchar(32),
-  -- Who signed in at Meta (the deauthorize and data-deletion callbacks name them).
+  -- Who signed in at Meta: /me's id. The deauthorize and data-deletion
+  -- callbacks name a person by their app-scoped id, which may differ, so every
+  -- id Detlio could learn for them (/me, debug_token's user_id) is in
+  -- meta_user_ids and a callback matches any.
   "meta_user_id" varchar(64),
+  "meta_user_ids" text[],
   -- v1.<key id>.<iv>.<tag>.<ciphertext>, lib/token-crypto.ts.
   "token_ciphertext" text,
-  "pin_ciphertext" text,
   -- WhatsApp utility templates: name → { status, category, id }.
   "templates" jsonb,
   "connected_by" uuid,
@@ -96,7 +115,7 @@ CREATE TABLE IF NOT EXISTS "garage_channel_connections" (
     CHECK ("status" IN ('choosing', 'connected', 'needs_reconnect', 'disconnected')),
   -- A live connection has its account and its token; a disconnected one keeps neither.
   CONSTRAINT "garage_channel_connections_live_check" CHECK (
-    ("status" = 'disconnected' AND "token_ciphertext" IS NULL AND "pin_ciphertext" IS NULL)
+    ("status" = 'disconnected' AND "token_ciphertext" IS NULL)
     OR ("status" = 'choosing' AND "token_ciphertext" IS NOT NULL AND "account_choices" IS NOT NULL)
     OR ("status" IN ('connected', 'needs_reconnect') AND "token_ciphertext" IS NOT NULL AND "external_account_id" IS NOT NULL)),
   CONSTRAINT "garage_channel_connections_whatsapp_check"
@@ -112,8 +131,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS "garage_channel_connections_account_key"
   WHERE "status" <> 'disconnected' AND "external_account_id" IS NOT NULL;--> statement-breakpoint
 
 -- The deauthorize and data-deletion callbacks find a person's connections.
-CREATE INDEX IF NOT EXISTS "garage_channel_connections_meta_user_idx"
-  ON "garage_channel_connections" ("meta_user_id") WHERE "meta_user_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "garage_channel_connections_meta_users_idx"
+  ON "garage_channel_connections" USING gin ("meta_user_ids");--> statement-breakpoint
+
+-- ─── A WhatsApp number's registration PIN, kept across disconnects ──────────
+
+-- A number registered for the Cloud API (not coexistence) gets two-step
+-- verification with this PIN; registering again needs the same PIN, so a
+-- disconnect keeps it. Sealed (lib/token-crypto.ts) for this garage and number.
+CREATE TABLE IF NOT EXISTS "garage_whatsapp_pins" (
+  "vendor_id" uuid NOT NULL,
+  "phone_number_id" varchar(64) NOT NULL,
+  "pin_ciphertext" text NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT "garage_whatsapp_pins_pkey" PRIMARY KEY ("vendor_id", "phone_number_id"),
+  CONSTRAINT "garage_whatsapp_pins_vendor_id_vendors_id_fk"
+    FOREIGN KEY ("vendor_id") REFERENCES "public"."vendors"("id")
+    ON DELETE cascade ON UPDATE no action
+);--> statement-breakpoint
 
 -- WhatsApp's account_update and template webhooks name the WABA.
 CREATE INDEX IF NOT EXISTS "garage_channel_connections_waba_idx"
@@ -129,6 +164,9 @@ CREATE TABLE IF NOT EXISTS "meta_webhook_events" (
   "received_at" timestamp with time zone DEFAULT now() NOT NULL,
   -- Set while one run works on it; another run takes it over after 5 minutes.
   "claimed_at" timestamp with time zone,
+  -- When the sweep may try it again: 1, 2, 4… minutes after each failure, at
+  -- most an hour.
+  "next_attempt_at" timestamp with time zone DEFAULT now() NOT NULL,
   "processed_at" timestamp with time zone,
   "attempts" integer DEFAULT 0 NOT NULL,
   "error_code" varchar(64),
@@ -137,9 +175,9 @@ CREATE TABLE IF NOT EXISTS "meta_webhook_events" (
   CONSTRAINT "meta_webhook_events_attempts_check" CHECK ("attempts" >= 0)
 );--> statement-breakpoint
 
--- The retry sweep: what is still to do, oldest first.
+-- The retry sweep: what is still to do and due, soonest first.
 CREATE INDEX IF NOT EXISTS "meta_webhook_events_pending_idx"
-  ON "meta_webhook_events" ("received_at") WHERE "processed_at" IS NULL;--> statement-breakpoint
+  ON "meta_webhook_events" ("next_attempt_at") WHERE "processed_at" IS NULL;--> statement-breakpoint
 
 -- The clean-up of processed ones.
 CREATE INDEX IF NOT EXISTS "meta_webhook_events_processed_idx"
@@ -170,23 +208,62 @@ CREATE TABLE IF NOT EXISTS "meta_connect_handoffs" (
 CREATE UNIQUE INDEX IF NOT EXISTS "meta_connect_handoffs_token_hash_key"
   ON "meta_connect_handoffs" ("token_hash");--> statement-breakpoint
 
+-- ─── A login finished at Meta, waiting for the garage's own owner ───────────
+
+CREATE TABLE IF NOT EXISTS "meta_connect_pending" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  -- SHA-256 of the one-time id the browser or app carries, hex.
+  "token_hash" varchar(64) NOT NULL,
+  "channel" text NOT NULL,
+  -- The garage and owner who started the login: only their session finishes it.
+  "vendor_id" uuid NOT NULL,
+  "user_id" uuid NOT NULL,
+  -- The token, Meta's ids and the account choices, sealed for this garage.
+  "sealed" text NOT NULL,
+  "expires_at" timestamp with time zone NOT NULL,
+  "used_at" timestamp with time zone,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT "meta_connect_pending_vendor_id_vendors_id_fk"
+    FOREIGN KEY ("vendor_id") REFERENCES "public"."vendors"("id")
+    ON DELETE cascade ON UPDATE no action,
+  CONSTRAINT "meta_connect_pending_user_id_users_id_fk"
+    FOREIGN KEY ("user_id") REFERENCES "public"."users"("id")
+    ON DELETE cascade ON UPDATE no action,
+  CONSTRAINT "meta_connect_pending_channel_check" CHECK ("channel" IN ('instagram', 'whatsapp')),
+  CONSTRAINT "meta_connect_pending_hash_check" CHECK ("token_hash" ~ '^[0-9a-f]{64}$')
+);--> statement-breakpoint
+
+CREATE UNIQUE INDEX IF NOT EXISTS "meta_connect_pending_token_hash_key"
+  ON "meta_connect_pending" ("token_hash");--> statement-breakpoint
+
+CREATE INDEX IF NOT EXISTS "meta_connect_pending_vendor_idx"
+  ON "meta_connect_pending" ("vendor_id", "channel");--> statement-breakpoint
+
 -- ─── Meta's data-deletion requests ──────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS "meta_data_deletions" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "confirmation_code" varchar(40) NOT NULL,
   "app" text NOT NULL,
+  -- data_deletion, or deauthorize (the app removed).
+  "kind" text DEFAULT 'data_deletion' NOT NULL,
   -- SHA-256 of Meta's user id, hex: enough to answer the status page.
   "meta_user_hash" varchar(64) NOT NULL,
   "connections" integer DEFAULT 0 NOT NULL,
   "messages_deleted" integer DEFAULT 0 NOT NULL,
   "requested_at" timestamp with time zone DEFAULT now() NOT NULL,
+  -- Null while pending: no connection matched the person Meta named, and ops
+  -- must look (the pending digest counts these).
   "completed_at" timestamp with time zone,
-  CONSTRAINT "meta_data_deletions_app_check" CHECK ("app" IN ('instagram', 'whatsapp'))
+  CONSTRAINT "meta_data_deletions_app_check" CHECK ("app" IN ('instagram', 'whatsapp')),
+  CONSTRAINT "meta_data_deletions_kind_check" CHECK ("kind" IN ('data_deletion', 'deauthorize'))
 );--> statement-breakpoint
 
 CREATE UNIQUE INDEX IF NOT EXISTS "meta_data_deletions_code_key"
   ON "meta_data_deletions" ("confirmation_code");--> statement-breakpoint
+
+CREATE INDEX IF NOT EXISTS "meta_data_deletions_pending_idx"
+  ON "meta_data_deletions" ("requested_at") WHERE "completed_at" IS NULL;--> statement-breakpoint
 
 -- ─── Automatic replies ──────────────────────────────────────────────────────
 
@@ -221,6 +298,9 @@ CREATE TABLE IF NOT EXISTS "garage_enquiry_automation_sends" (
   "status" text DEFAULT 'claimed' NOT NULL,
   "error_code" varchar(64),
   "message_id" uuid,
+  -- SHA-256 of the words sent: Instagram's echo of the send can arrive
+  -- before Detlio records it, and must not count as the garage replying.
+  "text_hash" varchar(64),
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
   CONSTRAINT "garage_enquiry_automation_sends_vendor_id_vendors_id_fk"
@@ -274,6 +354,19 @@ ALTER TABLE "garage_enquiry_messages" ADD COLUMN IF NOT EXISTS "status_at" times
 ALTER TABLE "garage_enquiry_messages" ADD COLUMN IF NOT EXISTS "pay_link_id" varchar(32);--> statement-breakpoint
 ALTER TABLE "garage_enquiry_messages" ADD COLUMN IF NOT EXISTS "client_id" varchar(64);--> statement-breakpoint
 
+-- When the steps after a message in (the push, the AI read, the automations)
+-- finished: a retried webhook redoes what is still owed.
+ALTER TABLE "garage_enquiry_messages" ADD COLUMN IF NOT EXISTS "handled_at" timestamp with time zone;--> statement-breakpoint
+
+-- 'pending': a reply claimed but not yet taken by Meta (then sent, or failed).
+ALTER TABLE "garage_enquiry_messages" DROP CONSTRAINT IF EXISTS "garage_enquiry_messages_status_check";--> statement-breakpoint
+ALTER TABLE "garage_enquiry_messages" ADD CONSTRAINT "garage_enquiry_messages_status_check"
+  CHECK ("status" IN ('received', 'pending', 'sent', 'delivered', 'read', 'failed'));--> statement-breakpoint
+
+-- The sweep that fails replies stuck pending (a run that died mid-send).
+CREATE INDEX IF NOT EXISTS "garage_enquiry_messages_pending_idx"
+  ON "garage_enquiry_messages" ("created_at") WHERE "status" = 'pending';--> statement-breakpoint
+
 ALTER TABLE "garage_enquiry_messages" DROP CONSTRAINT IF EXISTS "garage_enquiry_messages_reply_kind_check";--> statement-breakpoint
 ALTER TABLE "garage_enquiry_messages" ADD CONSTRAINT "garage_enquiry_messages_reply_kind_check"
   CHECK ("reply_kind" IS NULL OR "reply_kind" IN ('dm', 'private_reply', 'public_reply', 'template'));--> statement-breakpoint
@@ -289,4 +382,43 @@ CREATE INDEX IF NOT EXISTS "garage_enquiry_messages_pay_link_idx"
 
 -- A reply resent with no signal is one message.
 CREATE UNIQUE INDEX IF NOT EXISTS "garage_enquiry_messages_client_key"
-  ON "garage_enquiry_messages" ("enquiry_id", "client_id") WHERE "client_id" IS NOT NULL;
+  ON "garage_enquiry_messages" ("enquiry_id", "client_id") WHERE "client_id" IS NOT NULL;--> statement-breakpoint
+
+-- ─── WhatsApp statuses that came early ──────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS "meta_early_statuses" (
+  "vendor_id" uuid NOT NULL,
+  "external_id" varchar(255) NOT NULL,
+  "status" text NOT NULL,
+  "error_code" varchar(64),
+  "status_at" timestamp with time zone NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT "meta_early_statuses_pkey" PRIMARY KEY ("vendor_id", "external_id", "status"),
+  CONSTRAINT "meta_early_statuses_vendor_id_vendors_id_fk"
+    FOREIGN KEY ("vendor_id") REFERENCES "public"."vendors"("id")
+    ON DELETE cascade ON UPDATE no action,
+  CONSTRAINT "meta_early_statuses_status_check" CHECK ("status" IN ('sent', 'delivered', 'read', 'failed'))
+);--> statement-breakpoint
+
+CREATE INDEX IF NOT EXISTS "meta_early_statuses_created_idx"
+  ON "meta_early_statuses" ("created_at");--> statement-breakpoint
+
+-- ─── The AI's reads per garage per hour ─────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS "garage_enquiry_ai_usage" (
+  "vendor_id" uuid NOT NULL,
+  "hour" timestamp with time zone NOT NULL,
+  "reads" integer DEFAULT 0 NOT NULL,
+  CONSTRAINT "garage_enquiry_ai_usage_pkey" PRIMARY KEY ("vendor_id", "hour"),
+  CONSTRAINT "garage_enquiry_ai_usage_vendor_id_vendors_id_fk"
+    FOREIGN KEY ("vendor_id") REFERENCES "public"."vendors"("id")
+    ON DELETE cascade ON UPDATE no action,
+  CONSTRAINT "garage_enquiry_ai_usage_reads_check" CHECK ("reads" >= 0)
+);--> statement-breakpoint
+
+-- ─── The reminder and thanks sweeps' jobs ───────────────────────────────────
+
+CREATE INDEX IF NOT EXISTS "garage_jobs_enquiry_scheduled_idx"
+  ON "garage_jobs" ("scheduled_at") WHERE "enquiry_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "garage_jobs_enquiry_done_idx"
+  ON "garage_jobs" ("done_at") WHERE "enquiry_id" IS NOT NULL;

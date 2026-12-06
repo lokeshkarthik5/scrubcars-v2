@@ -45,6 +45,11 @@ export const whatsAppPublicCompleteSchema = whatsAppCompleteSchema.extend({ hand
 
 export const handoffSchema = z.object({ handoff }).strict()
 
+/** A login finished at Meta, carried back to Detlio (`?pending=` on the return URL, or the connect page's answer). */
+export const connectFinishSchema = z
+  .object({ pending: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'A pending connection id') })
+  .strict()
+
 export const replySchema = z
   .object({
     text: z.string().max(CHANNEL_LIMITS.whatsappChars * 2),

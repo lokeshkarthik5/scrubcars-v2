@@ -6,7 +6,9 @@
  * fetch, the way lib/meta-capi.ts is tested. No env is read here.
  *
  * Tokens go in the Authorization header, never the URL (except the code
- * exchange, where Meta wants the app secret as a query parameter). Logs
+ * exchange, where Meta wants the app secret as a query parameter, and
+ * debug_token, whose token to inspect is a query parameter by Meta's
+ * design; both server to server over HTTPS). Logs
  * never carry a token, a message's text or a customer's id; the caller logs
  * Meta's error code.
  */
@@ -130,6 +132,41 @@ export const metaGraph = {
       query: { fields: 'id,client_business_id' },
     })
     return { id: json.id ?? null, clientBusinessId: json.client_business_id ?? null }
+  },
+
+  /**
+   * What Meta says about a token, asked with the app's own token
+   * (`<app id>|<app secret>`, in the header): the person's app-scoped
+   * `user_id`, which is how Meta names them in the deauthorize and
+   * data-deletion callbacks (it may differ from /me's id for a Business
+   * Integration System User token).
+   */
+  async debugToken(
+    config: GraphConfig,
+    app: { appId: string; appSecret: string },
+    inputToken: string
+  ): Promise<{ userId: string | null; appId: string | null; valid: boolean }> {
+    const json = await call<{ data?: { user_id?: string | number; app_id?: string | number; is_valid?: boolean } }>(
+      config,
+      'GET',
+      'debug_token',
+      { token: `${app.appId}|${app.appSecret}`, query: { input_token: inputToken } }
+    )
+    const data = json.data ?? {}
+    return {
+      userId: data.user_id === undefined || data.user_id === null ? null : String(data.user_id),
+      appId: data.app_id === undefined || data.app_id === null ? null : String(data.app_id),
+      valid: data.is_valid === true,
+    }
+  },
+
+  /** The phone numbers on a WhatsApp Business Account (their ids). */
+  async wabaPhoneNumbers(config: GraphConfig, token: string, wabaId: string): Promise<string[]> {
+    const json = await call<{ data?: Array<{ id?: string | number }> }>(config, 'GET', `${wabaId}/phone_numbers`, {
+      token,
+      query: { fields: 'id', limit: '100' },
+    })
+    return (json.data ?? []).flatMap((row) => (row.id === undefined || row.id === null ? [] : [String(row.id)]))
   },
 
   async assignedInstagramAccounts(config: GraphConfig, token: string): Promise<InstagramAccount[]> {

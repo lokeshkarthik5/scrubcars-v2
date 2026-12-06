@@ -17,6 +17,7 @@ import {
   connectErrorFor,
   connectReturnUrl,
   replyTextProblem,
+  whatsAppFinishAppUrl,
   type ConnectError,
   type ConnectReturn,
 } from '../../lib/enquiry-channels.js'
@@ -32,9 +33,9 @@ import { enquiriesService } from '../enquiries/enquiries.service.js'
 import { jobSlots } from '../vendors/vendors.service.js'
 import { rulesFor } from './enquiry-channels.automations.js'
 import { enquiryAiClient } from './enquiry-channels.ingest.js'
-import { dialogBase, graphConfig, seal, unseal } from './enquiry-channels.meta.js'
+import { appFor, dialogBase, errInfo, graphConfig, seal, unseal } from './enquiry-channels.meta.js'
 import { channelsRepository as repo, type ConnectionRow } from './enquiry-channels.repository.js'
-import { ChannelSendError, sendOnChannel, type Outgoing } from './enquiry-channels.send.js'
+import { ChannelSendError, OUTBOUND_STALE_MS, sendOnChannel, type Outgoing } from './enquiry-channels.send.js'
 import { replyChannel, replyPlan } from './enquiry-channels.view.js'
 import type {
   AutomationsInput,
@@ -61,6 +62,13 @@ const log = logger.child({ module: 'enquiry-channels' })
 
 const LOGIN_STATE_MS = 15 * 60 * 1000
 const HANDOFF_MS = 10 * 60 * 1000
+/** A login finished at Meta waits this long for the garage's owner to finish it in Detlio. */
+const PENDING_MS = 15 * 60 * 1000
+/** Delivered, or on its way to being: a resend of the same clientId is the same reply. */
+const SENT_STATUSES = new Set(['sent', 'delivered', 'read'])
+
+/** WhatsApp's register errors for a number whose two-step verification PIN isn't Detlio's. */
+const PIN_MISMATCH_CODES = new Set([133005, 133008, 133009])
 
 function off(channel: ChannelName) {
   return new AppError(
@@ -118,6 +126,81 @@ class ConnectFailure extends Error {
   constructor(public readonly code: ConnectError) {
     super(code)
   }
+}
+
+/** What an Instagram login left to finish: sealed, for the garage that started it. */
+interface InstagramPending {
+  token: string
+  metaUserId: string | null
+  metaUserIds: string[]
+  clientBusinessId: string | null
+  accounts: Array<{ id: string; username: string | null }>
+}
+
+/** What an Embedded Signup left to finish (the code already exchanged; it lasts 5 minutes). */
+interface WhatsAppExchanged {
+  token: string
+  wabaId: string
+  phoneNumberId: string
+  businessId: string | null
+  coexistence: boolean
+  metaUserId: string | null
+  metaUserIds: string[]
+}
+
+const pendingExpired = () =>
+  new AppError(410, 'That connection took too long or was already used. Start connecting again.', 'ENQUIRY_CONNECT_EXPIRED')
+
+/** Keep a login's result for the garage's owner to finish: the one-time id to carry back. */
+async function keepPending(
+  channel: ChannelName,
+  who: { vendorId: string; userId: string },
+  result: InstagramPending | WhatsAppExchanged,
+  now: Date
+): Promise<{ pending: string; expiresAt: Date }> {
+  const { code, hash } = newHandoffCode()
+  const expiresAt = new Date(now.getTime() + PENDING_MS)
+  await repo.createPending({
+    hash,
+    channel,
+    vendorId: who.vendorId,
+    userId: who.userId,
+    sealed: seal(JSON.stringify(result), who.vendorId, channel === 'instagram' ? 'instagram_pending' : 'whatsapp_pending'),
+    expiresAt,
+  })
+  return { pending: code, expiresAt }
+}
+
+/**
+ * Use a pending login up (once, whoever tries) and open it, only for the
+ * garage and owner who started it: a link forwarded to another garage's
+ * owner, finished in their session, is refused (and spent).
+ */
+async function takePending<T>(viewer: Viewer, channel: ChannelName, pending: string, now: Date): Promise<T> {
+  const hash = hashHandoffCode(pending)
+  const row = hash ? await repo.consumePending(hash, channel, now) : null
+  if (!row) throw pendingExpired()
+  if (row.vendorId !== viewer.vendorId || row.userId !== viewer.userId) {
+    log.warn({ vendorId: viewer.vendorId, channel }, 'enquiry_channels:pending_other_garage')
+    throw new AppError(
+      403,
+      'This connection was started from another garage or account on Detlio. Start connecting again from this garage.',
+      'ENQUIRY_CONNECT_OTHER_GARAGE'
+    )
+  }
+  const plain = unseal(row.sealed, row.vendorId, channel === 'instagram' ? 'instagram_pending' : 'whatsapp_pending')
+  if (!plain) throw pendingExpired()
+  return JSON.parse(plain) as T
+}
+
+/** Every id Meta may name the person who logged in by: /me's, and debug_token's app-scoped user_id. */
+async function metaIdsOf(channel: ChannelName, token: string): Promise<{ metaUserId: string | null; metaUserIds: string[]; clientBusinessId: string | null }> {
+  const config = graphConfig()
+  const me = await metaGraph.me(config, token).catch(() => ({ id: null, clientBusinessId: null }))
+  const app = appFor(channel)
+  const debug = app ? await metaGraph.debugToken(config, app, token).catch(() => null) : null
+  const ids = [...new Set([me.id, debug?.userId].filter((id): id is string => Boolean(id)))]
+  return { metaUserId: me.id, metaUserIds: ids, clientBusinessId: me.clientBusinessId }
 }
 
 async function enquiryDetail(viewer: Viewer, id: string, now: Date) {
@@ -189,10 +272,13 @@ export const channelsService = {
   },
 
   /**
-   * Meta sends the owner back here (GET, public). The state is checked, the
-   * code exchanged, the garage's Instagram account found; one account is
-   * connected at once, several are kept for the owner to pick. Always
-   * answers a URL to send the browser (or the app) to.
+   * Meta sends the browser back here (GET, public). The state is checked,
+   * the code exchanged, the garage's Instagram accounts read; nothing is
+   * connected here. The result is kept (sealed, 15 minutes, one use) for the
+   * garage and owner the state names, and the browser (or app) is sent to
+   * `…/book/enquiries/connect?ig=finish&pending=<id>`, where that owner's own
+   * session finishes it (`POST /connect/instagram/finish`). Whoever's
+   * browser this is, it can't attach an account to anyone else's garage.
    */
   async instagramCallback(
     query: { code?: string; state?: string; error?: string; error_reason?: string },
@@ -223,36 +309,17 @@ export const channelsService = {
         code: query.code,
         redirectUri: env.igRedirectUri!,
       })
-      const me = await metaGraph.me(config, accessToken)
+      const ids = await metaIdsOf('instagram', accessToken)
       const accounts = await metaGraph.assignedInstagramAccounts(config, accessToken)
       if (accounts.length === 0) return back({ ok: false, error: 'ig_no_account' })
-      if (accounts.length > 1) {
-        // The owner picks one next (ig=choose); until then the old account, if
-        // any, is off (the pick connects the chosen one).
-        await repo.transaction(async (tx) => {
-          await repo.lockConnection(tx, vendorId, 'instagram')
-          await repo.saveConnection(
-            tx,
-            vendorId,
-            'instagram',
-            {
-              status: 'choosing',
-              accountChoices: accounts,
-              tokenCiphertext: seal(accessToken, vendorId, 'instagram'),
-              metaUserId: me.id,
-              clientBusinessId: me.clientBusinessId,
-              externalAccountId: null,
-              igUsername: null,
-              connectedBy: userId,
-            },
-            now
-          )
-        })
-        log.info({ vendorId, accounts: accounts.length }, 'enquiry_channels:instagram_choose')
-        return back({ ok: true, choose: true })
-      }
-      await connectInstagram(vendorId, userId, accessToken, me, accounts[0]!, now)
-      return back({ ok: true })
+      const { pending } = await keepPending(
+        'instagram',
+        { vendorId, userId },
+        { token: accessToken, ...ids, accounts },
+        now
+      )
+      log.info({ vendorId, accounts: accounts.length }, 'enquiry_channels:instagram_pending')
+      return back({ ok: true, pending })
     } catch (err) {
       const error = err instanceof ConnectFailure ? err.code : connectErrorFor(err)
       log.warn(
@@ -261,6 +328,49 @@ export const channelsService = {
       )
       return back({ ok: false, error })
     }
+  },
+
+  /**
+   * The garage's owner, signed in, finishes the Instagram login it started:
+   * one account is connected at once (subscribed to Detlio's webhooks);
+   * several are kept to pick from (`status: choosing`, then `/pick`).
+   */
+  async instagramFinish(viewer: Viewer, pending: string, now = new Date()) {
+    if (!isInstagramConfigured()) throw off('instagram')
+    const result = await takePending<InstagramPending>(viewer, 'instagram', pending, now)
+    const me = { id: result.metaUserId, ids: result.metaUserIds, clientBusinessId: result.clientBusinessId }
+    if (result.accounts.length > 1) {
+      // The owner picks one next; until then the old account, if any, is off
+      // (the pick connects the chosen one).
+      await repo.transaction(async (tx) => {
+        await repo.lockConnection(tx, viewer.vendorId, 'instagram')
+        await repo.saveConnection(
+          tx,
+          viewer.vendorId,
+          'instagram',
+          {
+            status: 'choosing',
+            accountChoices: result.accounts,
+            tokenCiphertext: seal(result.token, viewer.vendorId, 'instagram'),
+            metaUserId: me.id,
+            metaUserIds: me.ids,
+            clientBusinessId: me.clientBusinessId,
+            externalAccountId: null,
+            igUsername: null,
+            connectedBy: viewer.userId,
+          },
+          now
+        )
+      })
+      log.info({ vendorId: viewer.vendorId, accounts: result.accounts.length }, 'enquiry_channels:instagram_choose')
+      return channelsService.channels(viewer)
+    }
+    try {
+      await connectInstagram(viewer.vendorId, viewer.userId, result.token, me, result.accounts[0]!, now)
+    } catch (err) {
+      throw connectFailureError(err instanceof ConnectFailure ? err.code : connectErrorFor(err))
+    }
+    return channelsService.channels(viewer)
   },
 
   /** The owner picks one of the Instagram accounts the login returned. */
@@ -278,13 +388,12 @@ export const channelsService = {
         viewer.vendorId,
         viewer.userId,
         token,
-        { id: current.metaUserId, clientBusinessId: current.clientBusinessId },
+        { id: current.metaUserId, ids: current.metaUserIds, clientBusinessId: current.clientBusinessId },
         choice,
         now
       )
     } catch (err) {
-      const error = err instanceof ConnectFailure ? err.code : connectErrorFor(err)
-      throw new AppError(error === 'ig_taken' ? 409 : 502, connectFailureWords(error), `ENQUIRY_${error.toUpperCase()}`)
+      throw connectFailureError(err instanceof ConnectFailure ? err.code : connectErrorFor(err))
     }
     return channelsService.channels(viewer)
   },
@@ -293,7 +402,7 @@ export const channelsService = {
   async disconnect(viewer: Viewer, channel: ChannelName, now = new Date()) {
     const current = await repo.connection(viewer.vendorId, channel)
     if (current && current.status !== 'disconnected') {
-        const token = unseal(current.tokenCiphertext, viewer.vendorId, channel)
+      const token = unseal(current.tokenCiphertext, viewer.vendorId, channel)
       if (token) {
         const config = graphConfig()
         const stop =
@@ -305,7 +414,10 @@ export const channelsService = {
               ? metaGraph.unsubscribeWaba(config, token, current.wabaId)
               : Promise.resolve()
         await stop.catch((err: unknown) =>
-          log.warn({ vendorId: viewer.vendorId, channel, metaCode: err instanceof MetaError ? err.code : null }, 'enquiry_channels:unsubscribe_failed')
+          log.warn(
+            { vendorId: viewer.vendorId, channel, metaCode: err instanceof MetaError ? err.code : null },
+            'enquiry_channels:unsubscribe_failed'
+          )
         )
       }
       await repo.disconnect(current.id, now, { errorCode: null })
@@ -336,7 +448,11 @@ export const channelsService = {
     }
   },
 
-  /** The connect page in the browser reads its config with the handoff (not used up). */
+  /**
+   * The connect page in the browser reads its config with the handoff (not
+   * used up), and the garage it connects (`garage`: show "Connecting to
+   * <garage>" before Meta opens, so a link from someone else is noticed).
+   */
   async whatsAppHandoff(handoff: string, now = new Date()) {
     if (!isWhatsAppConfigured()) throw off('whatsapp')
     const hash = hashHandoffCode(handoff)
@@ -352,18 +468,44 @@ export const channelsService = {
     }
   },
 
-  /** Embedded Signup finished in the browser, outside the app: the handoff, used up, says whose. */
+  /**
+   * Embedded Signup finished in the browser, outside the app: the handoff,
+   * used up, says whose. The code is exchanged now (it lasts 5 minutes) and
+   * the number checked, but nothing is connected: the result is kept for
+   * the garage app's owner to finish signed in (`POST /connect/whatsapp/finish`
+   * with `pending`; the page sends the phone back with `appUrl`).
+   */
   async whatsAppCompleteWithHandoff(input: WhatsAppCompleteInput & { handoff: string }, now = new Date()) {
     if (!isWhatsAppConfigured()) throw off('whatsapp')
     const hash = hashHandoffCode(input.handoff)
     const used = hash ? await repo.consumeHandoff(hash, now) : null
     if (!used) throw new AppError(410, 'This link has expired. Start again from Detlio.', 'ENQUIRY_HANDOFF_EXPIRED')
-    return channelsService.whatsAppComplete({ vendorId: used.vendorId, userId: used.userId }, input, now)
+    const garage = await whatsAppGarage(used)
+    const exchanged = await exchangeWhatsApp(used.vendorId, input)
+    const kept = await keepPending('whatsapp', used, exchanged, now)
+    log.info({ vendorId: used.vendorId }, 'enquiry_channels:whatsapp_pending')
+    return {
+      pending: kept.pending,
+      expiresAt: kept.expiresAt.toISOString(),
+      garage: garage.businessName,
+      appUrl: whatsAppFinishAppUrl(kept.pending),
+    }
+  },
+
+  /** The garage app's owner, signed in, finishes what the connect page left. */
+  async whatsAppFinish(viewer: Viewer, pending: string, now = new Date()) {
+    if (!isWhatsAppConfigured()) throw off('whatsapp')
+    await whatsAppGarage(viewer)
+    const exchanged = await takePending<WhatsAppExchanged>(viewer, 'whatsapp', pending, now)
+    await connectWhatsApp(viewer.vendorId, viewer.userId, exchanged, now)
+    return channelsService.channels({ vendorId: viewer.vendorId })
   },
 
   /**
-   * Embedded Signup's FINISH: the code exchanged for the business token, the
-   * WABA subscribed to Detlio's webhooks, a new number registered (not for
+   * Embedded Signup's FINISH from the owner's own signed-in session (the
+   * portal): exchanged and connected at once. The code is exchanged for the
+   * business token, the number checked to be on the WABA, the WABA
+   * subscribed to Detlio's webhooks, a new number registered (not for
    * coexistence: the number stays on the WhatsApp Business app), the
    * number's details read, and Detlio's two utility templates asked for.
    * Message history is not synced (Detlio reads only what arrives from now).
@@ -371,79 +513,15 @@ export const channelsService = {
   async whatsAppComplete(who: { vendorId: string; userId: string }, input: WhatsAppCompleteInput, now = new Date()) {
     if (!isWhatsAppConfigured()) throw off('whatsapp')
     const { vendorId, userId } = who
-    const garage = await repo.garage(vendorId)
-    if (!garage || garage.deleted || !garage.enquiriesEnabled || !env.garageBook || !env.enquiries) {
-      throw new AppError(404, 'Not found', 'NOT_FOUND')
-    }
-    if (!(await repo.isActiveOwner(vendorId, userId))) {
-      throw new AppError(403, 'Only the owner can connect WhatsApp.', 'FORBIDDEN')
-    }
+    await whatsAppGarage(who)
     if (input.handoff) {
       // Sent from the app's own session too: used up, and it must be this garage's.
       const hash = hashHandoffCode(input.handoff)
       const used = hash ? await repo.consumeHandoff(hash, now) : null
       if (used && used.vendorId !== vendorId) throw new AppError(403, 'This link is for another garage.', 'FORBIDDEN')
     }
-    if (!input.phone_number_id) {
-      throw new AppError(400, 'Pick a WhatsApp number in the last step, then try again.', 'ENQUIRY_WA_NO_NUMBER')
-    }
-    const coexistence = input.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'
-    const config = graphConfig()
-    const failed = (err: unknown, step: string): never => {
-      log.warn({ vendorId, step, metaCode: err instanceof MetaError ? err.code : null }, 'enquiry_channels:whatsapp_connect_failed')
-      throw new AppError(502, 'WhatsApp didn’t finish connecting. Try again in a minute.', 'ENQUIRY_WA_CONNECT_FAILED')
-    }
-    const token = await metaGraph
-      .exchangeCode(config, { appId: env.waMetaAppId!, appSecret: env.waMetaAppSecret!, code: input.code })
-      .then((answer) => answer.accessToken)
-      .catch((err: unknown) => failed(err, 'exchange'))
-    const me = await metaGraph.me(config, token).catch(() => ({ id: null, clientBusinessId: null }))
-    await metaGraph.subscribeWaba(config, token, input.waba_id).catch((err: unknown) => failed(err, 'subscribe'))
-    let pin: string | null = null
-    if (!coexistence) {
-      pin = String(randomInt(0, 1_000_000)).padStart(6, '0')
-      await metaGraph.registerNumber(config, token, input.phone_number_id, pin).catch((err: unknown) => failed(err, 'register'))
-    }
-    const info = await metaGraph
-      .phoneNumberInfo(config, token, input.phone_number_id)
-      .catch(() => ({ displayPhone: null, verifiedName: null, onBusinessApp: null, platformType: null }))
-    const templates = await askForTemplates(token, input.waba_id, now)
-
-    try {
-      await repo.transaction(async (tx) => {
-        await repo.lockConnection(tx, vendorId, 'whatsapp')
-        await repo.saveConnection(
-          tx,
-          vendorId,
-          'whatsapp',
-          {
-            status: 'connected',
-            externalAccountId: input.phone_number_id!,
-            wabaId: input.waba_id,
-            businessId: input.business_id ?? null,
-            displayPhone: info.displayPhone,
-            verifiedName: info.verifiedName,
-            onBusinessApp: info.onBusinessApp ?? coexistence,
-            platformType: info.platformType,
-            metaUserId: me.id,
-            tokenCiphertext: seal(token, vendorId, 'whatsapp'),
-            pinCiphertext: pin ? seal(pin, vendorId, 'whatsapp_pin') : null,
-            templates,
-            accountChoices: null,
-            connectedBy: userId,
-            connectedAt: now,
-            lastErrorCode: null,
-          },
-          now
-        )
-      })
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new AppError(409, 'This WhatsApp number is connected to another garage on Detlio.', 'ENQUIRY_WA_TAKEN')
-      }
-      throw err
-    }
-    log.info({ vendorId, coexistence }, 'enquiry_channels:whatsapp_connected')
+    const exchanged = await exchangeWhatsApp(vendorId, input)
+    await connectWhatsApp(vendorId, userId, exchanged, now)
     return channelsService.channels({ vendorId })
   },
 
@@ -461,7 +539,7 @@ export const channelsService = {
     if (!channel) {
       throw new AppError(409, 'This enquiry didn’t come from a connected Instagram or WhatsApp. Call or message them yourself.', 'ENQUIRY_NO_CHANNEL')
     }
-    if (await repo.messageByClientId(id, input.clientId)) return enquiryDetail(viewer, id, now)
+    if (await alreadySent(id, input.clientId, now)) return enquiryDetail(viewer, id, now)
     const problem = replyTextProblem(channel, input.text)
     if (problem) throw new AppError(400, problem, 'ENQUIRY_TEXT_INVALID')
     const connection = await liveConnectionFor(viewer.vendorId, channel)
@@ -479,7 +557,7 @@ export const channelsService = {
     if (replyChannel(facts) !== 'instagram') {
       throw new AppError(409, 'Only an Instagram comment can get a public reply.', 'ENQUIRY_NO_COMMENT')
     }
-    if (await repo.messageByClientId(id, input.clientId)) return enquiryDetail(viewer, id, now)
+    if (await alreadySent(id, input.clientId, now)) return enquiryDetail(viewer, id, now)
     const text = input.text.trim()
     if (!text) throw new AppError(400, 'Type a reply first.', 'ENQUIRY_TEXT_INVALID')
     if ([...text].length > CHANNEL_LIMITS.publicReplyChars) {
@@ -537,7 +615,7 @@ export const channelsService = {
       log.info({ vendorId: viewer.vendorId, enquiryId: id }, 'enquiry_channels:drafted')
       return { draft }
     } catch (err) {
-      log.warn({ err: err instanceof AiUnavailableError ? err.message : err, enquiryId: id }, 'enquiry_channels:draft_failed')
+      log.warn({ ...errInfo(err), enquiryId: id }, 'enquiry_channels:draft_failed')
       throw new AppError(503, 'Couldn’t write a draft just now. Try again, or type your reply.', 'AI_UNAVAILABLE')
     }
   },
@@ -633,6 +711,12 @@ export const channelsService = {
   },
 }
 
+/** A connect that failed, as the finish and pick answer it: 409 for what the owner fixes, 502 for Meta. */
+function connectFailureError(error: ConnectError): AppError {
+  const theirs = error === 'ig_taken' || error === 'ig_messages_off' || error === 'ig_not_professional'
+  return new AppError(theirs ? 409 : 502, connectFailureWords(error), `ENQUIRY_${error.toUpperCase()}`)
+}
+
 function connectFailureWords(error: ConnectError): string {
   switch (error) {
     case 'ig_taken':
@@ -651,7 +735,7 @@ async function connectInstagram(
   vendorId: string,
   userId: string,
   token: string,
-  me: { id: string | null; clientBusinessId: string | null },
+  me: { id: string | null; ids: string[]; clientBusinessId: string | null },
   account: { id: string; username: string | null },
   now: Date
 ) {
@@ -674,6 +758,7 @@ async function connectInstagram(
           accountChoices: null,
           clientBusinessId: me.clientBusinessId,
           metaUserId: me.id,
+          metaUserIds: me.ids,
           tokenCiphertext: seal(token, vendorId, 'instagram'),
           connectedBy: userId,
           connectedAt: now,
@@ -716,9 +801,30 @@ async function askForTemplates(token: string, wabaId: string, now: Date): Promis
 }
 
 /**
+ * Whether a reply with this clientId already went (a resend from the phone
+ * is the same reply). One still pending (another request sending it right
+ * now) is refused rather than answered as sent; a failed or stuck one is
+ * sent again by the caller.
+ */
+async function alreadySent(enquiryId: string, clientId: string, now: Date): Promise<boolean> {
+  const existing = await repo.messageByClientId(enquiryId, clientId)
+  if (!existing) return false
+  if (SENT_STATUSES.has(existing.status)) return true
+  if (existing.status === 'pending' && !pendingIsStale(existing, now)) throw stillSending()
+  return false
+}
+
+const pendingIsStale = (row: { statusAt: Date | null; createdAt: Date }, now: Date) =>
+  now.getTime() - (row.statusAt ?? row.createdAt).getTime() > OUTBOUND_STALE_MS
+
+const stillSending = () =>
+  new AppError(409, 'That reply is still sending. Check the thread in a moment.', 'ENQUIRY_REPLY_SENDING')
+
+/**
  * A person's message out, claimed by its clientId first (the line is on the
- * thread while it goes), then sent; Meta's id put on it, or the line taken
- * back off when Meta refuses.
+ * thread, `pending`, while it goes), then sent: Meta's id put on it and it
+ * becomes `sent`, or it becomes `failed` when Meta refuses (the same
+ * clientId may then try again, on the same line).
  */
 async function sendClaimed(
   viewer: Viewer,
@@ -729,38 +835,183 @@ async function sendClaimed(
   clientId: string,
   now: Date
 ) {
-  const claimId = await repo.transaction(async (tx) => {
+  const line = {
+    body: out.text,
+    replyKind: out.as,
+    replyToCommentId: out.as === 'private_reply' || out.as === 'public_reply' ? out.commentId : null,
+    sentByUserId: viewer.userId,
+    at: now,
+  }
+  const claim = await repo.transaction(async (tx) => {
     await repo.lockEnquiry(tx, enquiryId)
+    const existing = await repo.messageByClientId(enquiryId, clientId, tx)
+    if (existing) {
+      if (SENT_STATUSES.has(existing.status)) return null
+      if (existing.status === 'pending' && !pendingIsStale(existing, now)) throw stillSending()
+      await repo.reclaimOutbound(tx, existing.id, line)
+      return existing.id
+    }
     return repo.claimOutbound(tx, {
       vendorId: viewer.vendorId,
       enquiryId,
       direction: 'out',
       channel: connection.channel,
       kind: 'text',
-      body: out.text,
-      sentByUserId: viewer.userId,
-      status: 'sent',
-      replyKind: out.as,
-      replyToCommentId: out.as === 'private_reply' || out.as === 'public_reply' ? out.commentId : null,
+      status: 'pending',
       clientId,
-      at: now,
+      ...line,
     })
   })
-  // The same clientId at the same moment: the first one sends.
-  if (!claimId) return
+  // Sent already by a request just before this one.
+  if (!claim) return
   let messageId: string | null
   try {
     messageId = (await sendOnChannel(connection, facts, out, now)).messageId
   } catch (err) {
-    await repo.dropOutbound(claimId)
+    await repo.failOutbound(claim, err instanceof ChannelSendError ? err.tag : 'error', new Date())
     if (err instanceof ChannelSendError) throw err.toAppError()
     throw err
   }
   await repo.transaction(async (tx) => {
     await repo.lockEnquiry(tx, enquiryId)
-    await repo.confirmOutbound(tx, viewer.vendorId, claimId, messageId)
+    await repo.confirmOutbound(tx, viewer.vendorId, claim, messageId, now)
     await repo.touchOutbound(tx, enquiryId, now)
   })
   log.info({ vendorId: viewer.vendorId, enquiryId, channel: connection.channel, as: out.as }, 'enquiry_channels:replied')
 }
 
+/** The garage a WhatsApp connect is for: in the pilot, and the person still its active owner. */
+async function whatsAppGarage(who: { vendorId: string; userId: string }) {
+  const garage = await repo.garage(who.vendorId)
+  if (!garage || garage.deleted || !garage.enquiriesEnabled || !env.garageBook || !env.enquiries) {
+    throw new AppError(404, 'Not found', 'NOT_FOUND')
+  }
+  if (!(await repo.isActiveOwner(who.vendorId, who.userId))) {
+    throw new AppError(403, 'Only the owner can connect WhatsApp.', 'FORBIDDEN')
+  }
+  return garage
+}
+
+/**
+ * Embedded Signup's code for the business token (it lasts 5 minutes, so at
+ * once), and the number the page names checked to be on the WABA the page
+ * names (the browser could send any id). Meta's ids for the person kept for
+ * the deauthorize and data-deletion callbacks.
+ */
+async function exchangeWhatsApp(vendorId: string, input: WhatsAppCompleteInput): Promise<WhatsAppExchanged> {
+  if (!input.phone_number_id) {
+    throw new AppError(400, 'Pick a WhatsApp number in the last step, then try again.', 'ENQUIRY_WA_NO_NUMBER')
+  }
+  const config = graphConfig()
+  const token = await metaGraph
+    .exchangeCode(config, { appId: env.waMetaAppId!, appSecret: env.waMetaAppSecret!, code: input.code })
+    .then((answer) => answer.accessToken)
+    .catch((err: unknown) => whatsAppFailed(vendorId, err, 'exchange'))
+  const numbers = await metaGraph
+    .wabaPhoneNumbers(config, token, input.waba_id)
+    .catch((err: unknown) => whatsAppFailed(vendorId, err, 'phone_numbers'))
+  if (!numbers.includes(input.phone_number_id)) {
+    log.warn({ vendorId }, 'enquiry_channels:whatsapp_number_mismatch')
+    throw new AppError(
+      409,
+      'That number isn’t on the WhatsApp Business account you picked. Start connecting again and pick the number there.',
+      'ENQUIRY_WA_NUMBER_MISMATCH'
+    )
+  }
+  const ids = await metaIdsOf('whatsapp', token)
+  return {
+    token,
+    wabaId: input.waba_id,
+    phoneNumberId: input.phone_number_id,
+    businessId: input.business_id ?? null,
+    coexistence: input.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',
+    metaUserId: ids.metaUserId,
+    metaUserIds: ids.metaUserIds,
+  }
+}
+
+function whatsAppFailed(vendorId: string, err: unknown, step: string): never {
+  log.warn({ vendorId, step, metaCode: err instanceof MetaError ? err.code : null }, 'enquiry_channels:whatsapp_connect_failed')
+  throw new AppError(502, 'WhatsApp didn’t finish connecting. Try again in a minute.', 'ENQUIRY_WA_CONNECT_FAILED')
+}
+
+/**
+ * The PIN a new number (not coexistence) is registered with: the one this
+ * garage registered it with before (kept across disconnects, so connecting
+ * again passes WhatsApp's two-step check), else a new one, kept first.
+ */
+async function pinFor(vendorId: string, phoneNumberId: string): Promise<string> {
+  const purpose = `whatsapp_pin:${phoneNumberId}` as const
+  const kept = await repo.whatsAppPin(vendorId, phoneNumberId)
+  const opened = kept ? unseal(kept, vendorId, purpose) : null
+  if (opened) return opened
+  const fresh = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  if (kept) {
+    // Sealed under a key no longer set: the new PIN replaces it.
+    await repo.replaceWhatsAppPin(vendorId, phoneNumberId, seal(fresh, vendorId, purpose))
+    return fresh
+  }
+  const stored = await repo.keepWhatsAppPin(vendorId, phoneNumberId, seal(fresh, vendorId, purpose))
+  return unseal(stored, vendorId, purpose) ?? fresh
+}
+
+/** Subscribe, register (a new number), read its details, ask for the templates, and save the connection. */
+async function connectWhatsApp(vendorId: string, userId: string, exchanged: WhatsAppExchanged, now: Date) {
+  const config = graphConfig()
+  const { token } = exchanged
+  await metaGraph.subscribeWaba(config, token, exchanged.wabaId).catch((err: unknown) => whatsAppFailed(vendorId, err, 'subscribe'))
+  if (!exchanged.coexistence) {
+    const pin = await pinFor(vendorId, exchanged.phoneNumberId)
+    await metaGraph.registerNumber(config, token, exchanged.phoneNumberId, pin).catch((err: unknown) => {
+      if (err instanceof MetaError && err.code !== null && PIN_MISMATCH_CODES.has(err.code)) {
+        log.warn({ vendorId, metaCode: err.code }, 'enquiry_channels:whatsapp_pin_mismatch')
+        throw new AppError(
+          409,
+          'This number has a two-step verification PIN Detlio doesn’t know. In WhatsApp Manager, open Phone numbers → this number → Two-step verification, turn it off, then connect again.',
+          'ENQUIRY_WA_PIN_MISMATCH'
+        )
+      }
+      return whatsAppFailed(vendorId, err, 'register')
+    })
+  }
+  const info = await metaGraph
+    .phoneNumberInfo(config, token, exchanged.phoneNumberId)
+    .catch(() => ({ displayPhone: null, verifiedName: null, onBusinessApp: null, platformType: null }))
+  const templates = await askForTemplates(token, exchanged.wabaId, now)
+
+  try {
+    await repo.transaction(async (tx) => {
+      await repo.lockConnection(tx, vendorId, 'whatsapp')
+      await repo.saveConnection(
+        tx,
+        vendorId,
+        'whatsapp',
+        {
+          status: 'connected',
+          externalAccountId: exchanged.phoneNumberId,
+          wabaId: exchanged.wabaId,
+          businessId: exchanged.businessId,
+          displayPhone: info.displayPhone,
+          verifiedName: info.verifiedName,
+          onBusinessApp: info.onBusinessApp ?? exchanged.coexistence,
+          platformType: info.platformType,
+          metaUserId: exchanged.metaUserId,
+          metaUserIds: exchanged.metaUserIds,
+          tokenCiphertext: seal(token, vendorId, 'whatsapp'),
+          templates,
+          accountChoices: null,
+          connectedBy: userId,
+          connectedAt: now,
+          lastErrorCode: null,
+        },
+        now
+      )
+    })
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new AppError(409, 'This WhatsApp number is connected to another garage on Detlio.', 'ENQUIRY_WA_TAKEN')
+    }
+    throw err
+  }
+  log.info({ vendorId, coexistence: exchanged.coexistence }, 'enquiry_channels:whatsapp_connected')
+}

@@ -16,6 +16,11 @@ import { notFoundUnless } from '../../middleware/feature-switch.middleware.js'
  *   ig-none              no account
  *   ig-off               the account has "Allow access to messages" off (#200)
  *   wa-<anything>        a WhatsApp Embedded Signup code
+ *   wa-pinmismatch…      registering the number fails as a PIN mismatch (133005)
+ *
+ * A WABA's phone numbers (GET /<waba>/phone_numbers) are the WABA's id + 1:
+ * any other phone_number_id is "not on the account". debug_token names the
+ * person by an app-scoped id that differs from /me's (as Meta's may).
  *   bad                  Meta refuses the code
  *
  * A message whose text has [fail-window] is refused as outside the window,
@@ -97,6 +102,14 @@ fakeMetaRoutes.get('/:version/oauth/access_token', (c) => {
   return c.json({ access_token: `fake-token.${code}`, token_type: 'bearer' })
 })
 
+// debug_token, asked with the app's token: the person's app-scoped id (not /me's).
+fakeMetaRoutes.get('/:version/debug_token', (c) => {
+  const app = token(c)
+  if (!app || !app.includes('|')) return metaError(c, 400, 190, null, 'Invalid app access token.')
+  const input = c.req.query('input_token') ?? null
+  return c.json({ data: { app_id: app.split('|')[0], is_valid: true, user_id: digits(`asid:${codeOf(input)}`) } })
+})
+
 fakeMetaRoutes.get('/:version/me', (c) => {
   const bearer = token(c)
   if (!bearer) return metaError(c, 401, 190, null, 'Invalid OAuth access token.')
@@ -116,7 +129,16 @@ fakeMetaRoutes.post('/:version/:id/subscribed_apps', (c) => {
   return c.json({ success: true })
 })
 fakeMetaRoutes.delete('/:version/:id/subscribed_apps', (c) => c.json({ success: true }))
-fakeMetaRoutes.post('/:version/:id/register', (c) => c.json({ success: true }))
+fakeMetaRoutes.post('/:version/:id/register', (c) => {
+  if (codeOf(token(c)).includes('pinmismatch')) return metaError(c, 400, 133005, null, 'Two step verification PIN Mismatch')
+  return c.json({ success: true })
+})
+
+fakeMetaRoutes.get('/:version/:wabaId/phone_numbers', (c) => {
+  if (!token(c)) return metaError(c, 401, 190, null, 'Invalid OAuth access token.')
+  const waba = c.req.param('wabaId')
+  return c.json({ data: /^\d+$/.test(waba) ? [{ id: (BigInt(waba) + 1n).toString() }] : [] })
+})
 
 fakeMetaRoutes.post('/:version/:id/messages', async (c) => {
   if (!token(c)) return metaError(c, 401, 190, null, 'Invalid OAuth access token.')

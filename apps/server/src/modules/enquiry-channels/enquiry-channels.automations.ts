@@ -32,7 +32,8 @@ import {
   type ChannelEnquiryFacts,
   type ConnectionRow,
 } from './enquiry-channels.repository.js'
-import { ChannelSendError, recordSent, sendOnChannel, type Outgoing } from './enquiry-channels.send.js'
+import { errInfo } from './enquiry-channels.meta.js'
+import { ChannelSendError, recordSent, sendOnChannel, textHash, type Outgoing } from './enquiry-channels.send.js'
 import { replyChannel, replyPlan } from './enquiry-channels.view.js'
 
 /**
@@ -81,6 +82,13 @@ export function mergeRules(rows: AutomationRow[]): Record<AutomationKey, RuleNow
 
 export async function rulesFor(vendorId: string) {
   return mergeRules(await repo.automations(vendorId))
+}
+
+/** Whether automatic messages may run for this garage now: the server's switches and its pilot switch. */
+export async function automationsOn(vendorId: string): Promise<boolean> {
+  if (!env.garageBook || !env.enquiries) return false
+  const garage = await repo.garage(vendorId)
+  return Boolean(garage && !garage.deleted && garage.enquiriesEnabled)
 }
 
 /** The garage's public page: {link}. */
@@ -132,25 +140,40 @@ async function deliver(input: {
   noteOnFail?: boolean
 }): Promise<Outcome> {
   const { key, connection, facts, out, now } = input
-  const claim = await repo.claimSend(facts.vendorId, facts.id, key, input.ref, now)
-  if (!claim) return 'claimed_before'
-  if (connection.status !== 'connected') {
-    await repo.finishSend(claim, 'skipped', now, { errorCode: 'reconnect' })
-    if (input.noteOnFail) await note(facts.vendorId, facts.id, couldNotSendLine(key, 'reconnect'), now)
-    return 'skipped'
+  const skip = async (errorCode: string): Promise<Outcome> => {
+    const claim = await repo.claimSend(facts.vendorId, facts.id, key, input.ref, now, { status: 'skipped', errorCode })
+    return claim ? 'skipped' : 'claimed_before'
   }
-  if (input.capped !== false && !capAllows(key, now, await repo.lastSends(facts.id, key))) {
-    await repo.finishSend(claim, 'skipped', now, { errorCode: 'cap' })
-    return 'skipped'
+  if (connection.status !== 'connected') {
+    const outcome = await skip('reconnect')
+    if (outcome === 'skipped' && input.noteOnFail) await note(facts.vendorId, facts.id, couldNotSendLine(key, 'reconnect'), now)
+    return outcome
   }
   const tooLong =
     out.as === 'public_reply'
       ? [...out.text].length > CHANNEL_LIMITS.publicReplyChars
       : replyTextProblem(connection.channel, out.text) !== null
-  if (tooLong) {
-    await repo.finishSend(claim, 'skipped', now, { errorCode: 'too_long' })
-    return 'skipped'
-  }
+  if (tooLong) return skip('too_long')
+  // The cap's check and the claim are one step, per enquiry: two runs at
+  // once (a burst of webhooks, the sweep) can't both pass the cap. A claim
+  // not yet finished counts as a send.
+  const claimed = await repo.transaction(async (tx) => {
+    await repo.lockAutomations(tx, facts.id)
+    const capped = input.capped !== false && !capAllows(key, now, await repo.lastSends(facts.id, key, tx))
+    const id = await repo.claimSend(
+      facts.vendorId,
+      facts.id,
+      key,
+      input.ref,
+      now,
+      capped ? { status: 'skipped', errorCode: 'cap' } : { textHash: textHash(out.text) },
+      tx
+    )
+    return { id, capped }
+  })
+  if (!claimed.id) return 'claimed_before'
+  if (claimed.capped) return 'skipped'
+  const claim = claimed.id
   try {
     const sent = await sendOnChannel(connection, facts, out, now)
     const messageId = await recordSent({
@@ -170,7 +193,7 @@ async function deliver(input: {
   } catch (err) {
     const tag = err instanceof ChannelSendError ? err.tag : 'error'
     await repo.finishSend(claim, 'failed', now, { errorCode: tag.slice(0, 60) })
-    if (!(err instanceof ChannelSendError)) log.error({ err, enquiryId: facts.id, key }, 'enquiry_automation:failed')
+    if (!(err instanceof ChannelSendError)) log.error({ ...errInfo(err), enquiryId: facts.id, key }, 'enquiry_automation:failed')
     if (input.noteOnFail) {
       const reason =
         err instanceof ChannelSendError
@@ -242,6 +265,7 @@ export const automationsEngine = {
     try {
       const { connection } = input
       if (connection.status !== 'connected') return
+      if (!(await automationsOn(connection.vendorId))) return
       const facts = await repo.facts(connection.vendorId, input.enquiryId)
       if (!facts) return
       const rules = await rulesFor(connection.vendorId)
@@ -296,7 +320,7 @@ export const automationsEngine = {
         now,
       })
     } catch (err) {
-      log.error({ err, enquiryId: input.enquiryId }, 'enquiry_automation:inbound_failed')
+      log.error({ ...errInfo(err), enquiryId: input.enquiryId }, 'enquiry_automation:inbound_failed')
     }
   },
 
@@ -310,6 +334,7 @@ export const automationsEngine = {
     now = new Date()
   ) {
     try {
+      if (!(await automationsOn(input.vendorId))) return
       const facts = await repo.facts(input.vendorId, input.enquiryId)
       if (!facts) return
       const channel = replyChannel(facts)
@@ -336,9 +361,11 @@ export const automationsEngine = {
         now
       )
       if (typeof out === 'string') {
-        const claim = await repo.claimSend(input.vendorId, input.enquiryId, 'booking_confirmation', input.ref, now)
+        const claim = await repo.claimSend(input.vendorId, input.enquiryId, 'booking_confirmation', input.ref, now, {
+          status: 'skipped',
+          errorCode: out,
+        })
         if (!claim) return
-        await repo.finishSend(claim, 'skipped', now, { errorCode: out })
         await note(input.vendorId, input.enquiryId, couldNotSendLine('booking_confirmation', out), now)
         return
       }
@@ -352,7 +379,7 @@ export const automationsEngine = {
         noteOnFail: true,
       })
     } catch (err) {
-      log.error({ err, enquiryId: input.enquiryId }, 'enquiry_automation:booked_failed')
+      log.error({ ...errInfo(err), enquiryId: input.enquiryId }, 'enquiry_automation:booked_failed')
     }
   },
 
@@ -386,8 +413,10 @@ export const automationsEngine = {
         now
       )
       if (typeof out === 'string') {
-        const claim = await repo.claimSend(candidate.vendorId, candidate.enquiryId, 'day_before_reminder', candidate.jobId, now)
-        if (claim) await repo.finishSend(claim, 'skipped', now, { errorCode: out })
+        await repo.claimSend(candidate.vendorId, candidate.enquiryId, 'day_before_reminder', candidate.jobId, now, {
+          status: 'skipped',
+          errorCode: out,
+        })
         continue
       }
       if ((await deliver({ key: 'day_before_reminder', ref: candidate.jobId, connection, facts, out, now })) === 'sent') sent += 1
@@ -411,8 +440,10 @@ export const automationsEngine = {
       if (!connection || !job || !garage) continue
       const plan = await replyPlan(facts, channel, now)
       if (plan.as !== 'dm') {
-        const claim = await repo.claimSend(candidate.vendorId, candidate.enquiryId, 'thanks', candidate.jobId, now)
-        if (claim) await repo.finishSend(claim, 'skipped', now, { errorCode: 'window' })
+        await repo.claimSend(candidate.vendorId, candidate.enquiryId, 'thanks', candidate.jobId, now, {
+          status: 'skipped',
+          errorCode: 'window',
+        })
         continue
       }
       const text = renderAutomation(
@@ -452,7 +483,7 @@ export const automationsEngine = {
         sent += 1
       } catch (err) {
         await repo.finishSend(claim, 'failed', now, { errorCode: 'push' })
-        log.error({ err, enquiryId: candidate.id }, 'enquiry_automation:nudge_failed')
+        log.error({ ...errInfo(err), enquiryId: candidate.id }, 'enquiry_automation:nudge_failed')
       }
     }
     return sent

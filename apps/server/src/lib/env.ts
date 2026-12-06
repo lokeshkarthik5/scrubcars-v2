@@ -76,6 +76,22 @@ function readTokenKeys(current: string | undefined, previous: string | undefined
   return second ? [first, second] : [first]
 }
 
+/**
+ * A whole number above zero from the environment, else the default. A value
+ * that isn't one (a typo, "120/h") is refused loudly at boot and the default
+ * used, rather than becoming NaN and silently letting everything through.
+ */
+export function readPositiveInt(name: string, fallback: number, raw = process.env[name]): number {
+  const text = raw?.trim() ?? ''
+  if (!text) return fallback
+  const value = Number(text)
+  if (!Number.isInteger(value) || value <= 0) {
+    console.warn(`[env] ${name} must be a whole number above 0; using ${fallback}`)
+    return fallback
+  }
+  return value
+}
+
 function readTestFake(name: string, what: string): boolean {
   const enabled = process.env[name] === '1'
 
@@ -564,8 +580,13 @@ export const env = {
   metaFakeBaseUrl: (process.env.META_FAKE_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, ''),
   /** The garage web app: the Instagram callback sends the garage back there, and the WhatsApp connect page lives there. */
   vendorSiteUrl: (process.env.VENDOR_SITE_URL?.trim() || 'https://vendor.detlio.com').replace(/\/+$/, ''),
-  /** "Draft a reply" presses per garage login per hour. */
-  enquiryAiRateLimit: Number(process.env.ENQUIRY_AI_RATE_LIMIT ?? '120'),
+  /** "Draft a reply" presses per garage login per hour (a whole number; else 120). */
+  enquiryAiRateLimit: readPositiveInt('ENQUIRY_AI_RATE_LIMIT', 120),
+  /**
+   * The AI's reads of new Instagram/WhatsApp messages per garage per hour
+   * (ENQUIRY_AI_READS_PER_HOUR, default 60); past it, messages arrive unread.
+   */
+  enquiryAiReadsPerHour: readPositiveInt('ENQUIRY_AI_READS_PER_HOUR', 60),
   /**
    * Garage Book's public pages (a bill, a booking page), per IP per minute:
    * GARAGE_BOOK_PUBLIC_RATE_LIMIT, default 60. Read on each request.
