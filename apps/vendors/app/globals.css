@@ -75,6 +75,28 @@
 .gb-seg > button[aria-pressed='true'] .gb-n {
   color: #d4d4da;
 }
+/* Enquiries' four tabs: always one line, even at 375px and in Tamil. */
+.gb-seg--compact {
+  gap: 2px;
+}
+.gb-seg--compact > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 3px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.gb-seg--compact .gb-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gb-seg--compact .gb-n {
+  flex: none;
+  margin-left: 3px;
+}
 
 /* DETLIO and the quiet own-job tag ("Walk-in", "By phone"). */
 .gb-tag-d {
@@ -111,6 +133,12 @@
   width: 48px;
   height: 28px;
   border-radius: 14px;
+}
+/* A 44px tall touch area around the 28px track. */
+.gb-switch::before {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
 }
 .gb-switch__knob {
   position: absolute;

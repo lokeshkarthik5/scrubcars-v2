@@ -12,6 +12,7 @@ import {
   IconLink,
   IconPencil,
   IconPhone,
+  IconSparkles,
   IconUserShare,
 } from '@tabler/icons-react'
 import type {
@@ -57,6 +58,12 @@ import {
   SourceLine,
   useWhen,
 } from '@/components/enquiries/parts'
+import {
+  ChannelLine,
+  ReplyBox,
+  WindowTag,
+  useNow,
+} from '@/components/enquiries/channels'
 import { useGarageBookOn } from '@/lib/garage-book'
 
 type Sheet = 'give' | 'later' | 'more' | 'lost' | 'edit' | null
@@ -65,8 +72,10 @@ type Sheet = 'give' | 'later' | 'more' | 'lost' | 'edit' | null
  * One enquiry (E3): who and where from, its thread (notes and what was
  * done), the details, a note for the team, and what to do next: Book it,
  * Pay link, Give to, Later, and Call / WhatsApp when there is a phone.
- * The menu marks it booked or lost, opens it again, or deletes it. Part B
- * adds the Instagram/WhatsApp chat and its reply box here.
+ * The menu marks it booked or lost, opens it again, or deletes it. One
+ * from Instagram or WhatsApp (part B) shows the chat with its ticks, how
+ * long is left to reply, the details the AI read (marked suggested), and
+ * the reply box with "Suggest a reply".
  */
 export default function EnquiryPage() {
   const t = useT()
@@ -108,7 +117,9 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
   const update = useUpdateEnquiry()
   const addNote = useAddEnquiryNote()
   const remove = useDeleteEnquiry()
-  const now = new Date()
+  const now = useNow()
+  const channel = detail.channel ?? null
+  const suggested = new Set(enquiry.aiSuggested ?? [])
   const open = isOpen(enquiry.status)
   const who = enquiryWho(enquiry) ?? t('No name yet')
   const failed = (error: unknown) =>
@@ -141,14 +152,26 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
     )
   }
 
-  const cells: Array<{ label: string; value: string | null }> = [
+  const cells: Array<{
+    label: string
+    value: string | null
+    suggested?: boolean
+  }> = [
     {
       label: t('Phone'),
       value: enquiry.phone ? spacedTen(enquiry.phone) : null,
     },
-    { label: t('Car'), value: enquiry.car },
-    { label: t('Service'), value: enquiry.service },
-    { label: t('When they want it'), value: enquiry.wanted },
+    { label: t('Car'), value: enquiry.car, suggested: suggested.has('car') },
+    {
+      label: t('Service'),
+      value: enquiry.service,
+      suggested: suggested.has('service'),
+    },
+    {
+      label: t('When they want it'),
+      value: enquiry.wanted,
+      suggested: suggested.has('wanted'),
+    },
     ...(price && isOwner
       ? [{ label: t('Your price'), value: rupees(price.pricePaise) }]
       : []),
@@ -174,17 +197,22 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
           </span>
         }
         right={
-          <button
-            type="button"
-            aria-label={t('More')}
-            onClick={() => setSheet('more')}
-            className={cn(
-              raised,
-              'grid size-10 shrink-0 place-items-center rounded-small text-text-primary'
+          <span className="flex shrink-0 items-center gap-2">
+            {channel?.canReply && (
+              <WindowTag closesAt={channel.closesAt} now={now} />
             )}
-          >
-            <IconDots size={20} aria-hidden />
-          </button>
+            <button
+              type="button"
+              aria-label={t('More')}
+              onClick={() => setSheet('more')}
+              className={cn(
+                raised,
+                'grid size-10 shrink-0 place-items-center rounded-small text-text-primary'
+              )}
+            >
+              <IconDots size={20} aria-hidden />
+            </button>
+          </span>
         }
       />
 
@@ -230,9 +258,18 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
         {enquiry.note && (
           <Bubble side="in" body={enquiry.note} meta={t('Note when added')} />
         )}
-        {messages.map((message) => (
-          <Line key={message.id} message={message} now={now} />
-        ))}
+        {messages.map((message) =>
+          channel ? (
+            <ChannelLine
+              key={message.id}
+              message={message}
+              at={when(message.createdAt, now)}
+              onChannel
+            />
+          ) : (
+            <Line key={message.id} message={message} now={now} />
+          )
+        )}
         {!enquiry.note && messages.length === 0 && (
           <p className="text-center text-[12.5px] text-[#8E8E98]">
             {t('No notes yet.')}
@@ -242,9 +279,19 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
 
       <div className="fx-edge flex flex-col gap-2.5 rounded-surface p-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-[#D4D4DA]">
-            {t('Details')}
-          </span>
+          {suggested.size > 0 ? (
+            <span
+              className="flex items-center gap-1.5 text-[12px] font-semibold text-[#D4D4DA]"
+              data-testid="ai-read"
+            >
+              <IconSparkles size={14} className="text-[#FF8A95]" aria-hidden />
+              {t('Detlio read it')}
+            </span>
+          ) : (
+            <span className="text-[12px] font-semibold text-[#D4D4DA]">
+              {t('Details')}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setSheet('edit')}
@@ -260,7 +307,14 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
               key={cell.label}
               className="fx-recessed min-w-0 rounded-[14px] px-2.5 py-2"
             >
-              <div className="text-[11px] text-[#8E8E98]">{cell.label}</div>
+              <div className="flex items-center gap-1 text-[11px] text-[#8E8E98]">
+                {cell.label}
+                {cell.suggested && cell.value && (
+                  <span className="text-[10px] font-semibold text-[#FF8A95]">
+                    · {t('suggested')}
+                  </span>
+                )}
+              </div>
               <div
                 className={cn(
                   'mt-0.5 truncate text-[14px] font-semibold',
@@ -273,6 +327,8 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
           ))}
         </div>
       </div>
+
+      {channel && <ReplyBox detail={detail} />}
 
       <div className="fx-recessed flex items-end gap-2 rounded-[18px] p-2.5">
         <textarea
@@ -369,11 +425,21 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
       )}
 
       <Footnote>
-        {enquiry.status === 'booked' && !job
-          ? t('Marked booked by hand: no job was made, so no time is blocked.')
-          : t(
-              'Book it makes a job in your book and blocks that time for Detlio customers.'
-            )}
+        {channel
+          ? channel.name === 'instagram'
+            ? t(
+                'The reply goes from your own Instagram. Customers never see Detlio in the chat.'
+              )
+            : t(
+                'The reply goes from your own WhatsApp number. Customers never see Detlio in the chat.'
+              )
+          : enquiry.status === 'booked' && !job
+            ? t(
+                'Marked booked by hand: no job was made, so no time is blocked.'
+              )
+            : t(
+                'Book it makes a job in your book and blocks that time for Detlio customers.'
+              )}
       </Footnote>
 
       {sheet === 'give' && (

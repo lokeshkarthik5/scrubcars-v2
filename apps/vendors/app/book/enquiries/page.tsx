@@ -7,9 +7,12 @@ import {
   IconChartBar,
   IconDots,
   IconFileImport,
+  IconMessageBolt,
+  IconPlugConnected,
   IconSearch,
 } from '@tabler/icons-react'
 import { useEnquiries } from '@repo/core/api/hooks/use-enquiries'
+import { useEnquiryChannels } from '@repo/core/api/hooks/use-enquiry-channels'
 import {
   ENQUIRY_TABS,
   SOURCE_CHIP_LABELS,
@@ -30,6 +33,7 @@ import {
   Seg,
   raised,
 } from '@/components/book/parts'
+import { ReconnectBanner } from '@/components/enquiries/channels'
 import {
   EnquiryCard,
   EnquiryScreen,
@@ -46,8 +50,9 @@ const EMPTY: Record<EnquiryTab, string> = {
 /**
  * Enquiries (E2): every enquiry in one list. New / Follow up / Booked / All
  * with their counts, chips for where they came from (only the ones there
- * are), a search by name, phone or car, and Add. The menu has Bring in a
- * list (the owner's) and Stats. Instagram and WhatsApp join in part B.
+ * are), a search by name, phone or car, and Add. The menu has Connect
+ * accounts, Automatic replies and Bring in a list (the owner's), and Stats.
+ * A banner says when Instagram or WhatsApp needs connecting again.
  */
 export default function EnquiriesPage() {
   return (
@@ -86,6 +91,10 @@ function Inbox() {
   }, [])
 
   const list = useEnquiries({ tab, source, q: q || undefined })
+  const channels = useEnquiryChannels()
+  const connected =
+    channels.data?.instagram.status === 'connected' ||
+    channels.data?.whatsapp.status === 'connected'
   const first = list.data?.pages[0]
   const items = list.data?.pages.flatMap((page) => page.items) ?? []
   const counts = first?.counts
@@ -159,7 +168,10 @@ function Inbox() {
         }
       />
 
+      <ReconnectBanner channels={channels.data} />
+
       <Seg<EnquiryTab>
+        compact
         label={msg('Show enquiries')}
         value={tab}
         options={ENQUIRY_TABS.map((value) => ({
@@ -257,9 +269,11 @@ function Inbox() {
       )}
 
       <Footnote>
-        {t(
-          'Instagram and WhatsApp messages come here too, once you connect them.'
-        )}
+        {connected
+          ? t('New Instagram and WhatsApp messages come here by themselves.')
+          : t(
+              'Instagram and WhatsApp messages come here too, once you connect them.'
+            )}
       </Footnote>
 
       {menu && (
@@ -270,6 +284,32 @@ function Inbox() {
           className="px-4"
         >
           <div className="flex flex-col gap-2 pb-2">
+            <MenuLink
+              href="/book/enquiries/connect"
+              icon={
+                <IconPlugConnected
+                  size={20}
+                  className="text-[#D4D4DA]"
+                  aria-hidden
+                />
+              }
+              title={t('Connect accounts')}
+              sub={t('Instagram and WhatsApp Business')}
+            />
+            {isOwner && (
+              <MenuLink
+                href="/book/enquiries/automations"
+                icon={
+                  <IconMessageBolt
+                    size={20}
+                    className="text-[#D4D4DA]"
+                    aria-hidden
+                  />
+                }
+                title={t('Automatic replies')}
+                sub={t('When you’re closed, price comments, reminders')}
+              />
+            )}
             {isOwner && (
               <Link
                 href="/book/enquiries/import"
@@ -314,6 +354,36 @@ function Inbox() {
         </ScSheet>
       )}
     </EnquiryScreen>
+  )
+}
+
+function MenuLink({
+  href,
+  icon,
+  title,
+  sub,
+}: {
+  href: string
+  icon: React.ReactNode
+  title: string
+  sub: string
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        raised,
+        'flex min-h-12 items-center gap-3 rounded-control px-3.5 py-2.5'
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1">
+        <span className="block text-t3 font-semibold text-text-primary">
+          {title}
+        </span>
+        <span className="block text-[12px] text-[#A8A8B2]">{sub}</span>
+      </span>
+    </Link>
   )
 }
 
