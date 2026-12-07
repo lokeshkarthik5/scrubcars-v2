@@ -321,7 +321,7 @@ function MapBrowseContent() {
    * it again even when the fix lands where the last one did.
    */
   const centreOnMe = async () => {
-    const fix = await requestGpsLocation()
+    const fix = await requestGpsLocation({ precise: true })
     if (!fix) return
     setAreaBounds(null)
     setRecentred((count) => count + 1)

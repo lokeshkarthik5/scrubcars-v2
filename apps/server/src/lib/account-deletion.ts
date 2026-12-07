@@ -17,7 +17,10 @@
  * to them, Detlio credit left, or a gift they bought that nobody has
  * redeemed yet. Each refusal says what to do first. Owning a garage is
  * refused too: closing a garage is "Close my garage" (0066), never a
- * side effect of deleting a login.
+ * side effect of deleting a login. A garage staff login (a seat at a garage
+ * it does not own) is refused here as well (0084): its deletion is a request
+ * the Detlio team approves (modules/account-exit), which then runs this same
+ * deletion without that one check.
  */
 
 /** The name a deleted account's row carries (admin and the garage read it). */
@@ -84,9 +87,22 @@ export function anonymisedVehicle(now: Date) {
 
 // ─── What blocks it ──────────────────────────────────────────────────────────
 
+/**
+ * Why a garage staff login can't delete itself at once (0084): said by the
+ * customer app's sheet and by a garage app from before the request.
+ */
+export const STAFF_DELETION_NEEDS_REQUEST =
+  "This number works at a garage on Detlio, so deleting it is a request Detlio approves within 2 working days. In the garage app, open Your account, tap Delete my account and send the request. Update the app if you don't see it."
+
 export interface AccountDeletionFacts {
   /** The account is `vendors.owner_id` of at least one garage. */
   ownsGarage: boolean
+  /**
+   * The account holds an active seat at a garage it does not own (0084):
+   * deleting it is a request Detlio approves. Left out (or false) when the
+   * check is the approved request itself, or the garage app's request sheet.
+   */
+  garageStaff?: boolean
   /** Their bookings still pending, confirmed or in progress. */
   openBookings: Array<{ reference: string; status: string }>
   /** A checkout of theirs that could still be paid (pending, not expired). */
@@ -103,6 +119,7 @@ export interface AccountDeletionFacts {
 
 export type AccountDeletionBlockerCode =
   | 'VENDOR_OWNER_ACCOUNT'
+  | 'ACCOUNT_IS_GARAGE_STAFF'
   | 'ACCOUNT_HAS_OPEN_BOOKING'
   | 'ACCOUNT_HAS_OPEN_CHECKOUT'
   | 'ACCOUNT_HAS_OPEN_CLAIM'
@@ -147,6 +164,13 @@ export function deletionBlockers(facts: AccountDeletionFacts): AccountDeletionBl
       code: 'VENDOR_OWNER_ACCOUNT',
       message:
         'This number owns a garage on Detlio. Close the garage first (garage app → Settings → Account → Close my garage), or move it to another owner.',
+    })
+  }
+
+  if (facts.garageStaff) {
+    blockers.push({
+      code: 'ACCOUNT_IS_GARAGE_STAFF',
+      message: STAFF_DELETION_NEEDS_REQUEST,
     })
   }
 

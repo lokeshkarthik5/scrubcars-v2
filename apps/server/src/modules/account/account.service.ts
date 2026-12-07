@@ -31,9 +31,18 @@ function userNotFound() {
   return new AppError(404, 'User not found', 'USER_NOT_FOUND')
 }
 
+/**
+ * How the deletion was asked for (0084). `own`: the person's own delete
+ * (DELETE /account, DELETE /users/me), refused for a garage staff login.
+ * `staffRequest`: the garage app's request sheet, and Detlio approving that
+ * request; everything else is checked the same.
+ */
+export type DeletionRoute = 'own' | 'staffRequest'
+
 /** The facts lib/account-deletion.ts decides on, read one after the other (one connection). */
-async function factsFor(userId: string, now: Date): Promise<AccountDeletionFacts> {
+async function factsFor(userId: string, now: Date, route: DeletionRoute = 'own'): Promise<AccountDeletionFacts> {
   const ownsGarage = await accountRepository.ownsGarage(userId)
+  const garageStaff = route === 'own' ? await accountRepository.hasStaffSeat(userId) : false
   const openBookings = await accountRepository.listOpenBookings(userId)
   const openCheckout = await accountRepository.hasOpenCheckout(userId, now)
   const openClaims = await accountRepository.listOpenClaims(userId)
@@ -42,6 +51,7 @@ async function factsFor(userId: string, now: Date): Promise<AccountDeletionFacts
   const unredeemedGifts = await giftsService.unredeemedBought(userId, now)
   return {
     ownsGarage,
+    garageStaff,
     openBookings: openBookings.map((b) => ({ reference: bookingReference(b.id), status: b.status })),
     openCheckout,
     openClaims: openClaims.map((c) => ({ reference: bookingReference(c.bookingId) })),
@@ -51,8 +61,8 @@ async function factsFor(userId: string, now: Date): Promise<AccountDeletionFacts
   }
 }
 
-async function blockersFor(userId: string, now: Date): Promise<AccountDeletionBlocker[]> {
-  return deletionBlockers(await factsFor(userId, now))
+async function blockersFor(userId: string, now: Date, route: DeletionRoute): Promise<AccountDeletionBlocker[]> {
+  return deletionBlockers(await factsFor(userId, now, route))
 }
 
 function accountChanged() {
@@ -80,11 +90,15 @@ function removeAvatar(result: {
 }
 
 export const accountService = {
-  /** What deleting the account would need first (the sheet reads it before asking). */
-  async deletionPreview(userId: string, now = new Date()): Promise<DeletionPreview> {
+  /**
+   * What deleting the account would need first (the sheet reads it before
+   * asking). A garage staff login is told to ask from the garage app, unless
+   * this is that app's request sheet (`staffRequest`).
+   */
+  async deletionPreview(userId: string, now = new Date(), route: DeletionRoute = 'own'): Promise<DeletionPreview> {
     const user = await accountRepository.findUser(userId)
     if (!user || user.deletedAt) throw userNotFound()
-    const blockers = await blockersFor(userId, now)
+    const blockers = await blockersFor(userId, now, route)
     return { canDelete: blockers.length === 0, blockers }
   },
 
@@ -93,12 +107,16 @@ export const accountService = {
    * while anything is open, else the person is blanked in one transaction
    * (account.repository anonymise) and every session ends. The profile
    * photo's file goes after the commit, best effort.
+   *
+   * `own` (the person's own delete) refuses a garage staff login too
+   * (ACCOUNT_IS_GARAGE_STAFF, 0084); `staffRequest` is Detlio approving
+   * that login's request (modules/account-exit), for that user.
    */
-  async deleteAccount(userId: string, now = new Date()): Promise<void> {
+  async deleteAccount(userId: string, now = new Date(), route: DeletionRoute = 'own'): Promise<void> {
     const user = await accountRepository.findUser(userId)
     if (!user || user.deletedAt) throw userNotFound()
 
-    const blockers = await blockersFor(userId, now)
+    const blockers = await blockersFor(userId, now, route)
     if (blockers.length > 0) {
       const [first] = blockers
       throw new AppError(409, first!.message, first!.code)
@@ -112,7 +130,7 @@ export const accountService = {
       throw error
     }
     if (!result) throw userNotFound()
-    log.info({ userId }, 'account:deleted')
+    log.info({ userId, route }, 'account:deleted')
     removeAvatar(result)
     if (result.repairMediaKeys?.length) runInBackground('account:repair_media_delete', () => removeRepairMediaObjects(result.repairMediaKeys ?? [], 'account_deleted'))
   },

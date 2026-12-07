@@ -2020,6 +2020,19 @@ export const PREIOS = {
   answerer: { id: id(5125), phone: '9000005125', name: 'Answering Operator Anbu' },
   /** Owns `quitting`, and asks to close it (and takes that back). */
   quitter: { id: id(5126), phone: '9000005126', name: 'Quitting Owner Queen' },
+  /**
+   * Operators at `quitting` with open staff requests (0084) the team acts on
+   * in admin (specs/admin/staff-exit.spec.ts): a leave to approve, a delete
+   * to approve, and a leave to decline.
+   */
+  exitLeaver: { id: id(5127), phone: '9000005127', name: 'Exit Leaver Kavi' },
+  exitDeleter: { id: id(5128), phone: '9000005128', name: 'Exit Deleter Mani' },
+  exitDeclined: { id: id(5129), phone: '9000005129', name: 'Exit Declined Ravi' },
+  exitRequests: {
+    leave: { id: id(5141), reason: "Joining my brother's garage" },
+    delete: { id: id(5142), reason: 'Leaving the car trade' },
+    declined: { id: id(5143), reason: 'Too far from home' },
+  },
   garage: { id: id(5130), name: 'Preios Test Garage', serviceId: id(5132), serviceName: 'Preios Foam Wash' },
   closing: { id: id(5131), name: 'Closing Test Garage', serviceId: id(5133) },
   quitting: { id: id(5134), name: 'Quitting Test Garage', serviceId: id(5135) },

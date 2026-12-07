@@ -422,4 +422,24 @@ export const garage: Readonly<Record<string, string>> = {
   'Kia (Carnival, EV6)': 'Kia (Carnival, EV6)',
   'This photo is too large (max 8 MB). Try another photo.':
     'இந்தப் புகைப்படம் மிகப் பெரியது (அதிகபட்சம் 8 MB). வேறொரு புகைப்படத்தை முயற்சிக்கவும்.',
+
+  // ─── Job photos from the gallery (0084) ───
+  'Couldn’t tell when this photo was taken (screenshots and forwarded photos don’t say). Take a new one with the camera.':
+    'இந்த போட்டோ எப்போது எடுக்கப்பட்டது என்று தெரியவில்லை (ஸ்கிரீன்ஷாட்கள், ஃபார்வர்ட் செய்த போட்டோக்களில் அது இருக்காது). கேமராவில் புதிதாக ஒன்று எடுக்கவும்.',
+  'This photo was taken before this job. Take a new one, or pick one taken today.':
+    'இந்த போட்டோ இந்த வேலைக்கு முன்பே எடுக்கப்பட்டது. புதிதாக ஒன்று எடுக்கவும், அல்லது இன்று எடுத்ததைத் தேர்ந்தெடுக்கவும்.',
+  'This photo’s date is ahead of today. Check the phone’s date, or take a new one.':
+    'இந்த போட்டோவின் தேதி இன்றைக்குப் பிறகு உள்ளது. போனின் தேதியைச் சரிபாருங்கள், அல்லது புதிதாக ஒன்று எடுக்கவும்.',
+  'From the gallery, only photos taken on the day of the job.':
+    'கேலரியிலிருந்து, வேலை நடக்கும் நாளில் எடுத்த போட்டோக்கள் மட்டும்.',
+  'Take a photo': 'போட்டோ எடுக்கவும்',
+  'Choose from gallery': 'கேலரியிலிருந்து தேர்ந்தெடுக்கவும்',
+  'Take or choose the {angle} before photo for {who}':
+    '{who}-இன் {angle} முன்பு போட்டோவை எடுக்கவும் அல்லது தேர்ந்தெடுக்கவும்',
+  'Take or choose the {angle} after photo for {who}':
+    '{who}-இன் {angle} பின்பு போட்டோவை எடுக்கவும் அல்லது தேர்ந்தெடுக்கவும்',
+  'Choose {angle} before photo for {who} from the gallery':
+    '{who}-இன் {angle} முன்பு போட்டோவைக் கேலரியிலிருந்து தேர்ந்தெடுக்கவும்',
+  'Choose {angle} after photo for {who} from the gallery':
+    '{who}-இன் {angle} பின்பு போட்டோவைக் கேலரியிலிருந்து தேர்ந்தெடுக்கவும்',
 }
