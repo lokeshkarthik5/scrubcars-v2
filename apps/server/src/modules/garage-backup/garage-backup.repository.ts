@@ -206,6 +206,9 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       road_km: money('b.road_km'),
       convenience_fee: money('b.convenience_fee'),
       amount: money('b.amount'),
+      // Which fee Detlio takes (0087), and the online payment fee's rate.
+      fee_kind: 'b.fee_kind',
+      fee_rate: `case when b.fee_kind = 'own_link' then (b.fee_rate_bps::numeric / 100)::text end`,
       payment_method: 'b.payment_method::text',
       payment_status: 'p.status::text',
       paid_at: ist('p.paid_at'),
@@ -295,7 +298,10 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       detlio_promo: money('i.detlio_promo'),
       garage_promo: money('i.garage_promo'),
       refunds: money('i.refunds'),
-      commission: money('i.commission'),
+      // The fee in its own column (0087), as the statement CSV has it.
+      fee_kind: 'i.fee_kind',
+      commission: `case when i.fee_kind = 'own_link' then '0.00' else ${money('i.commission')} end`,
+      online_payment_fee: `case when i.fee_kind = 'own_link' then ${money('i.commission')} else '0.00' end`,
       free_position: 'i.free_position',
       garage_share: money('i.garage_share'),
       held_by_garage: money('i.held_by_garage'),

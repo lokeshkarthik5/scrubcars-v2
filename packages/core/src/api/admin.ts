@@ -508,6 +508,12 @@ export interface AdminBooking {
   discountAmount: string
   discountCode: string | null
   discountFundedBy: 'platform' | 'vendor' | null
+  /**
+   * Which fee Detlio takes on it (0087): 'commission', or 'own_link', the
+   * online payment fee at its snapshotted percent (3, 2.5). Absent from
+   * an older API.
+   */
+  fee?: { kind: BookingFeeKind; percent: number | null }
   paymentMethod: string
   payment: {
     status: string
@@ -1144,6 +1150,13 @@ export interface StatsKpis {
   bookings: number
   collected: number
   commission: number
+  /**
+   * Of `bookings`, the pay-link bookings of garages' own customers (0087):
+   * no commission on them, `onlinePaymentFees` instead (rupees). Absent from
+   * an older API.
+   */
+  ownLinkBookings?: number
+  onlinePaymentFees?: number
   averageBooking: number | null
   checkoutsStarted: number
   paidOfStarted: number | null
@@ -1237,18 +1250,36 @@ export interface StatsCommission {
     freeBookings: number
   }
   commission: number
+  /**
+   * Online payment fees (0087) on the period's pay-link bookings, a garage's
+   * own customers: charged instead of commission, not part of `commission`.
+   */
+  onlinePaymentFees?: number
+  /** The paid pay-link bookings those fees are on (0087); `bookings` counts every paid one. */
+  onlinePaymentFeeBookings?: number
   collected: number
   bookings: number
   active: Array<{
     vendorId: string
     name: string
+    /** Paid bookings carrying commission (pay-link ones apart, 0087). */
     bookings: number
     commission: number
+    /** Its paid pay-link bookings in the period and their online payment fees (0087). */
+    ownLinkBookings?: number
+    onlinePaymentFees?: number
     /** The day its 26th booking was made, when that was in the period. */
     activeSince: string | null
   }>
   free: Array<{ vendorId: string; name: string; used: number; left: number }>
 }
+
+/**
+ * Which fee Detlio takes on a booking (0087): its normal commission, or the
+ * online payment fee on a garage's own customer who paid through the garage's
+ * Detlio pay link.
+ */
+export type BookingFeeKind = 'commission' | 'own_link'
 
 /** The Funnel tab's booking type: every one, or one. */
 export type StatsFunnelMode = 'all' | 'dropin' | 'doorstep' | 'pickup'
@@ -2965,7 +2996,13 @@ export interface PayoutLine {
   /** The garage's part of refunds. */
   refunds: number
   commission: {
-    /** 0.08, 0.05; empty inside the free 25. */
+    /**
+     * Which fee Detlio takes (0087): 'commission', or 'own_link', the online
+     * payment fee on a garage's own customer who paid through the garage's
+     * Detlio pay link. Never worded "commission". Absent from an older API.
+     */
+    kind?: BookingFeeKind
+    /** 0.08, 0.05; empty inside the free 25. The online payment fee's rate when kind is 'own_link'. */
     rates: number[]
     amount: number
     /** Its place in the garage's first 25, or null. */
@@ -3033,6 +3070,8 @@ export interface AdminPayout {
     garagePromo: number
     refunds: number
     commission: number
+    /** Which fee `commission` is (0087); absent from an older API. */
+    feeKind?: BookingFeeKind
     freePosition: number | null
     share: number
     heldByGarage: number

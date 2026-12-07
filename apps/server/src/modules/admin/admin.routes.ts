@@ -43,6 +43,7 @@ import { adminAgreementRoutes } from '../agreements/agreements.routes.js'
 import { adminTierRoutes } from '../tiers/tiers.routes.js'
 import { adminLuxuryRoutes } from '../luxury/luxury.routes.js'
 import { adminPickupFeeRoutes } from '../pickup-fees/pickup-fees.routes.js'
+import { adminOwnLinkRoutes } from '../own-link/own-link.routes.js'
 import { adminVendorImportRoutes } from '../vendor-imports/vendor-imports.routes.js'
 import {
   addMemberSchema,
@@ -545,6 +546,10 @@ adminRoutes.route('/certification', adminCertificationRoutes)
 // same cookie reason as discounts.
 adminRoutes.route('/tiers', adminTierRoutes)
 adminRoutes.route('/pickup-fees', adminPickupFeeRoutes)
+// The online payment fee on a garage's own customers' pay-link bookings
+// (0087): GET / PUT /vendors/:vendorId/own-link-fee. Mounted at the root for
+// the cookie's sake, like the Bin.
+adminRoutes.route('/', adminOwnLinkRoutes)
 adminRoutes.route('/agreements', adminAgreementRoutes)
 // Luxury car specialists (0083): a garage's application and the team's
 // Approve / Ask for more / Decline / Remove badge.

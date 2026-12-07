@@ -23,7 +23,7 @@ import {
   vendorWorkingHours,
   vendors,
 } from '../../db/schema.js'
-import type { bookingStatusEnum, bookingTypeEnum, GatewayMode } from '../../db/schema.js'
+import type { BookingFeeKind, bookingStatusEnum, bookingTypeEnum, GatewayMode } from '../../db/schema.js'
 import {
   addDaysToDateKey,
   getDateKeyFromScheduledAt,
@@ -1142,6 +1142,13 @@ export const bookingsRepository = {
     /** The pickup fee's road km and Detlio's convenience fee (0079), carried by a move. */
     roadKm?: string | null
     convenienceFee?: string
+    /**
+     * The fee the booking carries (0087), carried by a move: a garage's own
+     * customer's online payment fee stays that, at the same rate. The link's
+     * id stays on the booking it paid for.
+     */
+    feeKind?: BookingFeeKind
+    feeRateBps?: number | null
     amount: string
     discountAmount: string
     discountId: string | null
@@ -1375,6 +1382,8 @@ export const bookingsRepository = {
           travelFee: data.travelFee ?? '0',
           roadKm: data.roadKm ?? null,
           convenienceFee: data.convenienceFee ?? '0',
+          feeKind: data.feeKind ?? 'commission',
+          feeRateBps: data.feeKind === 'own_link' ? (data.feeRateBps ?? null) : null,
           amount: data.amount,
           discountAmount: data.discountAmount,
           discountId: data.discountId,

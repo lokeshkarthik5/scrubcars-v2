@@ -57,6 +57,9 @@ test.describe('statistics API @p0', () => {
       bookings: 10,
       collected: 7900,
       commission: 335,
+      // No pay-link bookings of the garage's own customers here (0087).
+      ownLinkBookings: 0,
+      onlinePaymentFees: 0,
       averageBooking: 790,
       checkoutsStarted: 13,
       paidOfStarted: 10 / 13,
@@ -71,6 +74,8 @@ test.describe('statistics API @p0', () => {
       bookings: 2,
       collected: 1000,
       commission: 0,
+      ownLinkBookings: 0,
+      onlinePaymentFees: 0,
       averageBooking: 500,
       checkoutsStarted: 2,
       paidOfStarted: 1,
@@ -172,6 +177,8 @@ test.describe('statistics API @p0', () => {
         bookings: 10,
         commission: 335,
         activeSince: await bookedDay(STATS.received(26)),
+        ownLinkBookings: 0,
+        onlinePaymentFees: 0,
       },
     ])
     expect(data.free).toEqual([])
@@ -197,7 +204,15 @@ test.describe('statistics API @p0', () => {
     ).json()
     expect(the26th.data.commission).toBe(40)
     expect(the26th.data.active).toEqual([
-      { vendorId: GARAGE, name: VENDORS.stats.name, bookings: 1, commission: 40, activeSince: day26 },
+      {
+        vendorId: GARAGE,
+        name: VENDORS.stats.name,
+        bookings: 1,
+        commission: 40,
+        activeSince: day26,
+        ownLinkBookings: 0,
+        onlinePaymentFees: 0,
+      },
     ])
   })
 

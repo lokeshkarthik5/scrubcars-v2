@@ -700,12 +700,21 @@ export const vendors = pgTable(
     luxuryApprovedAt: timestamp('luxury_approved_at', { withTimezone: true }),
     luxuryApprovedBy: varchar('luxury_approved_by', { length: 100 }),
     luxuryBrands: text('luxury_brands').array(),
+    // The online payment fee on bookings this garage's own customers make
+    // through a Detlio pay link (0087, lib/own-link.ts), in basis points
+    // (300 = 3%), 0–1000. Null: OWN_LINK_FEE_DEFAULT_BPS. Admin sets it
+    // (audited, 'own_link_fee_changed'). Internal: never on a public payload.
+    ownLinkFeeBps: integer('own_link_fee_bps'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index('vendors_owner_id_idx').on(table.ownerId),
+    check(
+      'vendors_own_link_fee_bps_check',
+      sql`${table.ownLinkFeeBps} is null or (${table.ownLinkFeeBps} >= 0 and ${table.ownLinkFeeBps} <= 1000)`
+    ),
     check(
       'vendors_pickup_fee_check',
       sql`${table.pickupFeeMode} in ('free', 'fixed', 'distance')
@@ -1254,12 +1263,28 @@ export const bookings = pgTable(
     // counts as a missed booking in the tier metrics; earlier, like a
     // decline. CHECK: a garage-side cancellation of an accepted booking.
     garageCancelledAt: timestamp('garage_cancelled_at', { withTimezone: true }),
+    // Which fee Detlio takes on this booking (0087, lib/own-link.ts), a
+    // snapshot never recomputed from a later setting: 'commission' (the
+    // category rates and the free 25, lib/commission.ts) or 'own_link', the
+    // garage's own customer who paid through its Detlio pay link, charged
+    // the online payment fee at `feeRateBps` (basis points) instead. A
+    // reschedule carries both. `ownLinkId` is the link's id, on the booking
+    // it paid for only (unique: a link pays for one booking).
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
+    feeRateBps: integer('fee_rate_bps'),
+    ownLinkId: varchar('own_link_id', { length: 32 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     check('bookings_travel_fee_check', sql`${table.travelFee} >= 0 and ${table.travelFee} <= 599`),
+    check(
+      'bookings_fee_check',
+      sql`(${table.feeKind} = 'commission' and ${table.feeRateBps} is null and ${table.ownLinkId} is null)
+        or (${table.feeKind} = 'own_link' and ${table.feeRateBps} >= 0 and ${table.feeRateBps} <= 1000)`
+    ),
+    uniqueIndex('bookings_own_link_id_key').on(table.ownLinkId),
     check('bookings_convenience_fee_check', sql`${table.convenienceFee} >= 0 and ${table.convenienceFee} <= 99`),
     check(
       'bookings_garage_cancelled_check',
@@ -2062,12 +2087,22 @@ export const bookingIntents = pgTable(
     // An unpaid intent past this point is dead. Nothing needs to collect them —
     // they hold no resource — so expiry is enforced on read, not by a job.
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // The fee the booking will carry (0087), decided when checkout opened:
+    // 'own_link' with the rate and the pay link's id, or 'commission'.
+    ownLinkId: varchar('own_link_id', { length: 32 }),
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
+    feeRateBps: integer('fee_rate_bps'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index('booking_intents_user_id_idx').on(table.userId),
+    check(
+      'booking_intents_fee_check',
+      sql`(${table.feeKind} = 'commission' and ${table.feeRateBps} is null and ${table.ownLinkId} is null)
+        or (${table.feeKind} = 'own_link' and ${table.feeRateBps} >= 0 and ${table.feeRateBps} <= 1000 and ${table.ownLinkId} is not null)`
+    ),
     index('booking_intents_status_idx').on(table.status),
     gatewayModeCheck('booking_intents_gateway_mode_check', table.gatewayMode),
     check('booking_intents_credit_amount_check', sql`${table.creditAmount} >= 0`),
@@ -3008,6 +3043,12 @@ export const vendorPayouts = pgTable(
 // booking: the reset and Delete forever remove an item only with its payout.
 export type PayoutItemKind = 'job' | 'customer_no_show' | 'none'
 
+/**
+ * Which fee Detlio takes on a booking (0087): its commission, or the online
+ * payment fee on a garage's own customer who paid through its pay link.
+ */
+export type BookingFeeKind = 'commission' | 'own_link'
+
 export const vendorPayoutItems = pgTable(
   'vendor_payout_items',
   {
@@ -3030,9 +3071,13 @@ export const vendorPayoutItems = pgTable(
     garageShare: decimal('garage_share', { precision: 10, scale: 2 }).notNull(),
     heldByGarage: decimal('held_by_garage', { precision: 10, scale: 2 }).notNull(),
     amount: decimal('amount', { precision: 10, scale: 2 }).notNull(),
+    // Which fee `commission` holds (0087): Detlio's commission, or the online
+    // payment fee on a garage's own customer's pay-link booking.
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
   },
   (table) => [
     unique('vendor_payout_items_payout_id_booking_id_key').on(table.payoutId, table.bookingId),
+    check('vendor_payout_items_fee_kind_check', sql`${table.feeKind} in ('commission', 'own_link')`),
     index('vendor_payout_items_booking_id_idx').on(table.bookingId),
     check('vendor_payout_items_amount_check', sql`${table.amount} <> 0`),
     check('vendor_payout_items_kind_check', sql`${table.kind} in ('job', 'customer_no_show', 'none')`),

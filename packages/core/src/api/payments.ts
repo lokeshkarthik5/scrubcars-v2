@@ -66,6 +66,14 @@ export interface CreateBookingIntentPayload {
    * differs (the garage changed its fee since the page loaded).
    */
   pickupFee?: number
+  /**
+   * The signed pay link a garage sent its own customer (0087), the `own`
+   * query parameter of /book/<vendorId>. The server checks it and, when it
+   * holds, charges the garage its online payment fee instead of commission.
+   * The customer pays the same either way; a bad link only means a normal
+   * booking.
+   */
+  ownLink?: string
 }
 
 interface RazorpayResult {

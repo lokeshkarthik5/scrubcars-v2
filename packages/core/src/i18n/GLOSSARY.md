@@ -130,6 +130,7 @@ formal literary Tamil, not machine-literal.
 | Advance (pay given ahead to staff) / Salaries | அட்வான்ஸ் / சம்பளம் |
 | Profit | லாபம் |
 | Commission | கமிஷன் |
+| Online payment fee (pay-link bookings; never "commission") | ஆன்லைன் பேமெண்ட் கட்டணம் |
 | Payment details | பேமெண்ட் விவரங்கள் |
 | Booking link / Poster | புக்கிங் லிங்க் / போஸ்டர் |
 | QR (UPI QR) | QR (never translated) |

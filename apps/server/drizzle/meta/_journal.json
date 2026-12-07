@@ -610,6 +610,13 @@
       "when": 1790080589751,
       "tag": "0086_push_device_ring",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1790080589752,
+      "tag": "0087_own_link_fee",
+      "breakpoints": true
     }
   ]
 }

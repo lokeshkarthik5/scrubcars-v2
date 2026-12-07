@@ -2727,3 +2727,28 @@ export const PHOTO_ORDER = {
     { id: id(8004), url: 'https://placehold.co/600x400/png?text=Lounge' },
   ],
 } as const
+
+/**
+ * Online payment fee for a garage's own customers (0087; ids 8600–8699,
+ * phones 90000086xx): a garage of its own selling one ₹14,999 detailing job
+ * (5% commission), its owner, a customer of the garage's own (never booked
+ * there) and a customer Detlio brought (one paid, finished booking there a
+ * month ago). The garage has no rate of its own, so a pay link carries the
+ * default OWN_LINK_FEE_DEFAULT_BPS (300 = 3%, .env.e2e). Only
+ * specs/admin/own-link-fee.spec.ts uses it.
+ *
+ *   own        books through the owner's pay link: 3% · ₹449.97, share
+ *              ₹14,549.03 (commission would be 5% · ₹749.95), even though
+ *              the garage is inside its free 25
+ *   detlio     opens a pay link of the garage's: commission, as one of
+ *              Detlio's customers
+ */
+export const OWN_LINK = {
+  owner: { id: id(8600), phone: '9000008600', name: 'Own Link Owner Oviya' },
+  garage: { id: id(8601), name: 'Own Link Detailing Studio' },
+  coating: { id: id(8602), name: 'Ceramic Coating Pro', price: '14999.00', durationMins: 120 },
+  own: { id: id(8603), phone: '9000008603', name: 'Own Customer Arjun', vehicleId: id(8604) },
+  detlio: { id: id(8605), phone: '9000008605', name: 'Detlio Customer Meena', vehicleId: id(8606) },
+  /** The Detlio customer's paid, finished booking a month ago. */
+  priorBooking: id(8607),
+} as const
