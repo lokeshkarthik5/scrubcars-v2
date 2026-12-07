@@ -1,3 +1,4 @@
+import { accountExitRoutes } from '../account-exit/account-exit.routes.js'
 import { garageClosureRoutes } from '../garage-closure/garage-closure.routes.js'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
@@ -24,6 +25,7 @@ import { garageAgreementRoutes } from '../agreements/agreements.routes.js'
 import { garageTierRoutes } from '../tiers/tiers.routes.js'
 import { garageLuxuryRoutes } from '../luxury/luxury.routes.js'
 import { garagePickupFeeRoutes } from '../pickup-fees/pickup-fees.routes.js'
+import { garageOwnLinkRoutes } from '../own-link/own-link.routes.js'
 import { garageGuaranteeRoutes } from '../guarantee/guarantee.routes.js'
 import { garageBookingRequestRoutes } from '../booking-requests/booking-requests.routes.js'
 import { garageRepairQuoteRoutes } from '../repair-quotes/repair-quotes.routes.js'
@@ -150,6 +152,8 @@ vendorsRoutes.get(
 vendorsRoutes.route('/me/members', membersRoutes)
 // "Close my garage" (0066): the owner asks Detlio to close the garage.
 vendorsRoutes.route('/me/closure', garageClosureRoutes)
+// Staff leave / delete-account requests (0084): Detlio approves them.
+vendorsRoutes.route('/me/exit-requests', accountExitRoutes)
 
 // The Earnings statement (GET /me/earnings/statement): each booking's
 // commission, share and payout. vendor_admin only in its own file, like the
@@ -197,6 +201,10 @@ vendorsRoutes.route('/me/agreement', garageAgreementRoutes)
 // Luxury car specialists (0083): Settings → Profile → Luxury car specialist.
 // Owner seat only, in its own file.
 vendorsRoutes.route('/me/luxury', garageLuxuryRoutes)
+// A Detlio pay link for one of the garage's own customers (0087): its
+// bookings carry the online payment fee instead of commission. Owner seat
+// only, in its own file; the Enquiries screens call it.
+vendorsRoutes.route('/me/own-links', garageOwnLinkRoutes)
 
 // Detlio Guarantee (0051): the garage's free redo claims, owner seat only, in
 // its own file, every route a 404 while GUARANTEE_ENABLED is off. Nested for

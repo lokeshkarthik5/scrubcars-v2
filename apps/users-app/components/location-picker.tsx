@@ -3,11 +3,13 @@ import {
   resolveMapsLink,
   resolvePlace,
   reverseGeocode,
-  searchPlaces,
+  searchAddress,
+  locatePlusCode,
   type GeoPlace,
 } from '@repo/core/api/geo';
 import { useT } from '@repo/core/i18n'
-import { DEFAULT_CENTER, PICKER_ZOOM } from '@repo/core/map';
+import { findPlusCode, isExactLocationText } from '@repo/core/address-search';
+import { CHECK_PIN_ZOOM, DEFAULT_CENTER, PICKER_ZOOM } from '@repo/core/map';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -132,7 +134,13 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Where the map should recentre to, and nothing else; never set by a drag. */
-  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number } | null>(null);
+  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
+  /**
+   * Set when the pin came from a search result: the geocoder's best guess, which can be the
+   * next street. Asks for a look at the map, zoomed to street level; cleared by anything the
+   * person does to the pin themselves.
+   */
+  const [checkPin, setCheckPin] = useState(false);
 
   // One token per picker session, so a provider that prices by session bills this whole
   // interaction once rather than once per keystroke.
@@ -176,6 +184,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   const placePin = async (lat: number, lng: number, source: 'gps' | 'map_pin') => {
     const seq = ++placeSeq.current;
     setPin({ lat, lng });
+    setCheckPin(false);
     setError(null);
     setResults([]);
     setResolving(true);
@@ -211,10 +220,19 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
 
     const seq = ++searchSeq.current;
     const timer = setTimeout(async () => {
+      // A link, a Plus Code or coordinates name an exact spot: placed directly, as the link field
+      // below does, since searching would only find look-alikes. After the debounce, so a
+      // half-typed one is not.
+      if (isExactLocationText(trimmedQuery)) {
+        setResults([]);
+        setCommittedLabel(trimmedQuery);
+        void applyLink(trimmedQuery);
+        return;
+      }
       // Set once the debounce has actually elapsed, so a fast typist never sees a flicker.
       setSearching(true);
       try {
-        const places = await searchPlaces(trimmedQuery, pin ?? undefined, sessionToken);
+        const places = await searchAddress(trimmedQuery, pin ?? undefined, sessionToken);
         if (seq === searchSeq.current) setResults(places);
       } catch {
         if (seq === searchSeq.current) setResults([]);
@@ -231,7 +249,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   // Recentre the map when search, the current location or a pasted point asks.
   useEffect(() => {
     if (!flyTo) return;
-    const target = flyZoom(zoom.current, PICKER_ZOOM);
+    const target = flyZoom(zoom.current, flyTo.zoom ?? PICKER_ZOOM);
     mapRef.current?.animateToRegion(regionFor(flyTo, target, mapWidth.current, MAP_HEIGHT), 600);
   }, [flyTo]);
 
@@ -257,8 +275,9 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
       }
 
       setPin({ lat: resolved.lat, lng: resolved.lng });
-      setFlyTo({ lat: resolved.lat, lng: resolved.lng });
+      setFlyTo({ lat: resolved.lat, lng: resolved.lng, zoom: CHECK_PIN_ZOOM });
       setAddress(resolved.formatted ?? place.label);
+      setCheckPin(true);
       setError(null);
 
       // Autocomplete predictions carry no address components, so ask the point for the
@@ -290,8 +309,8 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
    * Places the pin from a pasted Google Maps link, or from raw coordinates. Nothing about the
    * input is validated: a wrong kind of link produces a warning and whatever could be salvaged.
    */
-  const applyLink = async () => {
-    const input = linkInput.trim();
+  const applyLink = async (text?: string) => {
+    const input = (text ?? linkInput).trim();
     if (!input) return;
 
     setLinkNotice(null);
@@ -300,16 +319,28 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
     // Raw "lat, lng" needs no round trip, and no geocoder to get it wrong.
     const pasted = parseCoordinatePair(input);
     if (pasted) {
-      setFlyTo(pasted);
+      setFlyTo({ ...pasted, zoom: CHECK_PIN_ZOOM });
       void placePin(pasted.lat, pasted.lng, 'map_pin');
       return;
     }
 
     setLinkBusy(true);
     try {
+      // A Plus Code is exact too, once a short one is completed from the place written after it
+      // (or from where the map is).
+      if (findPlusCode(input)) {
+        const spot = await locatePlusCode(input, pin ?? { lat: DEFAULT_CENTER[1], lng: DEFAULT_CENTER[0] });
+        if (spot) {
+          setFlyTo({ ...spot, zoom: CHECK_PIN_ZOOM });
+          void placePin(spot.lat, spot.lng, 'map_pin');
+        } else {
+          setLinkNotice(t('Could not read that Plus Code. Add the area after it, like “7CX2+X2 Adyar, Chennai”.'));
+        }
+        return;
+      }
       const outcome = linkOutcome(await resolveMapsLink(input), expectedCity);
       if (outcome.point) {
-        setFlyTo(outcome.point);
+        setFlyTo({ ...outcome.point, zoom: CHECK_PIN_ZOOM });
         void placePin(outcome.point.lat, outcome.point.lng, 'map_pin');
       }
       setLinkNotice(outcome.notice);
@@ -321,7 +352,6 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   };
 
   const useCurrentLocation = async () => {
-    const t = useT();
     const seq = ++locateSeq.current;
     setLocating(true);
     setError(null);
@@ -460,7 +490,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
             onChangeText={setLinkInput}
             onSubmitEditing={() => void applyLink()}
             onFocus={() => setResults([])}
-            placeholder={t('Paste Google Maps link or 13.0043, 80.2554')}
+            placeholder={t('Paste Google Maps link, Plus Code or 13.0043, 80.2554')}
             placeholderTextColor={colors.textMuted}
             keyboardAppearance="dark"
             autoCapitalize="none"
@@ -486,6 +516,12 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
       {!pin ? (
         <T size={11} color={colors.textSecondary}>
           {t('Search above, tap the map, or use your current location. Drag the pin to place it exactly.')}
+        </T>
+      ) : null}
+
+      {checkPin && pin && !resolving ? (
+        <T accessibilityRole="text" size={12} weight={500} color={colors.warning}>
+          {t('Check the pin is on your building. If it isn’t, drag it or tap the right spot.')}
         </T>
       ) : null}
 

@@ -261,6 +261,40 @@ export const garageWeb: Readonly<Record<string, string>> = {
     'எல்லா கேரேஜ்களிலிருந்தும் விலகுவீர்கள், எல்லா டிவைஸ்களிலும் வெளியேற்றப்படுவீர்கள். இதைத் திரும்ப மாற்ற முடியாது.',
   'Deleting…': 'நீக்குகிறது…',
   'Keep my account': 'என் கணக்கை வைத்திருக்கவும்',
+  // ─── Leave / delete my account as requests Detlio approves (0084) ───
+  'Say why you want to leave.': 'ஏன் விலக விரும்புகிறீர்கள் என்று சொல்லுங்கள்.',
+  'Say why you want to delete your account.':
+    'உங்கள் கணக்கை ஏன் நீக்க விரும்புகிறீர்கள் என்று சொல்லுங்கள்.',
+  'Request sent. Nothing changes until Detlio approves it.':
+    'கோரிக்கை அனுப்பப்பட்டது. Detlio ஒப்புதல் தரும் வரை எதுவும் மாறாது.',
+  'Request sent. Detlio will act within 2 working days.':
+    'கோரிக்கை அனுப்பப்பட்டது. 2 வேலை நாட்களுக்குள் Detlio நடவடிக்கை எடுக்கும்.',
+  'You asked to leave {garage} on {date}. Nothing changes until Detlio approves it.':
+    '{garage}-இலிருந்து விலக {date} அன்று கேட்டீர்கள். Detlio ஒப்புதல் தரும் வரை எதுவும் மாறாது.',
+  'You asked to delete your account on {date}. Detlio will act within 2 working days.':
+    'உங்கள் கணக்கை நீக்க {date} அன்று கேட்டீர்கள். 2 வேலை நாட்களுக்குள் Detlio நடவடிக்கை எடுக்கும்.',
+  'Detlio declined your request on {date}.':
+    '{date} அன்று Detlio உங்கள் கோரிக்கையை மறுத்தது.',
+  'Stop working with {garage} on Detlio. Ask Detlio with a short reason; once we approve it, you lose access to its bookings. The owner can add you again.':
+    'Detlio-வில் {garage}-உடன் வேலை செய்வதை நிறுத்தவும். ஒரு சிறு காரணத்துடன் Detlio-விடம் கேளுங்கள்; நாங்கள் ஒப்புதல் தந்ததும் அதன் புக்கிங்குகளைப் பார்க்க முடியாது. உரிமையாளர் உங்களை மீண்டும் சேர்க்கலாம்.',
+  "Ask Detlio to delete your login: your name, number and every garage you can open here. Detlio acts within 2 working days. Jobs you did stay on the garages' records, without your name.":
+    'உங்கள் லாகினை நீக்க Detlio-விடம் கேளுங்கள்: உங்கள் பெயர், நம்பர், இங்கே நீங்கள் திறக்கும் எல்லா கேரேஜ்களும். 2 வேலை நாட்களுக்குள் Detlio நடவடிக்கை எடுக்கும். நீங்கள் செய்த வேலைகள் உங்கள் பெயர் இல்லாமல் கேரேஜ்களின் பதிவில் இருக்கும்.',
+  "This asks Detlio to take you off the garage. Nothing changes until we approve it; then you'll no longer see its bookings or act for it.":
+    'இது உங்களை கேரேஜிலிருந்து நீக்க Detlio-விடம் கேட்கும். நாங்கள் ஒப்புதல் தரும் வரை எதுவும் மாறாது; பிறகு அதன் புக்கிங்குகளைப் பார்க்கவோ அதற்காகச் செயல்படவோ முடியாது.',
+  "This asks Detlio to delete your login. Within 2 working days you leave every garage and you're signed out on every device. That can't be undone; you can cancel the request until then.":
+    'இது உங்கள் லாகினை நீக்க Detlio-விடம் கேட்கும். 2 வேலை நாட்களுக்குள் எல்லா கேரேஜ்களிலிருந்தும் விலகுவீர்கள், எல்லா டிவைஸ்களிலும் வெளியேற்றப்படுவீர்கள். அதைத் திரும்ப மாற்ற முடியாது; அதுவரை கோரிக்கையை ரத்து செய்யலாம்.',
+  'Why are you leaving?': 'ஏன் விலகுகிறீர்கள்?',
+  'Why are you deleting your account?': 'உங்கள் கணக்கை ஏன் நீக்குகிறீர்கள்?',
+  'Request cancelled. You stay at {garage}.':
+    'கோரிக்கை ரத்து செய்யப்பட்டது. நீங்கள் {garage}-இல் தொடர்ந்து இருப்பீர்கள்.',
+  'Request cancelled. Your account stays.':
+    'கோரிக்கை ரத்து செய்யப்பட்டது. உங்கள் கணக்கு அப்படியே இருக்கும்.',
+  'Stay at {garage}?': '{garage}-இல் தொடர்ந்து இருக்கவா?',
+  'Keep your account?': 'உங்கள் கணக்கை வைத்திருக்கவா?',
+  'This cancels your request to leave the garage.':
+    'இது கேரேஜிலிருந்து விலகும் உங்கள் கோரிக்கையை ரத்து செய்யும்.',
+  'This cancels your request to delete your account.':
+    'இது உங்கள் கணக்கை நீக்கும் உங்கள் கோரிக்கையை ரத்து செய்யும்.',
   // ─── Extra work ───
   'Waiting for customer': 'வாடிக்கையாளர் பதிலுக்காக',
   'Approved & paid — go ahead': 'ஏற்கப்பட்டு பணம் செலுத்தப்பட்டது — தொடங்கலாம்',

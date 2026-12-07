@@ -3,11 +3,14 @@
  * Only the database is stood in for (the account repository and the money
  * reads it asks; put back afterwards).
  *
- * The rules: the account is always the session's own, from either app (a
- * staff login with no customer flag too); an admin login has no account
- * here. Anything open refuses it with the first blocker's code and words,
- * and nothing is written. Otherwise it is anonymised once, both session
- * cookies are cleared in the answer, and a second try is a 404.
+ * The rules: the account is always the session's own; an admin login has
+ * no account here. A garage staff login (a seat at a garage it does not own,
+ * 0084) is refused with ACCOUNT_IS_GARAGE_STAFF from either app, a customer
+ * who is also staff too: its deletion is a request Detlio approves
+ * (modules/account-exit). Anything open refuses it with the first blocker's
+ * code and words, and nothing is written. Otherwise it is anonymised once,
+ * both session cookies are cleared in the answer, and a second try is a 404.
+ * DELETE /users/me runs the same rules.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 
@@ -22,11 +25,15 @@ const { giftsService } = await import('../gifts/gifts.service.js')
 const { shineScoreService } = await import('../shine-score/shine-score.service.js')
 const { accountRepository, DeletionRaced } = await import('./account.repository.js')
 const { accountRoutes } = await import('./account.routes.js')
+const { usersRepository } = await import('../users/users.repository.js')
+const { usersRoutes } = await import('../users/users.routes.js')
 
 const id = (n: number) => `e2e00000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const CUSTOMER = id(5101)
 const STAFF = id(5102)
 const OWNER = id(5103)
+/** A customer who also holds a staff seat at a garage (0084). */
+const BOTH = id(5104)
 
 type Patchable = Record<string, unknown>
 const originals: Array<[Patchable, string, unknown]> = []
@@ -46,12 +53,19 @@ let anonymised: Array<{ userId: string; phone: string }>
 let race: boolean
 let shineScansOf: Record<string, string[]>
 let shineDeleted: string[][]
+let staffSeats: Set<string>
 
 beforeAll(() => {
   patch(accountRepository, 'findUser', async (userId: string) =>
-    [CUSTOMER, STAFF, OWNER].includes(userId) ? { id: userId, deletedAt: deleted.has(userId) ? new Date() : null } : undefined
+    [CUSTOMER, STAFF, OWNER, BOTH].includes(userId) ? { id: userId, deletedAt: deleted.has(userId) ? new Date() : null } : undefined
   )
   patch(accountRepository, 'ownsGarage', async (userId: string) => userId === OWNER)
+  patch(accountRepository, 'hasStaffSeat', async (userId: string) => staffSeats.has(userId))
+  patch(usersRepository, 'findUserById', async (userId: string) =>
+    [CUSTOMER, BOTH].includes(userId)
+      ? { id: userId, status: 'active', deletedAt: deleted.has(userId) ? new Date() : null }
+      : undefined
+  )
   patch(accountRepository, 'listOpenBookings', async () => openBookings)
   patch(accountRepository, 'hasOpenCheckout', async () => openCheckout)
   patch(accountRepository, 'listOpenClaims', async () => [])
@@ -80,6 +94,7 @@ beforeEach(() => {
   race = false
   shineScansOf = {}
   shineDeleted = []
+  staffSeats = new Set([STAFF, BOTH])
 })
 
 afterAll(() => {
@@ -93,16 +108,18 @@ app.onError((err, c) =>
     : c.json({ success: false, message: String(err) }, 500)
 )
 app.route('/account', accountRoutes)
+app.route('/users', usersRoutes)
 
-async function cookieFor(who: 'customer' | 'staff' | 'owner' | 'admin' | null): Promise<Record<string, string>> {
+async function cookieFor(who: 'customer' | 'staff' | 'owner' | 'both' | 'admin' | null): Promise<Record<string, string>> {
   if (who === null) return {}
   if (who === 'admin') return { Cookie: `access_token=${await signAdminToken()}` }
-  const sub = who === 'customer' ? CUSTOMER : who === 'staff' ? STAFF : OWNER
+  const sub = { customer: CUSTOMER, staff: STAFF, owner: OWNER, both: BOTH }[who]
+  const asCustomer = who === 'customer' || who === 'both'
   const token = await signAccessToken({
     sub,
-    aud: who === 'customer' ? 'customer' : 'vendor',
-    isCustomer: who === 'customer',
-    isVendorOwner: who !== 'customer',
+    aud: asCustomer ? 'customer' : 'vendor',
+    isCustomer: asCustomer,
+    isVendorOwner: !asCustomer,
   })
   return { Cookie: `access_token=${token}` }
 }
@@ -120,13 +137,37 @@ describe('who', () => {
     expect(anonymised).toEqual([])
   })
 
-  test('a garage staff login (no customer flag) can delete its own account', async () => {
+  test('a garage staff login is told to ask Detlio (0084), and nothing is written', async () => {
     const preview = await call('GET', '/account/deletion', 'staff')
     expect(preview.status).toBe(200)
-    expect(preview.body.data).toEqual({ canDelete: true, blockers: [] })
-    const done = await call('DELETE', '/account', 'staff')
-    expect(done.status).toBe(200)
+    expect(preview.body.data?.canDelete).toBe(false)
+    expect(preview.body.data?.blockers.map((b) => b.code)).toEqual(['ACCOUNT_IS_GARAGE_STAFF'])
+    const refused = await call('DELETE', '/account', 'staff')
+    expect(refused.status).toBe(409)
+    expect(refused.body.code).toBe('ACCOUNT_IS_GARAGE_STAFF')
+    expect(refused.body.message).toContain('within 2 working days')
+    expect(refused.cookies.join('\n')).not.toMatch(/access_token=;/)
+    expect(anonymised).toEqual([])
+  })
+
+  test('a customer who is also garage staff is treated as staff, from DELETE /account and DELETE /users/me', async () => {
+    expect((await call('DELETE', '/account', 'both')).body.code).toBe('ACCOUNT_IS_GARAGE_STAFF')
+    const viaUsers = await call('DELETE', '/users/me', 'both')
+    expect(viaUsers.status).toBe(409)
+    expect(viaUsers.body.code).toBe('ACCOUNT_IS_GARAGE_STAFF')
+    expect(anonymised).toEqual([])
+  })
+
+  test('a staff login with no seat left (removed from the team) deletes at once', async () => {
+    staffSeats.delete(STAFF)
+    expect((await call('DELETE', '/account', 'staff')).status).toBe(200)
     expect(anonymised.map((row) => row.userId)).toEqual([STAFF])
+  })
+
+  test('a pure customer still deletes at once, from DELETE /users/me too', async () => {
+    const done = await call('DELETE', '/users/me', 'customer')
+    expect(done.status).toBe(200)
+    expect(anonymised.map((row) => row.userId)).toEqual([CUSTOMER])
   })
 })
 

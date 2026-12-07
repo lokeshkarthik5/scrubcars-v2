@@ -155,6 +155,8 @@ export default function BookScreen() {
     slot?: string;
     /** The rescue's booked car (other-garages-card.tsx): its "Same job" price was for this car. */
     car?: string;
+    /** A garage's signed pay link to its own customer (0087): passed through untouched. */
+    own?: string;
   }>();
   const vendorId = String(params.vendorId);
   const serviceIdsParam = params.service ?? null;
@@ -164,6 +166,9 @@ export default function BookScreen() {
   const codeParam = params.code?.trim().toUpperCase() || null;
   const dateParam = params.date ?? null;
   const requestParam = params.request ?? null;
+  // Changes only what Detlio charges the garage (an online payment fee instead
+  // of commission), never the price; a stale or tampered link is a normal booking.
+  const ownLinkParam = params.own?.trim() || null;
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -715,6 +720,8 @@ export default function BookScreen() {
         // The pickup fee this screen shows (0079): the server refuses, before
         // any charge, if the garage's fee changed since.
         pickupFee: pickupTrip ? pickupTrip.fee : undefined,
+        // The garage's own pay link this checkout came from (0087).
+        ownLink: ownLinkParam ?? undefined,
       });
       if ((order.paidWithCredit || order.free) && order.bookingId) {
         paidRef.current = true;

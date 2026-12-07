@@ -700,12 +700,21 @@ export const vendors = pgTable(
     luxuryApprovedAt: timestamp('luxury_approved_at', { withTimezone: true }),
     luxuryApprovedBy: varchar('luxury_approved_by', { length: 100 }),
     luxuryBrands: text('luxury_brands').array(),
+    // The online payment fee on bookings this garage's own customers make
+    // through a Detlio pay link (0087, lib/own-link.ts), in basis points
+    // (300 = 3%), 0–1000. Null: OWN_LINK_FEE_DEFAULT_BPS. Admin sets it
+    // (audited, 'own_link_fee_changed'). Internal: never on a public payload.
+    ownLinkFeeBps: integer('own_link_fee_bps'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index('vendors_owner_id_idx').on(table.ownerId),
+    check(
+      'vendors_own_link_fee_bps_check',
+      sql`${table.ownLinkFeeBps} is null or (${table.ownLinkFeeBps} >= 0 and ${table.ownLinkFeeBps} <= 1000)`
+    ),
     check(
       'vendors_pickup_fee_check',
       sql`${table.pickupFeeMode} in ('free', 'fixed', 'distance')
@@ -1254,12 +1263,28 @@ export const bookings = pgTable(
     // counts as a missed booking in the tier metrics; earlier, like a
     // decline. CHECK: a garage-side cancellation of an accepted booking.
     garageCancelledAt: timestamp('garage_cancelled_at', { withTimezone: true }),
+    // Which fee Detlio takes on this booking (0087, lib/own-link.ts), a
+    // snapshot never recomputed from a later setting: 'commission' (the
+    // category rates and the free 25, lib/commission.ts) or 'own_link', the
+    // garage's own customer who paid through its Detlio pay link, charged
+    // the online payment fee at `feeRateBps` (basis points) instead. A
+    // reschedule carries both. `ownLinkId` is the link's id, on the booking
+    // it paid for only (unique: a link pays for one booking).
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
+    feeRateBps: integer('fee_rate_bps'),
+    ownLinkId: varchar('own_link_id', { length: 32 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     check('bookings_travel_fee_check', sql`${table.travelFee} >= 0 and ${table.travelFee} <= 599`),
+    check(
+      'bookings_fee_check',
+      sql`(${table.feeKind} = 'commission' and ${table.feeRateBps} is null and ${table.ownLinkId} is null)
+        or (${table.feeKind} = 'own_link' and ${table.feeRateBps} >= 0 and ${table.feeRateBps} <= 1000)`
+    ),
+    uniqueIndex('bookings_own_link_id_key').on(table.ownLinkId),
     check('bookings_convenience_fee_check', sql`${table.convenienceFee} >= 0 and ${table.convenienceFee} <= 99`),
     check(
       'bookings_garage_cancelled_check',
@@ -1407,6 +1432,13 @@ export const jobPhotos = pgTable(
     // check does not read.
     conditionRead: text('condition_read').$type<ConditionRead>(),
     conditionReadAt: timestamp('condition_read_at', { withTimezone: true }),
+    // Where the garage's photo came from (0084): 'camera', 'gallery', or
+    // null (before 0084, and clients that do not say). A gallery photo
+    // carries when its camera says it was taken and its camera stamp, so the
+    // same photo cannot be used twice (lib/gallery-photo.ts).
+    source: text('source').$type<'camera' | 'gallery'>(),
+    takenAt: timestamp('taken_at', { withTimezone: true }),
+    fingerprint: varchar('fingerprint', { length: 200 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -2055,12 +2087,22 @@ export const bookingIntents = pgTable(
     // An unpaid intent past this point is dead. Nothing needs to collect them —
     // they hold no resource — so expiry is enforced on read, not by a job.
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // The fee the booking will carry (0087), decided when checkout opened:
+    // 'own_link' with the rate and the pay link's id, or 'commission'.
+    ownLinkId: varchar('own_link_id', { length: 32 }),
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
+    feeRateBps: integer('fee_rate_bps'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index('booking_intents_user_id_idx').on(table.userId),
+    check(
+      'booking_intents_fee_check',
+      sql`(${table.feeKind} = 'commission' and ${table.feeRateBps} is null and ${table.ownLinkId} is null)
+        or (${table.feeKind} = 'own_link' and ${table.feeRateBps} >= 0 and ${table.feeRateBps} <= 1000 and ${table.ownLinkId} is not null)`
+    ),
     index('booking_intents_status_idx').on(table.status),
     gatewayModeCheck('booking_intents_gateway_mode_check', table.gatewayMode),
     check('booking_intents_credit_amount_check', sql`${table.creditAmount} >= 0`),
@@ -3001,6 +3043,12 @@ export const vendorPayouts = pgTable(
 // booking: the reset and Delete forever remove an item only with its payout.
 export type PayoutItemKind = 'job' | 'customer_no_show' | 'none'
 
+/**
+ * Which fee Detlio takes on a booking (0087): its commission, or the online
+ * payment fee on a garage's own customer who paid through its pay link.
+ */
+export type BookingFeeKind = 'commission' | 'own_link'
+
 export const vendorPayoutItems = pgTable(
   'vendor_payout_items',
   {
@@ -3023,9 +3071,13 @@ export const vendorPayoutItems = pgTable(
     garageShare: decimal('garage_share', { precision: 10, scale: 2 }).notNull(),
     heldByGarage: decimal('held_by_garage', { precision: 10, scale: 2 }).notNull(),
     amount: decimal('amount', { precision: 10, scale: 2 }).notNull(),
+    // Which fee `commission` holds (0087): Detlio's commission, or the online
+    // payment fee on a garage's own customer's pay-link booking.
+    feeKind: text('fee_kind').$type<BookingFeeKind>().default('commission').notNull(),
   },
   (table) => [
     unique('vendor_payout_items_payout_id_booking_id_key').on(table.payoutId, table.bookingId),
+    check('vendor_payout_items_fee_kind_check', sql`${table.feeKind} in ('commission', 'own_link')`),
     index('vendor_payout_items_booking_id_idx').on(table.bookingId),
     check('vendor_payout_items_amount_check', sql`${table.amount} <> 0`),
     check('vendor_payout_items_kind_check', sql`${table.kind} in ('job', 'customer_no_show', 'none')`),
@@ -3351,6 +3403,12 @@ export const pushDevices = pgTable(
     lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
     // Failed sends in a row (not DeviceNotRegistered, which removes the row at once).
     failureCount: integer('failure_count').default(0).notNull(),
+    // 0086: true when the app said, as it registered this token, that it has
+    // the garage app's "New bookings" channel and ring sound
+    // (lib/expo-push.ts). Null (an app from before it, or the customer app):
+    // never sent there, because Android hides a notification for a channel
+    // the app has not made. Set again on every registration.
+    ringChannel: boolean('ring_channel'),
   },
   (table) => [
     uniqueIndex('push_devices_token_key').on(table.token),
@@ -6569,3 +6627,58 @@ export const luxuryApplications = pgTable(
 )
 
 export type LuxuryApplicationRecord = typeof luxuryApplications.$inferSelect
+
+// ─── Staff leave / delete-account requests (0084) ────────────────────────────
+
+/**
+ * A garage staff login's "Leave this garage" or "Delete my account" (0084,
+ * modules/account-exit): a request with a reason the Detlio team approves or
+ * declines in admin, like the owner's Close my garage. The person can cancel
+ * it until then. One open per person, kind and garage, and one open delete
+ * per person (partial unique indexes).
+ */
+export const accountExitRequests = pgTable(
+  'account_exit_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'leave' | 'delete'>().notNull(),
+    reason: varchar('reason', { length: 500 }).notNull(),
+    status: text('status').$type<'open' | 'cancelled' | 'approved' | 'declined'>().default('open').notNull(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    teamNote: varchar('team_note', { length: 500 }),
+    decidedBy: varchar('decided_by', { length: 100 }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('account_exit_requests_open_key')
+      .on(table.userId, table.vendorId, table.kind)
+      .where(sql`${table.status} = 'open'`),
+    uniqueIndex('account_exit_requests_open_delete_key')
+      .on(table.userId)
+      .where(sql`${table.status} = 'open' and ${table.kind} = 'delete'`),
+    index('account_exit_requests_vendor_status_idx').on(table.vendorId, table.status),
+    index('account_exit_requests_status_created_idx').on(table.status, table.createdAt),
+    check('account_exit_requests_kind_check', sql`${table.kind} in ('leave', 'delete')`),
+    check('account_exit_requests_status_check', sql`${table.status} in ('open', 'cancelled', 'approved', 'declined')`),
+    check('account_exit_requests_reason_check', sql`char_length(btrim(${table.reason})) between 3 and 500`),
+    check('account_exit_requests_cancelled_check', sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`),
+    check(
+      'account_exit_requests_decided_check',
+      sql`(${table.status} in ('approved', 'declined')) = (${table.decidedAt} is not null and ${table.decidedBy} is not null)`
+    ),
+    check(
+      'account_exit_requests_note_check',
+      sql`(${table.status} = 'declined') = (${table.teamNote} is not null and char_length(btrim(${table.teamNote})) >= 1)`
+    ),
+  ]
+)
+
+export type AccountExitRequestRecord = typeof accountExitRequests.$inferSelect

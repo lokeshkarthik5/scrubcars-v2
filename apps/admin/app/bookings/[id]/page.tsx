@@ -645,6 +645,29 @@ function BookingDetail({
                   </p>
                 )}
               </Field>
+              {/*
+                Which fee Detlio takes (0087): its commission, or the online
+                payment fee on a garage's own customer who paid through the
+                garage's pay link, at the rate snapshotted at checkout.
+              */}
+              {b.fee && (
+                <Field label="Detlio's fee">
+                  {b.fee.kind === 'own_link' ? (
+                    <>
+                      <p>
+                        Online payment fee{' '}
+                        <span className="font-numeric">{b.fee.percent ?? 0}%</span>
+                      </p>
+                      <p className="text-[12px] text-text-secondary">
+                        The garage’s own customer, through its pay link. No
+                        commission.
+                      </p>
+                    </>
+                  ) : (
+                    <p>Commission (category rates)</p>
+                  )}
+                </Field>
+              )}
               {b.payment?.gatewayTxnId && (
                 <Field label="Razorpay payment id">
                   <div className="flex min-w-0 items-center">

@@ -73,9 +73,10 @@ test.describe('delete-account page @p0', () => {
     await expect(kept.getByText(/money records, which the law makes us keep/)).toBeVisible()
 
     const first = page.getByRole('region', { name: 'Finish these first' })
-    await expect(first.getByRole('listitem')).toHaveCount(7)
+    await expect(first.getByRole('listitem')).toHaveCount(8)
     await expect(first.getByText(/A booking is still open/)).toBeVisible()
     await expect(first.getByText(/You own a garage on Detlio/)).toBeVisible()
+    await expect(first.getByText(/You work at a garage on Detlio/)).toBeVisible()
   })
 
   test('without the app: the phone, WhatsApp and email, from the registered number', async ({ page }) => {
@@ -103,7 +104,9 @@ test.describe('delete-account page @p0', () => {
     await expect(garages.getByText('Delete my account', { exact: true })).toBeVisible()
     await expect(garages.getByText('Leave this garage', { exact: true })).toBeVisible()
     await expect(garages.getByText('Close my garage', { exact: true })).toBeVisible()
-    await expect(garages.getByText('Send request', { exact: true })).toBeVisible()
+    // Staff deleting, and owners closing, both send a request.
+    await expect(garages.getByText('Send request', { exact: true })).toHaveCount(2)
+    await expect(garages.getByText(/We act on it within 2 working days/)).toBeVisible()
   })
 
   test('the Privacy Policy links to it, and the link works', async ({ page }) => {

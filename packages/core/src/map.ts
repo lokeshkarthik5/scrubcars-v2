@@ -62,6 +62,12 @@ export const ASSUMED_ORIGIN = {
 export const PICKER_ZOOM = 16
 
 /**
+ * Close enough to see which building the pin is on (street level), for a
+ * pin placed from typed text, which the customer is asked to check.
+ */
+export const CHECK_PIN_ZOOM = 18
+
+/**
  * Straight-line distance, phrased the way a person would say it.
  *
  * Deliberately never a duration: 2 km across a river is not an 8-minute drive,

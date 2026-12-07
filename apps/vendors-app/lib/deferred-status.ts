@@ -137,6 +137,13 @@ export function useDeferredStatus(bookingId: string): DeferredStatus | undefined
   return useSyncExternalStore(queue.subscribe, () => queue.get(bookingId)?.status);
 }
 
+/** Of these jobs, the ones whose Accept is waiting out its Undo, as one space-separated string (a stable snapshot). */
+export function useAcceptingIds(bookingIds: readonly string[]): string {
+  return useSyncExternalStore(queue.subscribe, () =>
+    bookingIds.filter((id) => queue.get(id)?.status === 'confirmed').join(' ')
+  );
+}
+
 export function useDeferredPhase(bookingId: string): StepPhase | undefined {
   return useSyncExternalStore(queue.subscribe, () => queue.get(bookingId)?.phase);
 }

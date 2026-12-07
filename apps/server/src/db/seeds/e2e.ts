@@ -72,6 +72,7 @@ import {
   vehicleServiceReminders,
   leads,
   garageClosureRequests,
+  accountExitRequests,
   gifts,
   rewardChallenges,
   couponBatches,
@@ -156,6 +157,7 @@ import {
   LUXURY_FIXTURES,
   GOOGLE_RATINGS,
   PHOTO_ORDER,
+  OWN_LINK,
 } from './e2e-ids.js'
 import { hashPassword } from '../../lib/passwords.js'
 import { codeSuffix, couponCodeHash, couponKeys, deriveCouponCode } from '../../lib/coupons.js'
@@ -4158,7 +4160,10 @@ async function seedCalendarRows() {
 async function seedPreiosRows() {
   const P = PREIOS
   const customers = [P.leaving, P.blocked, P.editor, P.withdrawer, P.customer]
-  const staff = [P.owner, P.leaver, P.deleter, P.noGarage, P.closer, P.answerer, P.quitter]
+  const staff = [
+    P.owner, P.leaver, P.deleter, P.noGarage, P.closer, P.answerer, P.quitter,
+    P.exitLeaver, P.exitDeleter, P.exitDeclined,
+  ]
   await db.insert(users).values([
     ...customers.map((c) => ({
       id: c.id, name: c.name, phone: c.phone, isCustomer: true, isVendorOwner: false,
@@ -4202,6 +4207,18 @@ async function seedPreiosRows() {
     { vendorId: P.garage.id, userId: P.leaver.id, role: 'vendor_operator', status: 'active' },
     { vendorId: P.garage.id, userId: P.deleter.id, role: 'vendor_operator', status: 'active' },
     { vendorId: P.garage.id, userId: P.answerer.id, role: 'vendor_operator', status: 'active' },
+    { vendorId: P.quitting.id, userId: P.exitLeaver.id, role: 'vendor_operator', status: 'active' },
+    { vendorId: P.quitting.id, userId: P.exitDeleter.id, role: 'vendor_operator', status: 'active' },
+    { vendorId: P.quitting.id, userId: P.exitDeclined.id, role: 'vendor_operator', status: 'active' },
+  ])
+  // Staff requests (0084) waiting for the team, at `quitting`.
+  await db.insert(accountExitRequests).values([
+    { id: P.exitRequests.leave.id, userId: P.exitLeaver.id, vendorId: P.quitting.id, kind: 'leave',
+      reason: P.exitRequests.leave.reason, createdAt: hoursAgo(5) },
+    { id: P.exitRequests.delete.id, userId: P.exitDeleter.id, vendorId: P.quitting.id, kind: 'delete',
+      reason: P.exitRequests.delete.reason, createdAt: hoursAgo(4) },
+    { id: P.exitRequests.declined.id, userId: P.exitDeclined.id, vendorId: P.quitting.id, kind: 'leave',
+      reason: P.exitRequests.declined.reason, createdAt: hoursAgo(3) },
   ])
   await db.insert(garageClosureRequests).values({
     id: P.closure.id, vendorId: P.closing.id, requestedBy: P.closer.id,
@@ -4822,6 +4839,8 @@ async function main() {
   await seedGoogleRatingRows()
   console.log('[e2e-seed] photo order…')
   await seedPhotoOrderRows()
+  console.log('[e2e-seed] online payment fee…')
+  await seedOwnLinkRows()
   console.log('[e2e-seed] done')
   process.exit(0)
 }
@@ -5317,4 +5336,50 @@ async function seedPhotoOrderRows() {
   await db.insert(vendorPhotos).values(
     P.photos.map((photo, sortOrder) => ({ id: photo.id, vendorId: P.garage.id, url: photo.url, sortOrder }))
   )
+}
+
+/**
+ * Online payment fee for a garage's own customers (OWN_LINK, ids 8600–8699,
+ * phones 90000086xx): see OWN_LINK in e2e-ids.ts. The garage takes the
+ * default rate (own_link_fee_bps null); its one booking is the Detlio
+ * customer's, paid and finished a month ago, at commission.
+ */
+async function seedOwnLinkRows() {
+  const O = OWN_LINK
+  await db.insert(users).values([
+    { id: O.owner.id, name: O.owner.name, phone: O.owner.phone, isCustomer: false, isVendorOwner: true,
+      phoneVerified: true, status: 'active' as const },
+    { id: O.own.id, name: O.own.name, phone: O.own.phone, isCustomer: true, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+    { id: O.detlio.id, name: O.detlio.name, phone: O.detlio.phone, isCustomer: true, isVendorOwner: false,
+      phoneVerified: true, status: 'active' as const },
+  ])
+  await db.insert(userVehicles).values([
+    { id: O.own.vehicleId, userId: O.own.id, make: 'Toyota', model: 'Fortuner', color: 'White',
+      licensePlate: 'TN86OL0086', vehicleType: 'suv', isDefault: true },
+    { id: O.detlio.vehicleId, userId: O.detlio.id, make: 'Kia', model: 'Seltos', color: 'Red',
+      licensePlate: 'TN86DC0086', vehicleType: 'suv', isDefault: true },
+  ])
+  await db.insert(vendors).values({
+    id: O.garage.id, ownerId: O.owner.id, businessName: O.garage.name, phone: O.owner.phone,
+    address: '86, Pay Link Road, Chennai', city: 'Chennai', pincode: '600086',
+    lat: ORIGIN.lat - 2.0, lng: ORIGIN.lng - 0.6, geoSource: 'map_pin', geoConfirmedAt: now,
+    vehicleTypes: ['hatchback', 'sedan', 'suv'], bays: 4, slotIntervalMins: 30,
+    status: 'active', isVerified: true, dropinEnabled: true, doorstepEnabled: false, createdAt: daysAgo(60),
+  })
+  await db.insert(userMemberMapping).values({
+    vendorId: O.garage.id, userId: O.owner.id, role: 'vendor_admin', status: 'active',
+  })
+  await db.insert(vendorWorkingHours).values(hoursFor(O.garage.id, '06:00:00', '22:00:00'))
+  await db.insert(services).values({
+    id: O.coating.id, vendorId: O.garage.id, name: O.coating.name, description: 'A full ceramic coat, two layers.',
+    category: 'detailing', pricingType: 'flat', price: O.coating.price, durationMins: O.coating.durationMins,
+    isActive: true,
+  })
+  await insertBooking({
+    id: O.priorBooking, userId: O.detlio.id, vendorId: O.garage.id, vehicleId: O.detlio.vehicleId,
+    scheduledAt: daysAgo(30), status: 'completed', completedAt: daysAgo(30), createdAt: daysAgo(31),
+    items: [{ id: O.coating.id, name: O.coating.name, amount: O.coating.price, durationMins: O.coating.durationMins }],
+    payment: { status: 'paid', txnId: 'pay_e2e_ownlink_prior', paidAt: daysAgo(31) },
+  })
 }

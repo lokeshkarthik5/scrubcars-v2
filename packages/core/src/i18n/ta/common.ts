@@ -275,6 +275,14 @@ export const common: Readonly<Record<string, string>> = {
   'Google Maps link or coordinates': 'Google Maps லிங்க் அல்லது coordinates',
   'Paste Google Maps link or 13.0043, 80.2554':
     'Google Maps லிங்க் அல்லது 13.0043, 80.2554 ஒட்டுங்கள்',
+  'Paste Google Maps link, Plus Code or 13.0043, 80.2554':
+    'Google Maps லிங்க், Plus Code அல்லது 13.0043, 80.2554 ஒட்டுங்கள்',
+  'Search, or paste a Google Maps link':
+    'தேடுங்கள், அல்லது Google Maps லிங்கை ஒட்டுங்கள்',
+  'Check the pin is on your building. If it isn’t, drag it or tap the right spot.':
+    'பின் உங்கள் கட்டடத்தின் மேல் இருக்கிறதா என்று பாருங்கள். இல்லையென்றால், அதை இழுத்து வையுங்கள் அல்லது சரியான இடத்தில் தட்டுங்கள்.',
+  'Could not read that Plus Code. Add the area after it, like “7CX2+X2 Adyar, Chennai”.':
+    'அந்த Plus Code-ஐப் படிக்க முடியவில்லை. அதன் பின் பகுதியைச் சேர்க்கவும், உதாரணமாக “7CX2+X2 Adyar, Chennai”.',
   'Locating…': 'கண்டறிகிறது…',
   Use: 'பயன்படுத்தவும்',
   'Use my current location': 'என் தற்போதைய இடத்தைப் பயன்படுத்தவும்',
@@ -773,6 +781,8 @@ export const common: Readonly<Record<string, string>> = {
   Other: 'மற்றவை',
   'Customer no-show': 'வாடிக்கையாளர் வரவில்லை',
   'Refunded after payout': 'பணம் கொடுத்த பிறகு திருப்பித் தரப்பட்டது',
+  // 0087: Detlio's fee on a garage's own customer who paid through its pay link. Never "commission".
+  'Online payment fee': 'ஆன்லைன் பேமெண்ட் கட்டணம்',
   'Shop photo': 'கடை போட்டோ',
   'Owner ID': 'உரிமையாளர் ID',
   'Bank proof': 'வங்கிச் சான்று',

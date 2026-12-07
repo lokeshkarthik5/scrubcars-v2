@@ -87,6 +87,12 @@ export type OpsAlert =
   /** A garage owner asked to close the garage (0066), or took the request back. */
   | { kind: 'garage_closure_requested'; vendorId: string; garage: string; reason: string }
   | { kind: 'garage_closure_cancelled'; vendorId: string; garage: string }
+  /**
+   * A garage staff login asked to leave the garage or to delete their login
+   * (0084), or took the request back. Never the phone; the message shows the first name only.
+   */
+  | { kind: 'staff_exit_requested'; vendorId: string; garage: string; person: string; exit: 'leave' | 'delete'; reason: string }
+  | { kind: 'staff_exit_cancelled'; vendorId: string; garage: string; person: string; exit: 'leave' | 'delete' }
   | { kind: 'rescheduled'; booking: AlertBooking; previousScheduledAt: Date }
   | {
       kind: 'admin_cancelled'
@@ -745,6 +751,26 @@ export function formatOpsAlert(alert: OpsAlert): string {
 
     case 'garage_closure_cancelled':
       return lines(`↩️ ${alert.garage} no longer asks to close the garage`, adminGarageUrl(alert.vendorId))
+
+    case 'staff_exit_requested':
+      return lines(
+        alert.exit === 'leave'
+          ? `🚪 ${firstName(alert.person)} asks to leave ${alert.garage}`
+          : `🗑️ ${firstName(alert.person)} (${alert.garage}) asks to delete their login`,
+        quoted('They wrote', alert.reason),
+        alert.exit === 'leave'
+          ? "Approve or decline it on the garage's page."
+          : "Approve or decline it on the garage's page within 2 working days (the app promises that).",
+        adminGarageUrl(alert.vendorId)
+      )
+
+    case 'staff_exit_cancelled':
+      return lines(
+        alert.exit === 'leave'
+          ? `↩️ ${firstName(alert.person)} no longer asks to leave ${alert.garage}`
+          : `↩️ ${firstName(alert.person)} (${alert.garage}) no longer asks to delete their login`,
+        adminGarageUrl(alert.vendorId)
+      )
 
     case 'customer_cancelled': {
       const b = alert.booking
