@@ -2,18 +2,23 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
-import { fill, useT } from '@repo/core/i18n'
+import { useT } from '@repo/core/i18n'
 import { ConfirmSheet } from '@repo/ui/sc/confirm-sheet'
 import { ScButton } from '@repo/ui/sc/button'
 import { ScCard } from '@repo/ui/sc/card'
 import { ScTextarea } from '@repo/ui/sc/input'
 import { ScSheet } from '@repo/ui/sc/modal'
 import { SectionHeader } from '@repo/ui/sc/section-header'
+import type { AccountDeletionPreview } from '@repo/core/api/account'
 import {
-  deleteMyAccount,
-  getAccountDeletionPreview,
-  type AccountDeletionPreview,
-} from '@repo/core/api/account'
+  cancelExitRequest,
+  getExitDeletionPreview,
+  getMyExitRequests,
+  requestExit,
+  type ExitKind,
+  type ExitRequest,
+  type MyExitRequests,
+} from '@repo/core/api/account-exit'
 import { subscribeToSupportSession } from '@repo/core/api/client'
 import {
   cancelGarageClosure,
@@ -21,12 +26,7 @@ import {
   requestGarageClosure,
   type ClosureRequest,
 } from '@repo/core/api/garage-closure'
-import { leaveGarage } from '@repo/core/api/members'
-import { ACCOUNT_DELETION_CONFIRM } from '@repo/core/account-deletion'
-import { typedConfirmMatches } from '@repo/core/confirm'
 import { useAuthStore } from '@repo/core/stores/auth-store'
-import { useBookingsStore } from '@repo/core/stores/bookings-store'
-import { useUserStore } from '@repo/core/stores/user-store'
 
 const DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
 
@@ -36,7 +36,9 @@ const DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
  *
  *   the owner: "Close my garage" (a request with a reason Detlio acts on;
  *     cancellable until then)
- *   any other seat: "Leave <garage>", and "Delete my account"
+ *   any other seat: "Leave <garage>", and "Delete my account": since 0084
+ *     requests with a reason too, which Detlio approves (deletion within 2
+ *     working days); cancellable until then
  *
  * Nothing here in a Detlio support session: those are the garage's people's
  * own decisions.
@@ -52,19 +54,8 @@ export function AccountActions() {
   return isOwner ? (
     <CloseGarage key={vendor.id} garageName={vendor.businessName} />
   ) : (
-    <>
-      <LeaveGarage garageName={vendor.businessName} />
-      <DeleteMyAccount />
-    </>
+    <StaffExit key={vendor.id} garageName={vendor.businessName} />
   )
-}
-
-/** Signed out here and back to the login, once the session is over on the server. */
-function endSessionHere() {
-  useAuthStore.getState().clearSession()
-  useUserStore.getState().reset()
-  useBookingsStore.getState().reset()
-  window.location.href = '/login'
 }
 
 function CloseGarage({ garageName }: { garageName: string }) {
@@ -207,122 +198,166 @@ function CloseGarage({ garageName }: { garageName: string }) {
   )
 }
 
-function LeaveGarage({ garageName }: { garageName: string }) {
-  const t = useT()
-  const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState<string | undefined>()
+/**
+ * A staff seat's two requests (0084): the person's own, at the active
+ * garage. Nothing while the API has no such route yet.
+ */
+function StaffExit({ garageName }: { garageName: string }) {
+  const [mine, setMine] = useState<MyExitRequests | undefined>(undefined)
+
+  useEffect(() => {
+    let cancelled = false
+    getMyExitRequests()
+      .then((data) => {
+        if (!cancelled) setMine(data)
+      })
+      .catch(() => {
+        if (!cancelled) setMine(undefined)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (!mine) return null
+
+  const reload = async () => setMine(await getMyExitRequests().catch(() => mine))
+  const set = (kind: ExitKind, request: ExitRequest | null) => setMine((m) => (m ? { ...m, [kind]: request } : m))
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title={t('Leave this garage')} />
-      <ScCard className="flex flex-col gap-3">
-        <p className="text-[13px] text-text-secondary">
-          {t(
-            'Stop working with {garage} on Detlio. You lose access to its bookings; the owner can add you again.',
-            { garage: garageName }
-          )}
-        </p>
-        <ScButton variant="outline" size="md" onClick={() => setConfirming(true)}>
-          {t('Leave {garage}', { garage: garageName })}
-        </ScButton>
-      </ScCard>
-      <ConfirmSheet
-        open={confirming}
-        onClose={() => {
-          setConfirming(false)
-          setError(undefined)
-        }}
-        onConfirm={async () => {
-          try {
-            await leaveGarage()
-            toast.success(t('You left {garage}', { garage: garageName }))
-            // Another garage of theirs stays; none left, they sign out (on
-            // the server too: the session itself is still good, and would
-            // otherwise land them on the sign-up steps).
-            const store = useAuthStore.getState()
-            const others = store.vendors.filter((v) => v.id !== store.activeVendorId)
-            if (others.length === 0) {
-              await store.logout().catch(() => undefined)
-              endSessionHere()
-              return
-            }
-            await store.restoreSession()
-            window.location.href = '/home'
-          } catch (err) {
-            setError(err instanceof Error ? err.message : t('Could not leave the garage'))
-          }
-        }}
-        level="firm"
-        title={t('Leave {garage}?', { garage: garageName })}
-        body={t("You'll no longer see its bookings or act for it.")}
-        confirmLabel={t('Leave garage')}
-        cancelLabel={t('Stay')}
-        error={error}
-      />
-    </section>
+    <>
+      <ExitCard kind="leave" garageName={garageName} request={mine.leave} onChange={set} onStale={reload} />
+      <ExitCard kind="delete" garageName={garageName} request={mine.delete} onChange={set} onStale={reload} />
+    </>
   )
 }
 
-function DeleteMyAccount() {
+function ExitCard({
+  kind,
+  garageName,
+  request,
+  onChange,
+  onStale,
+}: {
+  kind: ExitKind
+  garageName: string
+  request: ExitRequest | null
+  onChange: (kind: ExitKind, request: ExitRequest | null) => void
+  onStale: () => Promise<void>
+}) {
   const t = useT()
-  const [open, setOpen] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [preview, setPreview] = useState<AccountDeletionPreview | null>(null)
-  const [typed, setTyped] = useState('')
+  const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const leave = kind === 'leave'
+  const open = request?.status === 'open' ? request : null
+  const declined = request?.status === 'declined' ? request : null
+  // A delete request waits on its checks; a leave can always be sent.
+  const canSend = leave || Boolean(preview?.canDelete)
 
   const start = async () => {
-    setOpen(true)
-    setPreview(null)
-    setTyped('')
+    setAsking(true)
+    setReason('')
     setError(null)
+    setPreview(null)
+    if (leave) return
     try {
-      setPreview(await getAccountDeletionPreview())
+      setPreview(await getExitDeletionPreview())
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Could not check your account'))
     }
   }
 
-  const remove = async () => {
+  const send = async () => {
+    if (reason.trim().length < 3) {
+      setError(leave ? t('Say why you want to leave.') : t('Say why you want to delete your account.'))
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      await deleteMyAccount()
-      toast.success(t('Your account is deleted'))
-      endSessionHere()
+      onChange(kind, await requestExit(kind, reason.trim()))
+      setAsking(false)
+      setReason('')
+      toast.success(
+        leave ? t('Request sent. Nothing changes until Detlio approves it.') : t('Request sent. Detlio will act within 2 working days.')
+      )
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not delete your account'))
+      setError(err instanceof Error ? err.message : t('Could not send the request'))
+    } finally {
       setBusy(false)
     }
   }
 
+  const title = leave ? t('Leave this garage') : t('Delete my account')
+  const sheetLabel = leave ? t('Leave {garage}', { garage: garageName }) : t('Delete my account')
+
   return (
     <section className="flex flex-col gap-3">
-      <SectionHeader title={t('Delete my account')} />
+      <SectionHeader title={title} />
       <ScCard className="flex flex-col gap-3">
-        <p className="text-[13px] text-text-secondary">
-          {t(
-            "Deletes your login on Detlio: your name, number and every garage you can open here. Jobs you did stay on the garages' records, without your name."
-          )}
-        </p>
-        <ScButton variant="danger-outline" size="md" onClick={() => void start()}>
-          {t('Delete my account')}
-        </ScButton>
+        {open ? (
+          <>
+            <p role="status" className="text-[14px] text-text-primary">
+              {leave
+                ? t('You asked to leave {garage} on {date}. Nothing changes until Detlio approves it.', {
+                    garage: garageName,
+                    date: DATE.format(new Date(open.createdAt)),
+                  })
+                : t('You asked to delete your account on {date}. Detlio will act within 2 working days.', {
+                    date: DATE.format(new Date(open.createdAt)),
+                  })}
+            </p>
+            <p className="whitespace-pre-wrap break-words text-[13px] text-text-secondary">“{open.reason}”</p>
+            <ScButton variant="outline" size="md" onClick={() => setCancelling(true)}>
+              {t('Cancel the request')}
+            </ScButton>
+          </>
+        ) : (
+          <>
+            {declined && (
+              <div role="status" className="flex flex-col gap-1 rounded-[12px] border border-border bg-surface px-3 py-2.5">
+                <p className="text-[14px] text-text-primary">
+                  {t('Detlio declined your request on {date}.', {
+                    date: DATE.format(new Date(declined.decidedAt ?? declined.createdAt)),
+                  })}
+                </p>
+                {declined.teamNote && (
+                  <p className="whitespace-pre-wrap break-words text-[13px] text-text-secondary">“{declined.teamNote}”</p>
+                )}
+              </div>
+            )}
+            <p className="text-[13px] text-text-secondary">
+              {leave
+                ? t(
+                    'Stop working with {garage} on Detlio. Ask Detlio with a short reason; once we approve it, you lose access to its bookings. The owner can add you again.',
+                    { garage: garageName }
+                  )
+                : t(
+                    "Ask Detlio to delete your login: your name, number and every garage you can open here. Detlio acts within 2 working days. Jobs you did stay on the garages' records, without your name."
+                  )}
+            </p>
+            <ScButton variant={leave ? 'outline' : 'danger-outline'} size="md" onClick={() => void start()}>
+              {sheetLabel}
+            </ScButton>
+          </>
+        )}
       </ScCard>
-      <ScSheet
-        open={open}
-        onClose={() => !busy && setOpen(false)}
-        dismissible={!busy}
-        aria-label={t('Delete my account')}
-      >
+
+      <ScSheet open={asking} onClose={() => !busy && setAsking(false)} dismissible={!busy} aria-label={sheetLabel}>
         <div className="flex flex-col gap-3 px-5 pt-1">
-          <h2 className="text-[17px] font-semibold text-text-primary">{t('Delete your account?')}</h2>
-          {!preview && !error && (
+          <h2 className="text-[17px] font-semibold text-text-primary">
+            {leave ? t('Leave {garage}?', { garage: garageName }) : t('Delete your account?')}
+          </h2>
+          {!leave && !preview && !error && (
             <p role="status" className="text-[14px] text-text-secondary">
               {t('Checking your account…')}
             </p>
           )}
-          {preview && !preview.canDelete && (
+          {!leave && preview && !preview.canDelete && (
             <ul aria-label={t('Before you can delete')} className="flex flex-col gap-2">
               {preview.blockers.map((blocker) => (
                 <li
@@ -334,26 +369,23 @@ function DeleteMyAccount() {
               ))}
             </ul>
           )}
-          {preview?.canDelete && (
+          {canSend && (
             <>
               <p className="text-[14px] text-text-secondary">
-                {t("You leave every garage, and you're signed out on every device. This can't be undone.")}
+                {leave
+                  ? t("This asks Detlio to take you off the garage. Nothing changes until we approve it; then you'll no longer see its bookings or act for it.")
+                  : t(
+                      "This asks Detlio to delete your login. Within 2 working days you leave every garage and you're signed out on every device. That can't be undone; you can cancel the request until then."
+                    )}
               </p>
-              <label className="flex flex-col gap-1.5 text-[13px] text-text-secondary">
-                <span>
-                  {fill(t('Type {word} to confirm'), {
-                    word: <span className="font-semibold text-text-primary">{ACCOUNT_DELETION_CONFIRM}</span>,
-                  })}
-                </span>
-                <input
-                  value={typed}
-                  onChange={(event) => setTyped(event.target.value)}
-                  disabled={busy}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="h-12 w-full rounded-[14px] border border-border bg-surface px-3.5 text-[16px] text-text-primary outline-none focus:border-text-primary"
-                />
-              </label>
+              <ScTextarea
+                label={leave ? t('Why are you leaving?') : t('Why are you deleting your account?')}
+                rows={3}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                disabled={busy}
+              />
             </>
           )}
           {error && (
@@ -362,21 +394,41 @@ function DeleteMyAccount() {
             </p>
           )}
           <div className="mt-2 flex flex-col gap-2.5">
-            {preview?.canDelete && (
-              <ScButton
-                variant="danger-outline"
-                onClick={() => void remove()}
-                disabled={busy || !typedConfirmMatches(typed, ACCOUNT_DELETION_CONFIRM)}
-              >
-                {busy ? t('Deleting…') : t('Delete my account')}
+            {canSend && (
+              <ScButton variant="danger-outline" onClick={() => void send()} disabled={busy}>
+                {busy ? t('Sending…') : t('Send request')}
               </ScButton>
             )}
-            <ScButton variant="outline" onClick={() => setOpen(false)} disabled={busy}>
-              {preview?.canDelete ? t('Keep my account') : t('Close')}
+            <ScButton variant="outline" onClick={() => setAsking(false)} disabled={busy}>
+              {leave ? t('Stay') : canSend ? t('Keep my account') : t('Close')}
             </ScButton>
           </div>
         </div>
       </ScSheet>
+
+      <ConfirmSheet
+        open={cancelling}
+        onClose={() => setCancelling(false)}
+        onConfirm={async () => {
+          try {
+            await cancelExitRequest(kind)
+            onChange(kind, null)
+            setCancelling(false)
+            toast.success(
+              leave ? t('Request cancelled. You stay at {garage}.', { garage: garageName }) : t('Request cancelled. Your account stays.')
+            )
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : t('Could not cancel the request'))
+            setCancelling(false)
+            await onStale()
+          }
+        }}
+        level="light"
+        title={leave ? t('Stay at {garage}?', { garage: garageName }) : t('Keep your account?')}
+        body={leave ? t('This cancels your request to leave the garage.') : t('This cancels your request to delete your account.')}
+        confirmLabel={t('Cancel the request')}
+        cancelLabel={t('Back')}
+      />
     </section>
   )
 }

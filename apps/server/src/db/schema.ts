@@ -6576,3 +6576,58 @@ export const luxuryApplications = pgTable(
 )
 
 export type LuxuryApplicationRecord = typeof luxuryApplications.$inferSelect
+
+// ─── Staff leave / delete-account requests (0084) ────────────────────────────
+
+/**
+ * A garage staff login's "Leave this garage" or "Delete my account" (0084,
+ * modules/account-exit): a request with a reason the Detlio team approves or
+ * declines in admin, like the owner's Close my garage. The person can cancel
+ * it until then. One open per person, kind and garage, and one open delete
+ * per person (partial unique indexes).
+ */
+export const accountExitRequests = pgTable(
+  'account_exit_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'leave' | 'delete'>().notNull(),
+    reason: varchar('reason', { length: 500 }).notNull(),
+    status: text('status').$type<'open' | 'cancelled' | 'approved' | 'declined'>().default('open').notNull(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    teamNote: varchar('team_note', { length: 500 }),
+    decidedBy: varchar('decided_by', { length: 100 }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('account_exit_requests_open_key')
+      .on(table.userId, table.vendorId, table.kind)
+      .where(sql`${table.status} = 'open'`),
+    uniqueIndex('account_exit_requests_open_delete_key')
+      .on(table.userId)
+      .where(sql`${table.status} = 'open' and ${table.kind} = 'delete'`),
+    index('account_exit_requests_vendor_status_idx').on(table.vendorId, table.status),
+    index('account_exit_requests_status_created_idx').on(table.status, table.createdAt),
+    check('account_exit_requests_kind_check', sql`${table.kind} in ('leave', 'delete')`),
+    check('account_exit_requests_status_check', sql`${table.status} in ('open', 'cancelled', 'approved', 'declined')`),
+    check('account_exit_requests_reason_check', sql`char_length(btrim(${table.reason})) between 3 and 500`),
+    check('account_exit_requests_cancelled_check', sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`),
+    check(
+      'account_exit_requests_decided_check',
+      sql`(${table.status} in ('approved', 'declined')) = (${table.decidedAt} is not null and ${table.decidedBy} is not null)`
+    ),
+    check(
+      'account_exit_requests_note_check',
+      sql`(${table.status} = 'declined') = (${table.teamNote} is not null and char_length(btrim(${table.teamNote})) >= 1)`
+    ),
+  ]
+)
+
+export type AccountExitRequestRecord = typeof accountExitRequests.$inferSelect
