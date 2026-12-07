@@ -33,6 +33,7 @@ import {
 import { tabDots } from '@/lib/garage-status'
 import { BinBanner } from './bin-banner'
 import { ClosureRequestCard } from '@/components/closure-request-card'
+import { StaffExitRequestsCard } from '@/components/staff-exit-requests-card'
 import { EditorHeader } from './editor-header'
 import { HowCustomersBook } from './how-customers-book'
 import { EnquiriesPilotCard } from './enquiries-pilot-card'
@@ -237,6 +238,9 @@ export default function EditVendorPage({
               void load()
             }}
           />
+
+          {/* Staff asking to leave or delete their login (0084), while open. */}
+          <StaffExitRequestsCard vendorId={id} inBin={Boolean(bin)} />
 
           {/* Bypass reports (0052): strikes and reports to look into. */}
           <GarageStrikesCard vendorId={id} />

@@ -1,5 +1,6 @@
 import { adminGarageBookRoutes } from '../garage-book/garage-book.routes.js'
 import { createAddOnSchema, photoOrderSchema, updateAddOnSchema } from '../vendors/vendors.validation.js'
+import { adminAccountExitRoutes } from '../account-exit/account-exit.routes.js'
 import { adminGarageClosureRoutes } from '../garage-closure/garage-closure.routes.js'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
@@ -213,6 +214,9 @@ adminRoutes.route('/', adminVendorBinRoutes)
 // "Close my garage" requests (0066): GET /garage-closures and
 // /vendors/:id/closure-request. Confirmed by moving the garage to the Bin.
 adminRoutes.route('/', adminGarageClosureRoutes)
+// Staff leave / delete-account requests (0084): GET /exit-requests,
+// /vendors/:id/exit-requests, POST /exit-requests/:id/approve and /decline.
+adminRoutes.route('/', adminAccountExitRoutes)
 // Onboarding marks (0059): GET/POST /vendors/:id/marks, PATCH/DELETE
 // /vendors/:id/marks/:markId and POST /onboarding-marks/asked. Collection
 // lists ("Send to team"): /collection-lists, /collection-lists/:id/close and

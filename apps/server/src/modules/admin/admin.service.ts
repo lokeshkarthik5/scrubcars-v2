@@ -646,6 +646,11 @@ async function loadBookingDetail(id: string, now: number) {
     photos: photos.map((photo) => ({
       ...toJobPhotoView(photo, jobPhotoLink),
       uploadedByName: photo.uploadedBy ? (names.get(photo.uploadedBy) ?? null) : null,
+      // Picked from the garage's gallery rather than taken there and then
+      // (0084), with when its camera says it was taken: the team's alone,
+      // never on the garage's or the customer's payload.
+      fromGallery: photo.source === 'gallery',
+      takenAt: photo.takenAt ? photo.takenAt.toISOString() : null,
     })),
     // What Start and Complete wait for on this job, as the garage sees it,
     // and Detlio's waiver with its name and reason.

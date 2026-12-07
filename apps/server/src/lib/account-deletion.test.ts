@@ -33,6 +33,17 @@ describe('deletionBlockers (0066: anonymise instead of refuse)', () => {
     expect(blocker!.message).toContain('Close my garage')
   })
 
+  test('a garage staff login is told to ask Detlio from the garage app, with the 2 working days (0084)', () => {
+    const blockers = deletionBlockers({ ...NOTHING_OPEN, garageStaff: true, creditBalancePaise: 100 })
+    expect(blockers.map((b) => b.code)).toEqual(['ACCOUNT_IS_GARAGE_STAFF', 'ACCOUNT_HAS_CREDIT'])
+    expect(blockers[0]!.message).toContain('within 2 working days')
+    expect(blockers[0]!.message).toContain('Delete my account')
+    // The approved request (and the request sheet) leave the fact out.
+    expect(deletionBlockers({ ...NOTHING_OPEN, garageStaff: false })).toEqual([])
+    // Admin's Delete customer account doesn't look at it.
+    expect(adminDeletionCheck({ ...NOTHING_OPEN, garageStaff: true })).toEqual({ block: null, warnings: [] })
+  })
+
   test('an upcoming or in-progress booking blocks, naming it', () => {
     const one = deletionBlockers({ ...NOTHING_OPEN, openBookings: [{ reference: 'AB12CD34', status: 'confirmed' }] })
     expect(one).toEqual([

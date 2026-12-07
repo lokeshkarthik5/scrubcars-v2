@@ -1,3 +1,4 @@
+import { accountExitRoutes } from '../account-exit/account-exit.routes.js'
 import { garageClosureRoutes } from '../garage-closure/garage-closure.routes.js'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
@@ -153,6 +154,8 @@ vendorsRoutes.get(
 vendorsRoutes.route('/me/members', membersRoutes)
 // "Close my garage" (0066): the owner asks Detlio to close the garage.
 vendorsRoutes.route('/me/closure', garageClosureRoutes)
+// Staff leave / delete-account requests (0084): Detlio approves them.
+vendorsRoutes.route('/me/exit-requests', accountExitRoutes)
 
 // The Earnings statement (GET /me/earnings/statement): each booking's
 // commission, share and payout. vendor_admin only in its own file, like the

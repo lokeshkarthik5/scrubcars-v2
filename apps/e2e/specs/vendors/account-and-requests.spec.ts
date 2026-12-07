@@ -2,8 +2,10 @@
  * The ways out of a garage, and taking back a yes (0066):
  *
  *   - the owner asks Detlio to close the garage, and cancels the request
- *   - an operator leaves the garage (from /account, reached from Home)
- *   - an operator deletes their own login
+ *   - an operator asks Detlio to let them leave the garage (from /account,
+ *     reached from Home), and cancels the request (0084: Detlio approves it)
+ *   - an operator asks Detlio to delete their own login (0084: within 2
+ *     working days); the old instant endpoints refuse them
  *   - a login with no garage signs out of the first sign-up step
  *   - the garage withdraws its yes to a visit request before the customer pays
  *
@@ -56,41 +58,78 @@ test.describe('ways out of a garage', () => {
     expect(stillOpen).toBe('0')
   })
 
-  test('an operator leaves the garage from Your account, and is signed out', async ({ page, context }) => {
+  test('an operator asks to leave the garage from Your account, then cancels the request', async ({ page, context }) => {
     await signIn(context, PREIOS.leaver.phone, G.id)
     await page.goto('/home')
     await page.getByRole('link', { name: 'Your account' }).click()
     await expect(page).toHaveURL(/\/account$/)
 
     await page.getByRole('button', { name: `Leave ${G.name}` }).click()
-    await page.getByRole('dialog', { name: `Leave ${G.name}?` }).getByRole('button', { name: 'Leave garage' }).click()
-    await expect(page).toHaveURL(/\/login$/)
+    const sheet = page.getByRole('dialog', { name: `Leave ${G.name}` })
+    await sheet.getByLabel('Why are you leaving?').fill('Moving to Chennai next month')
+    await sheet.getByRole('button', { name: 'Send request' }).click()
 
-    const [row] = await sql<{ seats: string; flag: boolean }[]>`
-      select (select count(*) from user_member_mapping where user_id = ${PREIOS.leaver.id})::text as seats,
-             (select is_vendor_owner from users where id = ${PREIOS.leaver.id}) as flag
+    await expect(page.getByText('Request sent. Nothing changes until Detlio approves it.')).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: `You asked to leave ${G.name}` })).toBeVisible()
+    const [row] = await sql<{ kind: string; status: string; reason: string; seats: string }[]>`
+      select kind, status, reason,
+             (select count(*) from user_member_mapping where user_id = ${PREIOS.leaver.id})::text as seats
+        from account_exit_requests where user_id = ${PREIOS.leaver.id} and status = 'open'
     `
-    expect(row).toEqual({ seats: '0', flag: false })
+    // Nothing changes until Detlio approves it: the seat is still there.
+    expect(row).toEqual({ kind: 'leave', status: 'open', reason: 'Moving to Chennai next month', seats: '1' })
+
+    await page.getByRole('button', { name: 'Cancel the request' }).click()
+    await page.getByRole('dialog', { name: `Stay at ${G.name}?` }).getByRole('button', { name: 'Cancel the request' }).click()
+    await expect(page.getByText(`Request cancelled. You stay at ${G.name}.`)).toBeVisible()
+    await expect(page.getByRole('button', { name: `Leave ${G.name}` })).toBeVisible()
+    const [{ open }] = await sql<{ open: string }[]>`
+      select count(*)::text as open from account_exit_requests where user_id = ${PREIOS.leaver.id} and status = 'open'
+    `
+    expect(open).toBe('0')
+
+    // A garage app from before the request can no longer leave at once.
+    const old = await page.request.delete(`${API}/api/v1/vendors/me/members/me`, { headers: { 'x-vendor-id': G.id } })
+    expect(old.status()).toBe(409)
+    expect((await old.json()).code).toBe('LEAVE_NEEDS_REQUEST')
+    const [{ seats }] = await sql<{ seats: string }[]>`
+      select count(*)::text as seats from user_member_mapping where user_id = ${PREIOS.leaver.id}
+    `
+    expect(seats).toBe('1')
   })
 
-  test('an operator deletes their own login', async ({ page, context }) => {
+  test('an operator asks Detlio to delete their login; the old instant delete refuses them', async ({ page, context }) => {
     await signIn(context, PREIOS.deleter.phone, G.id)
     await page.goto('/account')
 
     await page.getByRole('button', { name: 'Delete my account', exact: true }).click()
     const sheet = page.getByRole('dialog', { name: 'Delete my account' })
-    const remove = sheet.getByRole('button', { name: 'Delete my account' })
-    await expect(remove).toBeDisabled()
-    await sheet.getByLabel('Type DELETE to confirm').fill('delete')
-    await remove.click()
-    await expect(page).toHaveURL(/\/login$/)
+    await sheet.getByLabel('Why are you deleting your account?').fill('I have left the car trade')
+    await sheet.getByRole('button', { name: 'Send request' }).click()
 
-    const [user] = await sql<{ name: string; deleted: boolean; seats: string }[]>`
-      select name, deleted_at is not null as deleted,
-             (select count(*) from user_member_mapping where user_id = ${PREIOS.deleter.id})::text as seats
+    await expect(page.getByText('Request sent. Detlio will act within 2 working days.')).toBeVisible()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'You asked to delete your account on' })
+    ).toContainText('Detlio will act within 2 working days.')
+    await expect(page.getByRole('button', { name: 'Cancel the request' })).toBeVisible()
+
+    const [user] = await sql<{ deleted: boolean; seats: string; open: string }[]>`
+      select deleted_at is not null as deleted,
+             (select count(*) from user_member_mapping where user_id = ${PREIOS.deleter.id})::text as seats,
+             (select count(*) from account_exit_requests
+               where user_id = ${PREIOS.deleter.id} and kind = 'delete' and status = 'open')::text as open
         from users where id = ${PREIOS.deleter.id}
     `
-    expect(user).toEqual({ name: 'Deleted account', deleted: true, seats: '0' })
+    expect(user).toEqual({ deleted: false, seats: '1', open: '1' })
+
+    // A garage app from before the request: refused, with words to update.
+    const old = await page.request.delete(`${API}/api/v1/account`)
+    expect(old.status()).toBe(409)
+    expect(await old.json()).toMatchObject({ code: 'ACCOUNT_IS_GARAGE_STAFF', message: expect.stringContaining('2 working days') })
+    const [{ deleted }] = await sql<{ deleted: boolean }[]>`
+      select deleted_at is not null as deleted from users where id = ${PREIOS.deleter.id}
+    `
+    expect(deleted).toBe(false)
   })
 
   test('a login with no garage can sign out of the first sign-up step', async ({ page, context }) => {
