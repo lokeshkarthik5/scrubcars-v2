@@ -41,4 +41,13 @@ export const TAB_SCREENS = [
   'book/stock/index',
   'book/stock/order',
   'book/stock/[id]',
+  // Enquiries (0088, 0089).
+  'book/enquiries/index',
+  'book/enquiries/new',
+  'book/enquiries/import',
+  'book/enquiries/stats',
+  'book/enquiries/connect',
+  'book/enquiries/automations',
+  'book/enquiries/[id]/index',
+  'book/enquiries/[id]/book',
 ] as const
