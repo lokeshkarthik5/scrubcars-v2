@@ -147,3 +147,40 @@ Firebase service account: the app hands us an Expo token
 - **Tests**: `PUSH_FAKE=1` records phone sends in memory
   (`fakeDeviceOutbox`) instead of calling Expo; unit tests pass a canned
   `fetch`.
+
+## The new-booking ring (garage app, migration 0086)
+
+A booking waiting for the garage's answer rings the garage app loudly until
+someone answers it (owner, 5 Dec 2026).
+
+- **App open**: a full-screen "New booking" over every screen, the booking's
+  own card (Accept, Other time, Can't do, the countdown), oldest deadline
+  first, with a looping ring (`apps/vendors-app/assets/sounds/new_booking.wav`,
+  made by `scripts/make-booking-ring.ts` from plain tones) and vibration.
+  Only an answer stops it, or the booking no longer waiting. Never during a
+  Detlio support session.
+- **App closed**: new-booking pushes (`ring: true` on the `PushMessage`: new
+  paid booking, the 10-minute nudge, a move back to pending) go to the app's
+  Android channel `new-bookings` ("New bookings", the ring sound on the alarm
+  volume, long vibration, shown on the lock screen) with `sound:
+  'new_booking.wav'`, high priority and iOS `time-sensitive`, **but only
+  to phones that have that channel**: the garage app sends `ringChannel:
+  true` with `POST /vendors/me/push/devices` (on every registration, once a
+  launch), stored in `push_devices.ring_channel` (0086, nullable). Any other
+  phone (an older build, unknown) gets the default channel and sound,
+  exactly as before: Android hides a notification for a channel the app has
+  not made. Other notifications keep the `default` channel. Android fixes a channel's sound
+  once made: a new sound needs a new channel id in the app and in
+  `lib/expo-push.ts`.
+- **Re-ring** (`lib/booking-ring.ts`, `pushService.ringWaitingBookings`):
+  `POST /api/v1/ops/booking-ring` (CRON_SECRET, `?dryRun=1` counts only)
+  **every minute** from the outside scheduler, and the pending-digest run
+  every 10 minutes as a fallback. It sends the new-booking words again, with
+  the time left, to the garage's **phones only**, for paid pending bookings
+  with no open suggested times whose deadline is still ahead and at most the
+  answer window (never more than 30 minutes) away, from a minute after the
+  first notification. So it stops at the deadline or the answer, and a
+  booking rings at most 30 times. No table: an in-memory guard stops one
+  server instance ringing a booking twice within 45 seconds.
+- **iPhone limits**: a notification sound plays once (under 30 seconds) and
+  follows the ringer switch; the re-ring is what makes it ring again.

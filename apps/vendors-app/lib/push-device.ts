@@ -9,6 +9,7 @@ import { AppState, Platform } from 'react-native';
 import { toast } from '@repo/native-ui/toast';
 
 import { onBeforeSignOut, useAuth } from './auth';
+import { RING_CHANNEL_ID } from './booking-ring-rules';
 import { devicePrefs } from './device-prefs';
 import { registerPushDevice, removePushDevice, sendPushDeviceTest } from './push-api';
 import { createPushController, type PermissionState } from './push-controller';
@@ -41,6 +42,23 @@ if (Platform.OS === 'android') {
   void Notifications.setNotificationChannelAsync('default', {
     name: 'Booking alerts',
     importance: Notifications.AndroidImportance.MAX,
+  }).catch(() => undefined);
+  // New bookings and their re-rings (the server's `ring` pushes): the app's own loud
+  // ring on the alarm volume, so it is heard with the ringer down, a long vibration, and
+  // the words on the lock screen (booking basics only). Android fixes a channel's sound
+  // when it is first made: a change of sound needs a new channel id here and on the server.
+  void Notifications.setNotificationChannelAsync(RING_CHANNEL_ID, {
+    name: 'New bookings',
+    description: 'Rings until someone answers the booking',
+    importance: Notifications.AndroidImportance.MAX,
+    sound: 'new_booking.wav',
+    audioAttributes: {
+      usage: Notifications.AndroidAudioUsage.ALARM,
+      contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+    },
+    enableVibrate: true,
+    vibrationPattern: [0, 700, 300, 700, 300, 700, 300, 700],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   }).catch(() => undefined);
 }
 

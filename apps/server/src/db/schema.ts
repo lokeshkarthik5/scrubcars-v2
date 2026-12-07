@@ -3403,6 +3403,12 @@ export const pushDevices = pgTable(
     lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
     // Failed sends in a row (not DeviceNotRegistered, which removes the row at once).
     failureCount: integer('failure_count').default(0).notNull(),
+    // 0086: true when the app said, as it registered this token, that it has
+    // the garage app's "New bookings" channel and ring sound
+    // (lib/expo-push.ts). Null (an app from before it, or the customer app):
+    // never sent there, because Android hides a notification for a channel
+    // the app has not made. Set again on every registration.
+    ringChannel: boolean('ring_channel'),
   },
   (table) => [
     uniqueIndex('push_devices_token_key').on(table.token),
