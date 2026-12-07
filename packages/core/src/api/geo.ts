@@ -28,7 +28,15 @@ export interface GeoPlace {
  * Created once when a picker opens, discarded when it closes.
  */
 export function createGeoSessionToken(): string {
-  return crypto.randomUUID()
+  // The phone apps' JavaScript (Hermes) has no `crypto`: calling it there
+  // crashed the customer app's "Where's your car?" picker. A session token only
+  // groups keystrokes for billing, so Math.random is enough where crypto is missing.
+  const webCrypto = (globalThis as { crypto?: Crypto }).crypto
+  if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID()
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16)
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
+  })
 }
 
 /** GET /geo/autocomplete — address suggestions while typing. */
@@ -76,10 +84,7 @@ export async function resolvePlace(
 }
 
 export type MapsLinkWarning =
-  | 'place_share_link'
-  | 'directions_link'
-  | 'no_location_found'
-  | 'unreachable'
+  'place_share_link' | 'directions_link' | 'no_location_found' | 'unreachable'
 
 export interface MapsLinkResult {
   lat: number | null
