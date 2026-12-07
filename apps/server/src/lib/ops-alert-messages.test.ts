@@ -189,6 +189,31 @@ describe('formatOpsAlert', () => {
   })
 })
 
+describe('staff leave / delete-account requests (0084)', () => {
+  const garage = { vendorId: '3f2a9c1b-0000-4000-8000-0000000000aa', garage: 'Marina Auto Spa', person: 'Selvi Raman' }
+
+  test('a request names the garage, the first name, what they ask and why, and links to the garage', () => {
+    const leave = formatOpsAlert({ kind: 'staff_exit_requested', ...garage, exit: 'leave', reason: 'Moving to Madurai' })
+    expect(leave).toContain('Selvi asks to leave Marina Auto Spa')
+    expect(leave).toContain('Moving to Madurai')
+    expect(leave).not.toContain('Raman')
+    expect(leave).toContain(garage.vendorId)
+
+    const del = formatOpsAlert({ kind: 'staff_exit_requested', ...garage, exit: 'delete', reason: 'Leaving the trade' })
+    expect(del).toContain('Selvi (Marina Auto Spa) asks to delete their login')
+    expect(del).toContain('within 2 working days')
+  })
+
+  test('taking it back says so', () => {
+    expect(formatOpsAlert({ kind: 'staff_exit_cancelled', ...garage, exit: 'leave' })).toContain(
+      'Selvi no longer asks to leave Marina Auto Spa'
+    )
+    expect(formatOpsAlert({ kind: 'staff_exit_cancelled', ...garage, exit: 'delete' })).toContain(
+      'no longer asks to delete their login'
+    )
+  })
+})
+
 describe('admin links', () => {
   const BOOKING_URL = 'https://admin.detlio.com/bookings/3f2a9c1b-0000-4000-8000-000000000001'
 

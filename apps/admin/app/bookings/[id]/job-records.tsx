@@ -421,6 +421,20 @@ export function JobPhotosSection({
                     <p className="font-numeric text-[12px] leading-[14px] text-text-muted">
                       {formatWhen(photo.createdAt)}
                     </p>
+                    {/* Picked from the garage's gallery (0084), not taken
+                        there and then: the team's alone. */}
+                    {photo.fromGallery && (
+                      <p
+                        className="w-fit rounded-full border border-warning/40 px-1.5 text-[11px] leading-[16px] text-warning"
+                        title={
+                          photo.takenAt
+                            ? `From the garage's gallery, taken ${formatWhen(photo.takenAt)}`
+                            : "From the garage's gallery"
+                        }
+                      >
+                        From gallery
+                      </p>
+                    )}
                     {/* The owner's delete of one photo (10 Nov 2026). */}
                     <OwnerDeleteButton
                       label="Delete…"

@@ -11,15 +11,23 @@ import {
 import { ScButton } from '@repo/ui/sc/button'
 import {
   createGeoSessionToken,
+  locatePlusCode,
   parseCoordinatePair,
   resolveMapsLink,
   resolvePlace,
   reverseGeocode,
-  searchPlaces,
+  searchAddress,
   type GeoPlace,
   type MapsLinkWarning,
 } from '@repo/core/api/geo'
-import { DEFAULT_CENTER, MAP_STYLES, MAP_THEME, PICKER_ZOOM } from '@repo/core/map'
+import { findPlusCode, isExactLocationText } from '@repo/core/address-search'
+import {
+  CHECK_PIN_ZOOM,
+  DEFAULT_CENTER,
+  MAP_STYLES,
+  MAP_THEME,
+  PICKER_ZOOM,
+} from '@repo/core/map'
 import { msg, useT } from '@repo/core/i18n'
 import { cn } from '@repo/core/utils'
 
@@ -93,6 +101,10 @@ interface LocationPickerProps {
 const DEBOUNCE_MS = 300
 const MIN_QUERY_LENGTH = 3
 
+const CHECK_PIN_NOTE = msg(
+  'Check the pin is on your building. If it isn’t, drag it or tap the right spot.'
+)
+
 const LINK_WARNINGS: Record<MapsLinkWarning, string> = {
   place_share_link: msg(
     'That looks like a Google place-share link, which carries no location. We placed the pin from its address — check it before saving.'
@@ -136,11 +148,20 @@ export function LocationPicker({
   const [linkNotice, setLinkNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   /**
+   * Set when the pin came from typed text (a search result, an address in a
+   * link): the geocoder's best guess, which can be the next street. Asks the
+   * customer to look at the map, zoomed to street level, and correct it.
+   * Cleared by anything they do to the pin themselves.
+   */
+  const [checkPin, setCheckPin] = useState(false)
+  /**
    * Where the map should recentre to, and nothing else. Set by search and by
    * "use my current location"; deliberately NOT set by a drag — flying the map
    * to a pin the user just dragged would yank the ground out from under them.
    */
-  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number } | null>(null)
+  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(
+    null
+  )
 
   // One token per picker session, so a provider that prices by session bills
   // this whole interaction once rather than once per keystroke.
@@ -148,6 +169,8 @@ export function LocationPicker({
 
   // Guards against a slow earlier request overwriting a newer one's results.
   const requestSeq = useRef(0)
+  // The same for reverse lookups: the last pin placed names the address.
+  const placeSeq = useRef(0)
   const searchBoxRef = useRef<HTMLDivElement>(null)
 
 
@@ -172,13 +195,16 @@ export function LocationPicker({
    * dragging 200 m down the road can change the pincode.
    */
   const placePin = useCallback(
-    async (lat: number, lng: number, source: 'gps' | 'map_pin') => {
+    async (lat: number, lng: number, source: 'gps' | 'map_pin', fromText = false) => {
+      const seq = ++placeSeq.current
       setPin({ lat, lng })
       setError(null)
+      setCheckPin(fromText)
       setResolving(true)
 
       try {
         const place = await reverseGeocode(lat, lng)
+        if (seq !== placeSeq.current) return
         setAddress(place?.formatted ?? null)
         onChange({
           lat,
@@ -189,6 +215,7 @@ export function LocationPicker({
           source,
         })
       } catch {
+        if (seq !== placeSeq.current) return
         // The pin is the thing that matters and we already have it. A failed
         // lookup costs the prefilled address text, not the coordinates, so the
         // caller still gets a usable result and the user can type the rest.
@@ -197,7 +224,7 @@ export function LocationPicker({
         setError(msg('Could not look up that address — you can type it below.'))
         onChange({ lat, lng, address: '', city: '', pincode: '', source })
       } finally {
-        setResolving(false)
+        if (seq === placeSeq.current) setResolving(false)
       }
     },
     [onChange]
@@ -253,11 +280,20 @@ export function LocationPicker({
     const seq = ++requestSeq.current
 
     const timer = setTimeout(async () => {
+      // A link, a Plus Code or coordinates name an exact spot: placed
+      // directly, as the link field below does, since searching would only
+      // find look-alikes. After the debounce, so a half-typed one is not.
+      if (isExactLocationText(trimmedQuery)) {
+        setResults([])
+        setCommittedLabel(trimmedQuery)
+        void applyLink(trimmedQuery)
+        return
+      }
       // Set once the debounce has actually elapsed rather than on every
       // keystroke, so a fast typist never sees the spinner flicker.
       setSearching(true)
       try {
-        const places = await searchPlaces(
+        const places = await searchAddress(
           trimmedQuery,
           pin ?? undefined,
           sessionToken
@@ -300,8 +336,9 @@ export function LocationPicker({
       }
 
       setPin({ lat: resolved.lat, lng: resolved.lng })
-      setFlyTo({ lat: resolved.lat, lng: resolved.lng })
+      setFlyTo({ lat: resolved.lat, lng: resolved.lng, zoom: CHECK_PIN_ZOOM })
       setAddress(resolved.formatted ?? place.label)
+      setCheckPin(true)
 
       // Autocomplete predictions carry no address components — Ola returns them
       // only from reverse-geocode and place-details — so a picked suggestion
@@ -348,8 +385,8 @@ export function LocationPicker({
    * warning and whatever could be salvaged, because the pin remains the source
    * of truth and is visible on the map either way.
    */
-  const applyLink = async () => {
-    const input = linkInput.trim()
+  const applyLink = async (text?: string) => {
+    const input = (text ?? linkInput).trim()
     if (!input) return
 
     setLinkNotice(null)
@@ -358,13 +395,31 @@ export function LocationPicker({
     // Raw "lat, lng" needs no round trip — and no geocoder to get it wrong.
     const pasted = parseCoordinatePair(input)
     if (pasted) {
-      setFlyTo(pasted)
+      setFlyTo({ ...pasted, zoom: CHECK_PIN_ZOOM })
       void placePin(pasted.lat, pasted.lng, 'map_pin')
       return
     }
 
     setLinkBusy(true)
     try {
+      // A Plus Code is exact too, once a short one is completed from the
+      // place written after it (or from where the map is).
+      if (findPlusCode(input)) {
+        const spot = await locatePlusCode(input, pin ?? initialCenter ?? {
+          lat: DEFAULT_CENTER[1],
+          lng: DEFAULT_CENTER[0],
+        })
+        if (!spot) {
+          setLinkNotice(
+            t('Could not read that Plus Code. Add the area after it, like “7CX2+X2 Adyar, Chennai”.')
+          )
+          return
+        }
+        setFlyTo({ ...spot, zoom: CHECK_PIN_ZOOM })
+        void placePin(spot.lat, spot.lng, 'map_pin')
+        return
+      }
+
       const result = await resolveMapsLink(input)
 
       if (result.lat === null || result.lng === null) {
@@ -374,8 +429,10 @@ export function LocationPicker({
         return
       }
 
-      setFlyTo({ lat: result.lat, lng: result.lng })
-      void placePin(result.lat, result.lng, 'map_pin')
+      setFlyTo({ lat: result.lat, lng: result.lng, zoom: CHECK_PIN_ZOOM })
+      // Coordinates in the link are exact; an address in it was geocoded,
+      // which is a guess to check like any search result.
+      void placePin(result.lat, result.lng, 'map_pin', result.source === 'geocoded')
 
       const notices: string[] = []
       if (result.warning) notices.push(t(LINK_WARNINGS[result.warning]))
@@ -395,9 +452,8 @@ export function LocationPicker({
             city: expectedCity,
           })
         )
-      } else if (result.source === 'geocoded') {
-        notices.push(t('Pin placed from the link’s address — check it before saving.'))
       }
+      // A geocoded link's pin carries the check-the-pin note instead.
 
       setLinkNotice(notices.length > 0 ? notices.join(' ') : null)
     } catch {
@@ -444,10 +500,10 @@ export function LocationPicker({
           <div className="flex items-center gap-2.5 rounded-[12px] border border-border bg-surface px-3.5 py-3">
             <IconSearch size={17} className="shrink-0 text-text-secondary" />
             <input
-              aria-label={t('Search for area, street or landmark')}
+              aria-label={t('Search, or paste a Google Maps link')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('Search for area, street or landmark')}
+              placeholder={t('Search, or paste a Google Maps link')}
               className="w-full bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
             />
             {searching && (
@@ -544,7 +600,7 @@ export function LocationPicker({
                 void applyLink()
               }
             }}
-            placeholder={t('Paste Google Maps link or 13.0043, 80.2554')}
+            placeholder={t('Paste Google Maps link, Plus Code or 13.0043, 80.2554')}
             className="min-w-0 flex-1 rounded-[10px] border border-border bg-surface px-3 py-2.5 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-text-secondary"
           />
           <ScButton
@@ -582,6 +638,12 @@ export function LocationPicker({
       {!pin && (
         <p className="text-[11px] text-text-secondary">
           {t('Search above, tap the map, or use your current location. Drag the pin to place it exactly.')}
+        </p>
+      )}
+
+      {checkPin && pin && !resolving && (
+        <p role="status" className="text-[12px] font-medium text-warning">
+          {t(CHECK_PIN_NOTE)}
         </p>
       )}
 

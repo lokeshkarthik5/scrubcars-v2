@@ -26,7 +26,8 @@ const adminMiddleware = [
 ] as const
 
 // Leaving is the one thing an operator may do here — and the owner may not,
-// same rule as removal.
+// same rule as removal. Since 0084 it is a request Detlio approves
+// (modules/account-exit): DELETE /me only answers an older app with 409.
 const anyMemberMiddleware = [
   authMiddleware,
   resolveTenant,
