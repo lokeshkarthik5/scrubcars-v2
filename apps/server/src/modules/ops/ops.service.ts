@@ -38,6 +38,14 @@ const sweepAlertDue = createThrottle(SWEEP_ALERT_QUIET_MINUTES * 60_000)
 
 export const opsService = {
   /**
+   * The garage app's re-ring, on its own (lib/booking-ring.ts), for an
+   * outside scheduler every minute: one read and the rings, nothing else.
+   */
+  async bookingRing(options: { dryRun: boolean }) {
+    return pushService.ringWaitingBookings(options)
+  },
+
+  /**
    * The pending-booking nudge, run by an outside scheduler every
    * DIGEST_TICK_MINS: works out whether the team needs telling now (see
    * planPendingDigest) and, if so, posts one message listing every paid
@@ -137,6 +145,18 @@ export const opsService = {
       .sweepScheduled({ dryRun: options.dryRun })
       .catch((err: unknown) => {
         log.error({ err }, 'ops:push_sweep_failed')
+        return { enabled: true as const, error: true as const }
+      })
+
+    // The garage app's re-ring (lib/booking-ring.ts): bookings still waiting
+    // for their garage ring its phones again. Its own route runs it every
+    // minute; this keeps it going every 10 if that schedule is missing.
+    // After the auto-cancel above, so a booking it cancelled doesn't ring.
+    // Never allowed to fail the digest.
+    const bookingRing = await pushService
+      .ringWaitingBookings({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error({ err }, 'ops:booking_ring_failed')
         return { enabled: true as const, error: true as const }
       })
 
@@ -339,6 +359,7 @@ export const opsService = {
       requests,
       areas,
       notifications,
+      bookingRing,
       certification,
       serviceReminders,
       slotAlerts,

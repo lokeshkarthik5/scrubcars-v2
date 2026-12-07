@@ -30,11 +30,28 @@ export interface ScheduledCandidateRow {
   serviceNames: string[]
 }
 
+/** A booking the re-ring may ring its garage's phones for (lib/booking-ring.ts). */
+export interface RingCandidateRow {
+  id: string
+  vendorId: string
+  status: string
+  bookingType: string
+  scheduledAt: Date
+  announcedAt: Date
+  respondBy: Date | null
+  paymentStatus: string | null
+  hasOpenProposal: boolean
+  businessName: string
+  serviceNames: string[]
+}
+
 /** A phone as the sender needs it: where to, and which kind. */
 export type DeviceRow = {
   id: string
   token: string
   platform: DevicePlatform
+  /** 0086: the app has the garage ring channel (null: unknown, an older app). */
+  ringChannel: boolean | null
 }
 
 type Scope = { userId: string; audience: PushAudience; vendorId: string | null }
@@ -194,10 +211,13 @@ export const pushRepository = {
     userId: string
     audience: PushAudience
     vendorId: string | null
+    /** Unsaid (an older app) is null, so a downgraded app is never sent a channel it lacks. */
+    ringChannel?: boolean
   }) {
+    const ringChannel = input.ringChannel ?? null
     const [row] = await db
       .insert(pushDevices)
-      .values(input)
+      .values({ ...input, ringChannel })
       .onConflictDoUpdate({
         target: pushDevices.token,
         set: {
@@ -205,6 +225,7 @@ export const pushRepository = {
           userId: input.userId,
           audience: input.audience,
           vendorId: input.vendorId,
+          ringChannel,
           updatedAt: sql`now()`,
           failureCount: 0,
         },
@@ -251,6 +272,7 @@ export const pushRepository = {
         id: pushDevices.id,
         token: pushDevices.token,
         platform: pushDevices.platform,
+        ringChannel: pushDevices.ringChannel,
         pushBookingUpdates: users.pushBookingUpdates,
         pushReminders: users.pushReminders,
       })
@@ -262,7 +284,12 @@ export const pushRepository = {
   /** This person's own phones in this scope (the one named, when a token is given). */
   async listOwnDevices(scope: Scope, token?: string): Promise<DeviceRow[]> {
     return db
-      .select({ id: pushDevices.id, token: pushDevices.token, platform: pushDevices.platform })
+      .select({
+        id: pushDevices.id,
+        token: pushDevices.token,
+        platform: pushDevices.platform,
+        ringChannel: pushDevices.ringChannel,
+      })
       .from(pushDevices)
       .where(and(deviceScopeWhere(scope), token === undefined ? undefined : eq(pushDevices.token, token)))
   },
@@ -275,7 +302,7 @@ export const pushRepository = {
   /** Every seat's, or with `userId` that one seat's (0088). */
   async listGarageDevices(vendorId: string, userId?: string): Promise<DeviceRow[]> {
     const rows = await db.execute<DeviceRow>(sql`
-      SELECT pd.id, pd.token, pd.platform
+      SELECT pd.id, pd.token, pd.platform, pd.ring_channel AS "ringChannel"
         FROM push_devices pd
         JOIN user_member_mapping m
           ON m.user_id = pd.user_id
@@ -431,6 +458,62 @@ export const pushRepository = {
       bookingType: row.booking_type,
       scheduledAt: toDate(row.scheduled_at)!,
       createdAt: toDate(row.created_at)!,
+      respondBy: toDate(row.respond_by),
+      paymentStatus: row.payment_status,
+      hasOpenProposal: row.has_open_proposal === true,
+      businessName: row.business_name,
+      serviceNames: row.service_names ?? [],
+    }))
+  },
+
+  /**
+   * Bookings that may ring their garage again (lib/booking-ring.ts): paid,
+   * pending, no open suggested times, `respond_by` in (from, to], and a
+   * phone of the garage to ring. Soonest deadline first, at most `limit`.
+   * Only narrows: the rule decides. One query, no claim (nothing is stored).
+   */
+  async listRingCandidates(input: { from: Date; to: Date; limit: number }): Promise<RingCandidateRow[]> {
+    const rows = await db.execute<{
+      id: string
+      vendor_id: string
+      status: string
+      booking_type: string
+      scheduled_at: Date | string
+      announced_at: Date | string
+      respond_by: Date | string | null
+      payment_status: string | null
+      has_open_proposal: boolean
+      business_name: string
+      service_names: string[] | null
+    }>(sql`
+      SELECT b.id, b.vendor_id, b.status::text AS status, b.booking_type::text AS booking_type,
+             b.scheduled_at, COALESCE(p.paid_at, b.created_at) AS announced_at, b.respond_by,
+             p.status::text AS payment_status,
+             EXISTS (SELECT 1 FROM booking_time_proposals tp
+                      WHERE tp.booking_id = b.id AND tp.status = 'open') AS has_open_proposal,
+             v.business_name,
+             (SELECT array_agg(bi.name ORDER BY bi.sort_order, bi.created_at)
+                FROM booking_items bi WHERE bi.booking_id = b.id AND NOT bi.is_addon) AS service_names
+        FROM bookings b
+        JOIN vendors v ON v.id = b.vendor_id
+        JOIN payments p ON p.booking_id = b.id AND p.status = 'paid'
+       WHERE b.status = 'pending'
+         AND b.respond_by > ${input.from.toISOString()}::timestamptz
+         AND b.respond_by <= ${input.to.toISOString()}::timestamptz
+         AND NOT EXISTS (SELECT 1 FROM booking_time_proposals tp
+                          WHERE tp.booking_id = b.id AND tp.status = 'open')
+         AND EXISTS (SELECT 1 FROM push_devices pd
+                      WHERE pd.vendor_id = b.vendor_id AND pd.audience = 'garage')
+       ORDER BY b.respond_by ASC, b.id ASC
+       LIMIT ${input.limit}
+    `)
+    return Array.from(rows).map((row) => ({
+      id: row.id,
+      vendorId: row.vendor_id,
+      status: row.status,
+      bookingType: row.booking_type,
+      scheduledAt: toDate(row.scheduled_at)!,
+      announcedAt: toDate(row.announced_at)!,
       respondBy: toDate(row.respond_by),
       paymentStatus: row.payment_status,
       hasOpenProposal: row.has_open_proposal === true,

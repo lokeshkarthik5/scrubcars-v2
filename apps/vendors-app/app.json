@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.detlio.garages",
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "android": {
@@ -23,6 +26,9 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.detlio.garages",
+      "permissions": [
+        "android.permission.VIBRATE"
+      ],
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS"
       ]
@@ -67,7 +73,23 @@
           "locationWhenInUsePermission": "Detlio uses your location to place your garage on the map. It is only read when you ask for it."
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/new_booking.wav"
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
       "expo-sharing",
       "@react-native-community/datetimepicker",
       [

@@ -113,9 +113,23 @@ export function garageNewBooking(booking: PushBooking, now: Date, windowMins: nu
     url: garageJobPath(booking.id, 'incoming'),
     tag: bookingTag(booking.id),
     urgency: 'high',
+    ring: true,
     // Not worth delivering once the slot has started.
     ttlSeconds: ttlUntil(booking.scheduledAt, now),
   })
+}
+
+/** A re-ring is worth nothing once the next one is due. */
+export const RING_AGAIN_TTL_SECONDS = 90
+
+/**
+ * The garage app's re-ring, about every minute while a new booking still
+ * waits (lib/booking-ring.ts): the new-booking words with the time left now,
+ * under the same tag, so it replaces the last one rather than piling up.
+ */
+export function garageRingAgain(booking: PushBooking, now: Date, windowMins: number): PushMessage {
+  const first = garageNewBooking(booking, now, windowMins)
+  return { ...first, ttlSeconds: Math.min(first.ttlSeconds, RING_AGAIN_TTL_SECONDS) }
 }
 
 /**
@@ -130,6 +144,7 @@ export function garageRespondSoon(booking: PushBooking, now: Date): PushMessage 
     url: garageJobPath(booking.id, 'incoming'),
     tag: bookingTag(booking.id),
     urgency: 'high',
+    ring: true,
     ttlSeconds: Math.max(60, Math.ceil(left * 60)),
   })
 }
@@ -202,6 +217,8 @@ export function garageRescheduled(
     url: garageJobPath(movedBooking.id, pending ? 'incoming' : 'upcoming'),
     tag: bookingTag(movedBooking.id),
     urgency: pending ? 'high' : 'normal',
+    // Back to waiting for an answer: it rings like a new booking.
+    ...(pending ? { ring: true } : {}),
   })
 }
 
