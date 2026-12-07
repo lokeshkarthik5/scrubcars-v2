@@ -14,6 +14,7 @@ import {
   newReplyClientId,
   openInAppUrl,
   previewAutomation,
+  previewValuesFor,
   publicReplyProblem,
   readSignupMessage,
   replyLength,
@@ -162,6 +163,17 @@ describe('variables in automatic replies', () => {
     ).toBe('Hi Ravi, see.')
     // Something that isn't a variable is left as typed (the check says so).
     expect(previewAutomation('Hi {nmae}')).toBe('Hi {nmae}')
+  })
+
+  test("the preview names the owner's own garage when it knows it", () => {
+    expect(
+      previewAutomation('{garage} is closed.', previewValuesFor('Reply Room'))
+    ).toBe('Reply Room is closed.')
+    expect(previewValuesFor('  ').garage).toBe('Sample Car Care')
+    expect(previewValuesFor(undefined).name).toBe('Karthik')
+    // As the server fills it: "We open at 10 AM", not "We open 10 AM".
+    expect(previewValuesFor(null, 'closed_hours').time).toBe('at 10 AM')
+    expect(previewValuesFor(null, 'booking_confirmation').time).toBe('10 AM')
   })
 
   test('a chip puts its variable at the cursor, spaced', () => {

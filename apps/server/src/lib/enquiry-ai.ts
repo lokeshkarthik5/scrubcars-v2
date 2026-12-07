@@ -317,6 +317,38 @@ export function dayNamed(text: string, todayKey: string): string | null {
   return null
 }
 
+/** IST hours [from, to) for a part of the day; the slot alerts' windows (core slot-alerts). */
+export const DAY_PARTS = {
+  morning: { from: 6, to: 12 },
+  afternoon: { from: 12, to: 17 },
+  evening: { from: 17, to: 22 },
+} as const
+export type DayPart = keyof typeof DAY_PARTS
+
+/** The part of the day a message names ("Saturday morning", "kaalaila", "evening"), or null. */
+export function partNamed(text: string): DayPart | null {
+  const lower = text.toLowerCase()
+  if (/\b(morning|mrng|morng|kaalai|kalai|kaalaila|kalaila)\b/.test(lower)) return 'morning'
+  if (/\b(afternoon|noon|lunch|madhiyam|mathiyam)\b/.test(lower)) return 'afternoon'
+  if (/\b(evening|eve|tonight|night|saayangalam|sayangalam|saayanthiram)\b/.test(lower)) return 'evening'
+  return null
+}
+
+/**
+ * The free times to offer: within the part of the day named, if one is and it has any;
+ * otherwise from 6 AM on, so a garage open round the clock doesn't offer 12 AM first.
+ * `hourOf` gives a slot's IST hour.
+ */
+export function timesToOffer<T>(slots: T[], hourOf: (slot: T) => number, part: DayPart | null, max = 8): T[] {
+  const daytime = slots.filter((slot) => hourOf(slot) >= DAY_PARTS.morning.from)
+  if (part) {
+    const { from, to } = DAY_PARTS[part]
+    const within = daytime.filter((slot) => hourOf(slot) >= from && hourOf(slot) < to)
+    if (within.length > 0) return within.slice(0, max)
+  }
+  return (daytime.length > 0 ? daytime : slots).slice(0, max)
+}
+
 // ─── AI_FAKE ─────────────────────────────────────────────────────────────────
 
 const FAKE_CARS = [

@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import type { ChannelName, ChannelTemplateState } from '../../db/schema.js'
 import { AiUnavailableError } from '../../lib/ai.js'
 import { env, isInstagramConfigured, isWhatsAppConfigured } from '../../lib/env.js'
-import { dayNamed, draftReply, redact } from '../../lib/enquiry-ai.js'
+import { dayNamed, draftReply, partNamed, redact, timesToOffer } from '../../lib/enquiry-ai.js'
 import {
   AUTOMATION_DEFAULTS,
   AUTOMATION_KEYS,
@@ -22,7 +22,7 @@ import {
   type ConnectReturn,
 } from '../../lib/enquiry-channels.js'
 import { AppError } from '../../lib/errors.js'
-import { istDateKey, istDayLabel, istMidnight, istTimeLabel } from '../../lib/ist.js'
+import { istDateKey, istDayLabel, istMidnight, istParts, istTimeLabel } from '../../lib/ist.js'
 import { logger } from '../../lib/logger.js'
 import { MetaError, metaGraph, type TemplateInfo } from '../../lib/meta-graph.js'
 import { hashHandoffCode, newHandoffCode, signCode, verifyCode } from '../../lib/token-crypto.js'
@@ -601,7 +601,9 @@ export const channelsService = {
     const vendor = day ? await enquiriesRepository.vendor(viewer.vendorId) : null
     if (day && vendor) {
       const slots = await jobSlots(vendor, { date: day, bookingType: 'dropin', durationMins: 60, serviceIds: [] })
-      const times = (slots.slots ?? []).slice(0, 8).map((slot: string) => istTimeLabel(new Date(slot)))
+      // Within the part of the day they asked for ("Saturday morning"), and never 12 AM first.
+      const offered = timesToOffer<string>(slots.slots ?? [], (slot) => istParts(new Date(slot)).hour, partNamed(lastCustomer.body))
+      const times = offered.map((slot) => istTimeLabel(new Date(slot)))
       freeTimes = { day: istDayLabel(new Date(istMidnight(day).getTime() + 12 * 3_600_000)), times }
     }
     try {

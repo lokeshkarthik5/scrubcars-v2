@@ -530,6 +530,23 @@ export const PREVIEW_VALUES: Record<AutomationVariable, string> = {
   link: 'detlio.com/garage/…',
 }
 
+/**
+ * The preview's values for one rule, with this garage's own name, so the owner
+ * reads their reply as it is sent. The closed-hours reply's {time} is
+ * "at 10 AM" there (the server's openingWords), not a bare time.
+ */
+export function previewValuesFor(
+  garage: string | null | undefined,
+  key?: AutomationKey
+): Record<AutomationVariable, string> {
+  const name = garage?.trim()
+  return {
+    ...PREVIEW_VALUES,
+    ...(name ? { garage: name } : {}),
+    ...(key === 'closed_hours' ? { time: `at ${PREVIEW_VALUES.time}` } : {}),
+  }
+}
+
 export type AutomationProblem = { text: string; vars?: Vars }
 
 /**

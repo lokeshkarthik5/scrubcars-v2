@@ -21,12 +21,14 @@ import {
   automationTextProblem,
   insertVariable,
   previewAutomation,
+  previewValuesFor,
   publicReplyProblem,
   templateStatusWords,
   type AutomationVariable,
 } from '@repo/core/enquiry-channels'
 import { useIsVendorAdmin } from '@repo/core/hooks/use-vendor-role'
 import { useT } from '@repo/core/i18n'
+import { useAuthStore } from '@repo/core/stores/auth-store'
 import { cn } from '@repo/core/utils'
 import { SkeletonList } from '@repo/ui/sc/skeleton'
 import {
@@ -186,6 +188,7 @@ function RuleCard({
   templates: ChannelTemplate[]
 }) {
   const t = useT()
+  const garage = useAuthStore((s) => s.vendor?.businessName)
   const save = useSaveEnquiryAutomations()
   const saveError = useSaveError()
   const words = AUTOMATION_WORDS[rule.key]
@@ -233,7 +236,7 @@ function RuleCard({
             className="flex min-h-11 items-start gap-2 rounded-[12px] border border-dashed border-white/[0.12] bg-white/[0.035] px-2.5 py-2 text-left text-[12.5px] leading-[17px] text-[#C8C8D0]"
           >
             <span className="min-w-0 flex-1 whitespace-pre-wrap">
-              {previewAutomation(rule.text)}
+              {previewAutomation(rule.text, previewValuesFor(garage, rule.key))}
             </span>
             <IconPencil
               size={15}
@@ -266,6 +269,7 @@ function RuleEditor({
   onDone: () => void
 }) {
   const t = useT()
+  const garage = useAuthStore((s) => s.vendor?.businessName)
   const save = useSaveEnquiryAutomations()
   const saveError = useSaveError()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -371,7 +375,7 @@ function RuleEditor({
             data-testid="automation-preview"
             className="rounded-[12px] bg-white/[0.035] px-2.5 py-2 text-[12.5px] leading-[17px] whitespace-pre-wrap text-[#C8C8D0]"
           >
-            {previewAutomation(text)}
+            {previewAutomation(text, previewValuesFor(garage, rule.key))}
           </p>
         </div>
       )}

@@ -9,6 +9,7 @@ import {
   automationTextProblem,
   insertVariable,
   previewAutomation,
+  previewValuesFor,
   publicReplyProblem,
   templateStatusWords,
   type AutomationVariable,
@@ -28,7 +29,7 @@ import { toast } from '@repo/native-ui/toast';
 import { garageScreen } from '@/components/app-shell';
 import { BackHeader, RaisedButton, Switch } from '@/components/book/parts';
 import { backTo, EnquiryScreen } from '@/components/enquiries/parts';
-import { useIsVendorAdmin } from '@/lib/auth';
+import { useAuth, useIsVendorAdmin } from '@/lib/auth';
 import { errorText } from '@/lib/error-text';
 
 const QUIET = '#A8A8B2';
@@ -124,6 +125,7 @@ function TemplateLine({ name, templates }: { name: string; templates: ChannelTem
 
 function RuleCard({ rule, templates }: { rule: AutomationRuleView; templates: ChannelTemplate[] }) {
   const t = useT();
+  const garage = useAuth((s) => s.vendor?.businessName);
   const styles = useStyles();
   const save = useSaveEnquiryAutomations();
   const saveError = useSaveError();
@@ -150,7 +152,7 @@ function RuleCard({ rule, templates }: { rule: AutomationRuleView; templates: Ch
         ) : (
           <PressScale accessibilityRole="button" accessibilityLabel={t('Change the words of {name}', { name: t(words.title) })} onPress={() => setEditing(true)} style={styles.say}>
             <T size={12.5} lh={17} color="#C8C8D0" style={styles.flex}>
-              {previewAutomation(rule.text)}
+              {previewAutomation(rule.text, previewValuesFor(garage, rule.key))}
             </T>
             <IconPencil size={15} color={QUIETER} />
           </PressScale>
@@ -171,6 +173,7 @@ function RuleCard({ rule, templates }: { rule: AutomationRuleView; templates: Ch
 /** The rule's words: variable chips, the check as you type, a preview, Save. */
 function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => void }) {
   const t = useT();
+  const garage = useAuth((s) => s.vendor?.businessName);
   const colors = useColors();
   const styles = useStyles();
   const save = useSaveEnquiryAutomations();
@@ -249,7 +252,7 @@ function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => 
           </T>
           <View style={styles.previewBox} testID="automation-preview">
             <T size={12.5} lh={17} color="#C8C8D0">
-              {previewAutomation(text)}
+              {previewAutomation(text, previewValuesFor(garage, rule.key))}
             </T>
           </View>
         </View>

@@ -252,7 +252,8 @@ const useStyles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   square: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  chipsScroll: { marginHorizontal: -16 },
+  // flexGrow 0: a ScrollView grows by default, and this one took the spare height above the list.
+  chipsScroll: { marginHorizontal: -16, flexGrow: 0 },
   chips: { gap: 8, paddingHorizontal: 16 },
   chipTarget: { minHeight: 44, justifyContent: 'center' },
   chipRaised: { height: 34 },

@@ -5,6 +5,8 @@ import {
   FAKE_DRAFT_START,
   asciiDigits,
   dayNamed,
+  partNamed,
+  timesToOffer,
   draftReply,
   enquiryReadingSchema,
   fakeEnquiryAi,
@@ -158,6 +160,29 @@ describe('a day the customer named', () => {
     expect(dayNamed('today evening?', '2026-12-06')).toBe('2026-12-06')
     expect(dayNamed('Saturday free?', '2026-12-06')).toBe('2026-12-12')
     expect(dayNamed('price?', '2026-12-06')).toBeNull()
+  })
+})
+
+describe('the part of the day they named', () => {
+  test('morning, afternoon, evening, and Tamil words', () => {
+    expect(partNamed('Can I come Saturday morning?')).toBe('morning')
+    expect(partNamed('naalai kaalaila varalama')).toBe('morning')
+    expect(partNamed('after lunch ok?')).toBe('afternoon')
+    expect(partNamed('today evening?')).toBe('evening')
+    expect(partNamed('price?')).toBeNull()
+  })
+
+  test('times within that part, never the small hours first', () => {
+    // A garage open round the clock: every half hour from 12 AM.
+    const hours = Array.from({ length: 48 }, (_, i) => i / 2)
+    const hourOf = (h: number) => Math.floor(h)
+    expect(timesToOffer(hours, hourOf, 'morning', 3)).toEqual([6, 6.5, 7])
+    expect(timesToOffer(hours, hourOf, 'evening', 2)).toEqual([17, 17.5])
+    expect(timesToOffer(hours, hourOf, null, 2)).toEqual([6, 6.5])
+    // Nothing left in the morning: the day's other times, not nothing.
+    expect(timesToOffer([14, 15], (h) => h, 'morning')).toEqual([14, 15])
+    // Only small-hours slots: offered rather than none.
+    expect(timesToOffer([1, 2], (h) => h, null)).toEqual([1, 2])
   })
 })
 

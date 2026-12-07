@@ -41,7 +41,8 @@ function EnquiryStatsScreen() {
   return (
     <EnquiryScreen>
       <BackHeader
-        title={month === months[0] ? t('Enquiries this month') : t('Enquiries in {month}', { month: monthName(month, now) })}
+        // Just "Enquiries": the month is on the picker beside it, and the longer title was cut off on a phone.
+        title={t('Enquiries')}
         onBack={backTo('/book/enquiries')}
         right={<RaisedButton label={monthName(month, now)} height={40} radius={12} icon={<IconChevronDown size={16} />} onPress={() => setPicking(true)} />}
       />

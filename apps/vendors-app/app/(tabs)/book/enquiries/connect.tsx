@@ -175,7 +175,7 @@ function ChannelCard({ channel, icon, title, sub, connection, children }: { chan
           <T size={15} weight={600}>
             {title}
           </T>
-          <T size={12} color={QUIET} numberOfLines={1}>
+          <T size={12} color={QUIET} numberOfLines={2}>
             {sub}
           </T>
         </View>

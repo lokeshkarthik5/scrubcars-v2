@@ -252,7 +252,8 @@ export function PickTile({ title, sub, on, onPress }: { title: string; sub: stri
         <T size={14} weight={600} numberOfLines={1}>
           {title}
         </T>
-        <T size={12} color={colors.textSecondary} numberOfLines={1}>
+        {/* Two lines: one cut "People who asked, not booked" short on a phone. */}
+        <T size={12} color={colors.textSecondary} numberOfLines={2}>
           {sub}
         </T>
         <RedLight state={on ? 'on' : 'dim'} style={styles.pickLight} />
