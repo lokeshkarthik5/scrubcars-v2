@@ -703,6 +703,10 @@ export interface AdminBookingDetail extends AdminBooking {
     by?: 'garage' | 'customer'
     /** The person's name; null once their account is gone. */
     uploadedByName?: string | null
+    /** Picked from the garage's gallery, not taken there and then (0084); older servers: absent. */
+    fromGallery?: boolean
+    /** When the gallery photo's camera says it was taken. */
+    takenAt?: string | null
   }>
   /** What Start and Complete wait for on this job (0045), as the garage sees it. */
   photoStandard?: PhotoStandard

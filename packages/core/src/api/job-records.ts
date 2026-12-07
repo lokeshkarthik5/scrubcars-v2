@@ -9,6 +9,9 @@ import {
   stripImageMetadata,
 } from '@repo/core/image-upload'
 import type { JobPhotoAngle, PhotoAngle } from '@repo/core/job-photo-standards'
+import type { galleryUploadFields } from '@repo/core/gallery-photo'
+
+type GalleryUploadFields = ReturnType<typeof galleryUploadFields>
 import type { ApiExtraWork, ApiFinalBill, ApiJobPhoto } from './types'
 import type { ExtraWork, FinalBill, JobPhoto } from '@repo/core/types'
 
@@ -36,9 +39,11 @@ export async function uploadJobPhoto(
   bookingId: string,
   stage: JobPhotoStage,
   file: Blob,
-  angle?: JobPhotoAngle
+  angle?: JobPhotoAngle,
+  /** A checklist photo picked from the gallery (0084): its date and stamp (galleryUploadFields). */
+  gallery?: GalleryUploadFields
 ): Promise<JobPhoto> {
-  return uploadAndRecord(`/vendors/me/bookings/${bookingId}/photos`, stage, file, angle)
+  return uploadAndRecord(`/vendors/me/bookings/${bookingId}/photos`, stage, file, angle, gallery)
 }
 
 /** DELETE /vendors/me/bookings/:id/photos/:photoId — one of the garage's own. */
@@ -97,7 +102,8 @@ async function uploadAndRecord(
   base: string,
   stage: JobPhotoStage,
   file: Blob,
-  angle?: JobPhotoAngle
+  angle?: JobPhotoAngle,
+  gallery?: GalleryUploadFields
 ): Promise<JobPhoto> {
   const contentType = file.type as UploadContentType
   const { uploadUrl, key } = await apiClient<{
@@ -119,7 +125,9 @@ async function uploadAndRecord(
 
   const photo = await apiClient<ApiJobPhoto>(base, {
     method: 'POST',
-    body: JSON.stringify({ stage, key, ...(angle && { angle }) }),
+    // Only a gallery pick sends where it came from: a camera photo's
+    // request is the same as before 0084, so an older API still takes it.
+    body: JSON.stringify({ stage, key, ...(angle && { angle }), ...(gallery ?? {}) }),
   })
   return mapJobPhoto(photo)
 }

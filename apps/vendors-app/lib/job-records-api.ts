@@ -1,6 +1,7 @@
 import { apiClient } from '@repo/core/api/client';
 import { mapExtraWork, mapFinalBill, mapJobPhoto } from '@repo/core/api/mappers';
 import type { ApiExtraWork, ApiFinalBill, ApiJobPhoto } from '@repo/core/api/types';
+import type { galleryUploadFields } from '@repo/core/gallery-photo';
 import type { JobPhotoAngle } from '@repo/core/job-photo-standards';
 import type { JobPhoto } from '@repo/core/types';
 import { t } from '@repo/core/i18n/translate';
@@ -21,7 +22,9 @@ export async function uploadJobPhoto(
   bookingId: string,
   stage: JobPhoto['stage'],
   bytes: Uint8Array,
-  angle?: JobPhotoAngle
+  angle?: JobPhotoAngle,
+  /** A checklist photo picked from the gallery (0084): its date and stamp. */
+  gallery?: ReturnType<typeof galleryUploadFields>
 ): Promise<JobPhoto> {
   const base = `/vendors/me/bookings/${bookingId}/photos`;
   const { uploadUrl, key } = await apiClient<{ uploadUrl: string; key: string }>(`${base}/upload-url`, {
@@ -32,7 +35,8 @@ export async function uploadJobPhoto(
   if (!sent.ok) throw new Error(t('Upload failed. Please try again.'));
   const photo = await apiClient<ApiJobPhoto>(base, {
     method: 'POST',
-    body: JSON.stringify({ stage, key, ...(angle && { angle }) }),
+    // Only a gallery pick sends where it came from, so a camera photo's request is unchanged.
+    body: JSON.stringify({ stage, key, ...(angle && { angle }), ...(gallery ?? {}) }),
   });
   return mapJobPhoto(photo);
 }
