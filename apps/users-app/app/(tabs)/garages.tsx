@@ -1,4 +1,4 @@
-import { parseBookingType } from '@repo/core/booking-types';
+import { bookingTypeParam, parseBookingType } from '@repo/core/booking-types';
 import { parseVendorSort } from '@repo/core/vendor-sort';
 import { useT } from '@repo/core/i18n';
 import { cityChipName } from '@repo/core/customer-city';
@@ -36,6 +36,13 @@ export default function GaragesScreen() {
     const asked = parseBookingType(modeParam);
     if (asked) setMode(asked);
   }, [modeParam]);
+  // Written into the route as the web writes ?mode into the URL, so Back from a garage
+  // lands on the same At garage / Doorstep / Pickup tab, and the effect above never
+  // takes it back to the mode the list was opened with. setParams merges, so ?sort= stays.
+  const changeMode = useCallback((next: BookingType) => {
+    setMode(next);
+    router.setParams({ mode: bookingTypeParam(next) ?? undefined });
+  }, []);
   // The sort, from the route (?sort=soonest), and a pick written back to it, as the website keeps it in its URL.
   const [initialSort] = useState(() => parseVendorSort(sortParam));
   const keepSort = useCallback((sort: string) => router.setParams({ sort }), []);
@@ -108,7 +115,7 @@ export default function GaragesScreen() {
       <TopGlow />
       <GarageList
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={changeMode}
         onAskArea={askArea}
         header={header}
         initialSort={initialSort}

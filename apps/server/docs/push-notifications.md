@@ -59,9 +59,10 @@ turned on for that garage; a removed or suspended seat, or a garage in the
 Bin, gets nothing):
 
 - new paid booking: "New booking · Exterior Wash", "Sat 17 Oct, 10 AM · At
-  garage — accept within 30 min"
-- 10 minutes before the time to accept runs out, while
-  `AUTO_CANCEL_UNANSWERED` is on: "Accept within 10 min or it's cancelled"
+  garage — accept within 15 min"
+- about 5 minutes before the time to accept runs out, while
+  `AUTO_CANCEL_UNANSWERED` is on: "Accept within 5 min or it's cancelled"
+  (the minutes actually left)
 - the customer picked one of the suggested times / none of them
 - extra work paid / declined
 - the customer cancelled or moved the booking

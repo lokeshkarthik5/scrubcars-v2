@@ -84,7 +84,7 @@ const bookingTag = (bookingId: string) => `booking:${bookingId}`
 // ─── Garage ──────────────────────────────────────────────────────────────────
 
 /**
- * "accept within 30 min", or "accept by 9:30 AM" when the clock is further
+ * "accept within 15 min", or "accept by 9:30 AM" when the clock is further
  * off than the window (the garage is shut, or the window spans a closing),
  * like the job card's countdown (packages/core/src/response-deadline.ts).
  * Null without a deadline, or once it has passed.
@@ -102,7 +102,7 @@ export function acceptWithin(respondBy: Date | null | undefined, windowMins: num
 
 /**
  * A new paid booking: "New booking · Exterior Wash", "Sat 17 Oct, 10 AM ·
- * At garage — accept within 30 min". Urgent: the clock is running.
+ * At garage — accept within 15 min". Urgent: the clock is running.
  */
 export function garageNewBooking(booking: PushBooking, now: Date, windowMins: number): PushMessage {
   const when = `${istSlotShortLabel(booking.scheduledAt)} · ${bookingTypeLabel(booking.bookingType)}`
@@ -133,11 +133,11 @@ export function garageRingAgain(booking: PushBooking, now: Date, windowMins: num
 }
 
 /**
- * The cron's nudge, 10 minutes before the garage's time to answer runs out
- * (only while AUTO_CANCEL_UNANSWERED is on, when running out cancels it).
+ * The cron's nudge, about 5 minutes before the garage's time to answer runs
+ * out (only while AUTO_CANCEL_UNANSWERED is on, when running out cancels it).
  */
 export function garageRespondSoon(booking: PushBooking, now: Date): PushMessage {
-  const left = booking.respondBy ? Math.max(1, Math.ceil((booking.respondBy.getTime() - now.getTime()) / MINUTE_MS)) : 10
+  const left = booking.respondBy ? Math.max(1, Math.ceil((booking.respondBy.getTime() - now.getTime()) / MINUTE_MS)) : 5
   return message({
     title: `Accept within ${left} min or it's cancelled`,
     body: `${pushServiceLabel(booking)} · ${istSlotShortLabel(booking.scheduledAt)}`,

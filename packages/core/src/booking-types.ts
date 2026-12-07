@@ -94,6 +94,21 @@ export function bookingTypeParam(type: BookingType): BookingType | null {
 }
 
 /**
+ * A page's query string with its `?mode=` set to a choice made on the page
+ * (At garage, the default, takes it off), every other parameter kept: "" or
+ * "?…". For a page that writes the At garage / Doorstep / Pickup choice into
+ * its own URL in place, so Back to it lands on the same choice.
+ */
+export function searchWithMode(search: string, type: BookingType): string {
+  const params = new URLSearchParams(search)
+  const param = bookingTypeParam(type)
+  if (param) params.set('mode', param)
+  else params.delete('mode')
+  const out = params.toString()
+  return out ? `?${out}` : ''
+}
+
+/**
  * Reads a `?mode=` value. Anything unrecognised is "no choice made".
  * Pickup & drop is a customer choice like the other two; a garage that does
  * not offer it is caught by resolveBookingType, as for doorstep.

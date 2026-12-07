@@ -5,7 +5,7 @@
  * An outside scheduler calls the digest every DIGEST_TICK_MINS; there is no
  * "already nudged" column, so whether to post is worked out from the clock:
  *
- * - a booking reached 30 minutes of waiting since the last tick → post;
+ * - a booking reached NUDGE_AFTER_MINS (10) of waiting since the last tick → post;
  * - a waiting booking's start time passed since the last tick → post;
  * - on the hour, while anything is waiting or refund-due → post a reminder;
  * - at 07:00 IST, if anything is listed → post the morning roll-up, which
@@ -51,7 +51,11 @@ export type LatePickupRow = PendingBookingRow
 
 /** Must equal the scheduler's interval, or crossings post twice or wait an hour. */
 export const DIGEST_TICK_MINS = 10
-export const NUDGE_AFTER_MINS = 30
+/**
+ * Waiting this long, the team is told: 10 minutes into the garage's 15 to
+ * answer (GARAGE_RESPONSE_MINUTES), so someone can still call it in time.
+ */
+export const NUDGE_AFTER_MINS = 10
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -90,7 +94,7 @@ export type DigestReason =
 export interface DigestPlan {
   post: boolean
   reason: DigestReason
-  /** Waiting at least 30 minutes, start still ahead: the garage can still accept. */
+  /** Waiting at least NUDGE_AFTER_MINS, start still ahead: the garage can still accept. */
   waiting: PendingBookingRow[]
   /** Start passed while still pending: can't be accepted any more — refund or rebook. */
   missed: PendingBookingRow[]

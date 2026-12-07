@@ -94,6 +94,28 @@ test.describe('garage list @p0', () => {
     )
   })
 
+  test('Back from a garage keeps the At garage / Doorstep / Pickup tab', async ({ page }) => {
+    await page.goto('/garages')
+    const doorstep = page.getByRole('radio', { name: 'Doorstep', exact: true })
+    await doorstep.click()
+    await expect(doorstep).toHaveAttribute('aria-checked', 'true')
+    // Written into the URL in place: no extra step for Back to walk through.
+    await expect(page).toHaveURL(/\/garages\?mode=doorstep$/)
+
+    await page.locator('[data-garage-card]').first().getByRole('link').first().click()
+    await expect(page).toHaveURL(/\/garage\/[0-9a-f-]{36}\?mode=doorstep/)
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/garages\?mode=doorstep$/)
+    await expect(doorstep).toHaveAttribute('aria-checked', 'true')
+
+    // At garage is the default, so it takes the mode off the URL again.
+    const atGarage = page.getByRole('radio', { name: 'At garage', exact: true })
+    await atGarage.click()
+    await expect(atGarage).toHaveAttribute('aria-checked', 'true')
+    await expect(page).toHaveURL(/\/garages$/)
+  })
+
   test('"Find another garage" opens the garage list', async ({ page }) => {
     await page.goto(`/garage/${UNLISTED_GARAGE}`)
     await expect(

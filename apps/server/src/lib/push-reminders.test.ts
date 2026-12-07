@@ -93,7 +93,7 @@ describe('about an hour before', () => {
   })
 })
 
-describe("the garage's 'accept within 10 min'", () => {
+describe("the garage's 'accept within 5 min'", () => {
   const now = IST('2026-10-16T18:00:00')
   const waiting = (respondBy: Date, over: Partial<ReminderCandidate> = {}): ReminderCandidate => ({
     status: 'pending',
@@ -105,23 +105,40 @@ describe("the garage's 'accept within 10 min'", () => {
     ...over,
   })
 
-  test('a paid pending booking whose time to answer ends in 2–12 minutes', () => {
-    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:10:00')), now, ON)).toBe(true)
-    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:12:00')), now, ON)).toBe(true)
-    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:13:00')), now, ON)).toBe(false)
-    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:02:00')), now, ON)).toBe(false)
+  test('a paid pending booking whose time to answer ends in 1–11 minutes (about 5)', () => {
+    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:05:00')), now, ON)).toBe(true)
+    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:02:00')), now, ON)).toBe(true)
+    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:11:00')), now, ON)).toBe(true)
+    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:12:00')), now, ON)).toBe(false)
+    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:01:00')), now, ON)).toBe(false)
+  })
+
+  test('every 15-minute window is warned exactly once, whenever it was paid', () => {
+    // Runs every 10 minutes; paid at any minute, 15 minutes to answer.
+    const runs = Array.from({ length: 6 }, (_, i) => new Date(IST('2026-10-16T18:00:00').getTime() + i * 10 * 60_000))
+    for (let paidMin = 0; paidMin < 10; paidMin++) {
+      const paid = new Date(IST('2026-10-16T18:00:00').getTime() + paidMin * 60_000 + 30_000)
+      const booking = waiting(new Date(paid.getTime() + 15 * 60_000), { createdAt: paid })
+      const sentAt = runs.filter((run) => run > paid && scheduledPushDue('respond_soon', booking, run, ON))
+      expect(sentAt).toHaveLength(1)
+      const left = (booking.respondBy!.getTime() - sentAt[0]!.getTime()) / 60_000
+      expect(left).toBeGreaterThan(1)
+      expect(left).toBeLessThanOrEqual(11)
+    }
   })
 
   test('never while AUTO_CANCEL_UNANSWERED is off: nothing would be cancelled', () => {
-    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:10:00')), now, { autoCancelOn: false })).toBe(false)
+    expect(scheduledPushDue('respond_soon', waiting(IST('2026-10-16T18:05:00')), now, { autoCancelOn: false })).toBe(false)
   })
 
   test('not for an unpaid, answered, suggested-times or brand-new booking', () => {
-    const at = IST('2026-10-16T18:10:00')
+    const at = IST('2026-10-16T18:05:00')
+    expect(scheduledPushDue('respond_soon', waiting(at), now, ON)).toBe(true)
     expect(scheduledPushDue('respond_soon', waiting(at, { paymentStatus: 'pending' }), now, ON)).toBe(false)
     expect(scheduledPushDue('respond_soon', waiting(at, { status: 'confirmed' }), now, ON)).toBe(false)
     expect(scheduledPushDue('respond_soon', waiting(at, { hasOpenProposal: true }), now, ON)).toBe(false)
     expect(scheduledPushDue('respond_soon', waiting(at, { respondBy: null }), now, ON)).toBe(false)
-    expect(scheduledPushDue('respond_soon', waiting(at, { createdAt: IST('2026-10-16T17:57:00') }), now, ON)).toBe(false)
+    expect(scheduledPushDue('respond_soon', waiting(at, { createdAt: IST('2026-10-16T17:58:00') }), now, ON)).toBe(false)
+    expect(scheduledPushDue('respond_soon', waiting(at, { createdAt: IST('2026-10-16T17:57:00') }), now, ON)).toBe(true)
   })
 })

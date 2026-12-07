@@ -46,6 +46,7 @@ import {
   offeredBookingTypes,
   parseBookingType,
   resolveBookingType,
+  searchWithMode,
 } from '@repo/core/booking-types'
 import { useAuthStore } from '@repo/core/stores/auth-store'
 import {
@@ -409,15 +410,10 @@ export default function GaragePage({
     // replaceState rather than router.replace: nothing needs re-rendering,
     // and Next keeps its router in step with the native history call.
     // keptEntryState keeps this visit's Back-into-the-card mark on the entry.
-    const url = new URLSearchParams(window.location.search)
-    const param = bookingTypeParam(next)
-    if (param) url.set('mode', param)
-    else url.delete('mode')
-    const search = url.toString()
     window.history.replaceState(
       keptEntryState(),
       '',
-      search ? `?${search}` : window.location.pathname
+      `${window.location.pathname}${searchWithMode(window.location.search, next)}`
     )
   }
 

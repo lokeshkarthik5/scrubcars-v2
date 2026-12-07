@@ -15,6 +15,16 @@ reconstructing every change in them.
 
 ## [Unreleased]
 
+- **Back keeps the At garage / Doorstep / Pickup tab.** Choosing Doorstep or
+  Pickup on the garage list now writes `?mode=` into the URL in place (no new
+  history step), as the garage page already did, so Back from a garage lands
+  on the same tab instead of At garage. The customer app does the same with
+  the route's `mode` on the list and the garage page. The query helper is
+  `searchWithMode` in `@repo/core/booking-types`.
+- **A garage has 15 minutes to accept**, down from 30 (API, set by
+  `GARAGE_RESPONSE_MINUTES`). The screens read the window from the booking,
+  so nothing changed here.
+
 - **Offers come first on Home, in white.** Up to three offers now sit at the
   top of Home, after anything the customer must act on (a bill, extra work)
   and above the rate card, the car and Book a wash, as the white tickets the

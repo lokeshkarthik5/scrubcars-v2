@@ -13,9 +13,10 @@ import { useUserStore } from '@repo/core/stores/user-store'
 import { isCitywide, useLocationStore } from '@repo/core/stores/location-store'
 import { useCustomerPlace } from '@repo/core/hooks/use-customer-place'
 import { cityChipName } from '@repo/core/customer-city'
-import { parseBookingType } from '@repo/core/booking-types'
+import { parseBookingType, searchWithMode } from '@repo/core/booking-types'
 import { parseVendorSort } from '@repo/core/vendor-sort'
 import type { BookingType } from '@repo/core/types'
+import { keptEntryState } from '@/lib/view-transition'
 import { GarageList } from './garage-list'
 import { useT } from '@repo/core/i18n'
 
@@ -27,17 +28,39 @@ function GarageListContent() {
   const fetchProfile = useUserStore((s) => s.fetchProfile)
 
   // Opens on the mode a link asked for (Home's Book a wash for a car last
-  // done at the door, or picked up), and At garage otherwise.
+  // done at the door, or picked up), or the one chosen here before Back
+  // (changeMode keeps it in the URL), and At garage otherwise.
   const [serviceMode, setServiceMode] = useState<BookingType>(
     () => parseBookingType(searchParams.get('mode')) ?? 'dropin'
   )
+  // Mirrored into the URL, as the garage page does, so Back from a garage
+  // lands on the same At garage / Doorstep / Pickup tab. replaceState rather
+  // than router.replace: nothing needs re-rendering, a tab switch is not a
+  // step Back should walk through, and Next keeps useSearchParams in step.
+  // keptEntryState keeps this entry's Back-into-the-card mark. searchWithMode
+  // leaves every other parameter, including ?sort=, in place.
+  const changeMode = useCallback((next: BookingType) => {
+    setServiceMode(next)
+    window.history.replaceState(
+      keptEntryState(),
+      '',
+      `${window.location.pathname}${searchWithMode(window.location.search, next)}`
+    )
+  }, [])
   // The sort, from the URL (?sort=soonest), so Back from a garage and a
   // reload keep it; a pick is written back in place, adding no history step.
+  // The same history state as the mode switch, so a sort pick does not drop
+  // the Back-into-the-card mark.
   const [initialSort] = useState(() => parseVendorSort(searchParams.get('sort')))
   const keepSort = useCallback((sort: string) => {
     const params = new URLSearchParams(window.location.search)
     params.set('sort', sort)
-    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
+    const query = params.toString()
+    window.history.replaceState(
+      keptEntryState(),
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}`
+    )
   }, [])
   // Derived from the URL rather than synced into state by an effect: the
   // toast is a function of "arrived with ?welcome=1 and hasn't dismissed it",
@@ -130,7 +153,7 @@ function GarageListContent() {
 
       <GarageList
         mode={serviceMode}
-        onModeChange={setServiceMode}
+        onModeChange={changeMode}
         onAskArea={askArea}
         initialSort={initialSort}
         onSortChange={keepSort}

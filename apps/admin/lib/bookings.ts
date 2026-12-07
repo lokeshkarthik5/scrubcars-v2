@@ -19,17 +19,17 @@ import { formatMoney } from './format'
  * Admin-only, so it lives in the app rather than in @repo/core.
  */
 
-/**
- * A paid booking waiting this long for its garage is worth a call. The same
- * threshold as the Telegram nudge (NUDGE_AFTER_MINS in pending-digest.ts), so
- * the screen and the alert agree about what "too long" means.
- */
 /** A booking line's name, an add-on marked: "Helmet wash (add-on)". */
 export function lineName(item: { name: string; isAddon?: boolean }): string {
   return item.isAddon ? `${item.name} (add-on)` : item.name
 }
 
-export const WAITING_ALERT_MINS = 30
+/**
+ * A paid booking waiting this long for its garage is worth a call. The same
+ * threshold as the Telegram nudge (NUDGE_AFTER_MINS in pending-digest.ts), so
+ * the screen and the alert agree about what "too long" means.
+ */
+export const WAITING_ALERT_MINS = 10
 
 /** "At garage", "Doorstep", "Pickup & drop", for a type as the API sends it. */
 export function bookingTypeLabel(type: string): string {
