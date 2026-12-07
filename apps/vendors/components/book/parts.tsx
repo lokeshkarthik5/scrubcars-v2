@@ -111,19 +111,25 @@ export function Seg<V extends string>({
   value,
   options,
   onChange,
+  compact = false,
 }: {
   label: string
   value: V
   options: ReadonlyArray<{ value: V; label: string; count?: number }>
   onChange: (value: V) => void
+  /**
+   * One line whatever the width (Enquiries' four tabs at 375px): smaller
+   * type, tighter padding, a long label cut short, counts over 99 as 99+.
+   */
+  compact?: boolean
 }) {
   const t = useT()
   return (
-    <div role="group" aria-label={t(label)} className="gb-seg fx-recessed">
+    <div role="group" aria-label={t(label)} className={cn('gb-seg fx-recessed', compact && 'gb-seg--compact')}>
       {options.map((option) => (
         <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
-          {t(option.label)}
-          {option.count !== undefined && <span className="gb-n font-numeric font-semibold">{option.count}</span>}
+          {compact ? <span className="gb-l">{t(option.label)}</span> : t(option.label)}
+          {option.count !== undefined && <span className="gb-n font-numeric font-semibold">{compact && option.count > 99 ? '99+' : option.count}</span>}
         </button>
       ))}
     </div>

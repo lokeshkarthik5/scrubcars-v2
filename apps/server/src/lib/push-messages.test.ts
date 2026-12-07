@@ -24,6 +24,11 @@ import {
   customerSlotOpened,
   customerTimesSuggested,
   garageCustomerCancelled,
+  garageEnquiryBooked,
+  garageEnquiryFollowUp,
+  garageEnquiryGiven,
+  garageEnquiryMessage,
+  garageEnquiryNudge,
   garageExtraWorkDeclined,
   garageExtraWorkPaid,
   garageNewBooking,
@@ -33,6 +38,7 @@ import {
   garageProposalDeclined,
   garageRescheduled,
   garageRespondSoon,
+  garageRingAgain,
   garageClaimToAnswer,
   garageClaimApproved,
   garageClaimDecided,
@@ -120,6 +126,12 @@ const request = {
 }
 
 const ALL: Array<[string, PushMessage]> = [
+  ['garage enquiry follow-up', garageEnquiryFollowUp('e2e00000-0000-4000-8000-000000008501')],
+  ['garage enquiry given', garageEnquiryGiven('e2e00000-0000-4000-8000-000000008501')],
+  ['garage enquiry message (new, Instagram)', garageEnquiryMessage('e2e00000-0000-4000-8000-000000008501', 'instagram', true)],
+  ['garage enquiry message (more, WhatsApp)', garageEnquiryMessage('e2e00000-0000-4000-8000-000000008501', 'whatsapp', false)],
+  ['garage enquiry nudge', garageEnquiryNudge('e2e00000-0000-4000-8000-000000008501', 'instagram')],
+  ['garage enquiry booked', garageEnquiryBooked('e2e00000-0000-4000-8000-000000008501', IST('2026-10-17T10:00:00'), NOW)],
   ['garage request booked', garageRequestBooked({ ...booking, status: 'confirmed' })],
   ['garage new request', garageNewRequest(request, '3.9 km beyond your 5 km', IST('2026-10-16T20:00:00'), NOW)],
   ['customer request accepted', customerRequestAccepted(request, 'Marina Auto Spa', IST('2026-10-17T10:00:00'), IST('2026-10-16T20:00:00'), NOW)],
@@ -131,6 +143,7 @@ const ALL: Array<[string, PushMessage]> = [
   ['customer request withdrawn by the garage', customerRequestWithdrawn(request, 'Marina Auto Spa')],
   ['customer area launch', customerAreaNews('launch', 's1', { title: 'Detlio is now in Velachery', body: '3 garages near you. Your free wash is ready.' })],
   ['garage new booking', garageNewBooking(booking, NOW, 30)],
+  ['garage ring again', garageRingAgain(booking, NOW, 30)],
   ['garage respond soon', garageRespondSoon(booking, IST('2026-10-16T18:20:00'))],
   ['garage proposal chosen', garageProposalChosen({ ...booking, status: 'confirmed' })],
   ['garage proposal declined', garageProposalDeclined(booking)],
@@ -232,6 +245,25 @@ describe('garage', () => {
     expect(message.title).toBe("Accept within 5 min or it's cancelled")
     expect(garageRespondSoon({ ...booking, respondBy: null }, NOW).title).toBe("Accept within 5 min or it's cancelled")
     expect(message.urgency).toBe('high')
+  })
+
+  test('a booking waiting for an answer rings the garage app: new, nudged, moved back to pending', () => {
+    expect(garageNewBooking(booking, NOW, 30).ring).toBe(true)
+    expect(garageRespondSoon(booking, IST('2026-10-16T18:20:00')).ring).toBe(true)
+    expect(garageRescheduled({ ...booking, status: 'pending' }, IST('2026-10-17T09:00:00'), NOW, 30).ring).toBe(true)
+    expect(garageRescheduled({ ...booking, status: 'confirmed' }, IST('2026-10-17T09:00:00'), NOW, 30).ring).toBeUndefined()
+    expect(garageCustomerCancelled(booking).ring).toBeUndefined()
+  })
+
+  test('the re-ring says the new booking again with the time left now, and is not kept past a minute and a half', () => {
+    const respondBy = IST('2026-10-16T18:30:00')
+    const again = garageRingAgain({ ...booking, respondBy }, IST('2026-10-16T18:18:00'), 30)
+    expect(again.title).toBe('New booking · Exterior Wash + 1 more')
+    expect(again.body).toBe('Sat 17 Oct, 10 AM · At garage — accept within 12 min')
+    expect(again.tag).toBe(`booking:${booking.id}`)
+    expect(again.ring).toBe(true)
+    expect(again.urgency).toBe('high')
+    expect(again.ttlSeconds).toBe(90)
   })
 
   test('a reschedule back to pending asks for an answer; an accepted one does not', () => {

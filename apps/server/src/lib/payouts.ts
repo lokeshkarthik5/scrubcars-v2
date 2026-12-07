@@ -29,6 +29,11 @@
  *   holds it, so it comes off what Detlio pays and the garage owes Detlio the
  *   commission on it, netted off the next payout.
  * - Bookings ops marked Test earn nothing: they are the team's own trials.
+ * - A garage's own customer who paid through its Detlio pay link (0087,
+ *   lib/own-link.ts) carries the online payment fee at the booking's own
+ *   rate instead of commission, on the same full price and shrinking with
+ *   refunds the same way. The free 25 don't apply to it, and it uses none of
+ *   them up.
  *
  * Payouts settle bookings, never a loose amount. A booking's balance is what
  * it earns now less everything paid on it before (vendor_payout_items), so
@@ -49,6 +54,7 @@ import {
   type CommissionItem,
 } from './commission.js'
 import { earningKind, type EarningKind } from './earnings.js'
+import type { BookingFeeKind } from './own-link.js'
 
 /** Hours within which Detlio pays a garage for a booking (agreed with garages). */
 export const PAYOUT_CYCLE_HOURS = 24
@@ -117,6 +123,11 @@ export interface EarningChain {
    * Detlio's money, never the garage's. Optional: absent is none.
    */
   convenienceFee?: string | null
+  /**
+   * The online payment fee's rate, basis points, on a pay-link booking
+   * (0087; bookings.fee_rate_bps). Absent or null: commission.
+   */
+  ownLinkRateBps?: number | null
 }
 
 /** What one booking earns, in paise. */
@@ -139,6 +150,11 @@ export interface BookingEarning {
   refundSharePaise: number
   /** What commission is charged on: the full price, less the garage's part of refunds. */
   earnedPaise: number
+  /**
+   * Which fee `commissionPaise` is (0087): Detlio's commission, or the online
+   * payment fee on a garage's own customer's pay-link booking.
+   */
+  feeKind: BookingFeeKind
   /** The rates that apply, highest first (one, or two on a mixed booking). */
   commissionRates: number[]
   commissionPaise: number
@@ -154,7 +170,7 @@ export interface BookingEarning {
   payableFrom: Date | null
 }
 
-const NOTHING: Omit<BookingEarning, 'kind' | 'payableFrom'> = {
+const NOTHING: Omit<BookingEarning, 'kind' | 'payableFrom' | 'feeKind'> = {
   pricePaise: 0,
   travelFeePaise: 0,
   detlioPromoPaise: 0,
@@ -218,8 +234,10 @@ export function bookingEarning(chain: EarningChain, position: number | undefined
   })
   // Nothing earned: not done yet, cancelled, a garage no-show, never paid
   // for, or a Test booking.
+  const ownLink = typeof chain.ownLinkRateBps === 'number'
+  const feeKind: BookingFeeKind = ownLink ? 'own_link' : 'commission'
   if (!kind || chain.markedTest || !moneyLanded(chain.paymentStatus)) {
-    return { kind: null, payableFrom: null, ...NOTHING }
+    return { kind: null, payableFrom: null, feeKind, ...NOTHING }
   }
 
   const subtotal = toPaise(chain.subtotalAmount)
@@ -244,7 +262,9 @@ export function bookingEarning(chain: EarningChain, position: number | undefined
   const refundShare = collected > 0 ? Math.min(base, Math.round((refunds * base) / collected)) : 0
   const earned = base - refundShare
 
-  const free = position !== undefined && position <= FREE_BOOKINGS
+  // The free 25 are commission's: a pay-link booking (0087) is charged its
+  // online payment fee wherever it falls.
+  const free = !ownLink && position !== undefined && position <= FREE_BOOKINGS
   const full = free
     ? 0
     : Math.round(
@@ -262,6 +282,7 @@ export function bookingEarning(chain: EarningChain, position: number | undefined
           billsPaid: chain.billsPaid,
           travelFee: chain.travelFee,
           convenienceFee: chain.convenienceFee,
+          ownLinkRateBps: ownLink ? chain.ownLinkRateBps : null,
         }) * 100
       )
   // Refunded money is not earned, so it carries no commission either.
@@ -279,7 +300,8 @@ export function bookingEarning(chain: EarningChain, position: number | undefined
     refundsPaise: refunds,
     refundSharePaise: refundShare,
     earnedPaise: earned,
-    commissionRates: free ? [] : ratesOf(chain.items, bills),
+    feeKind,
+    commissionRates: free ? [] : ownLink ? [(chain.ownLinkRateBps as number) / 10_000] : ratesOf(chain.items, bills),
     commissionPaise: commission,
     freePosition: free ? position : null,
     sharePaise: share,

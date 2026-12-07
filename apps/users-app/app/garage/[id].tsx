@@ -646,6 +646,7 @@ function GarageHero({ vendor, scrollY }: { vendor: Vendor; scrollY: Animated.Val
   const styles = useStyles();
   const reduce = useReduceMotion();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [photo, setPhoto] = useState(0);
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const photos = vendor.photos;
@@ -673,7 +674,9 @@ function GarageHero({ vendor, scrollY }: { vendor: Vendor; scrollY: Animated.Val
           ))}
         </ScrollView>
       ) : (
-        <GarageCover vendor={vendor} size="hero" metaTop={72} />
+        // Under the top bar (status bar + 60, as the bar's own height), not a fixed 72: on a
+        // phone with a taller status bar the area line sat behind the Back button.
+        <GarageCover vendor={vendor} size="hero" metaTop={insets.top + 64} />
       )}
       <LinearGradient
         pointerEvents="none"

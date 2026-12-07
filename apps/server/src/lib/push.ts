@@ -55,6 +55,12 @@ export interface PushMessage {
   ttlSeconds: number
   /** 'high' wakes a phone in battery saver: new bookings and their clock. */
   urgency: 'normal' | 'high'
+  /**
+   * A new booking waiting for the garage's answer (and its re-rings): the
+   * garage app's loud "New bookings" sound and Android channel
+   * (lib/expo-push.ts). Browsers show it as any other.
+   */
+  ring?: boolean
 }
 
 /** Four hours: a booking's news is still worth having when the phone is back on. */

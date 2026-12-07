@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../../db/index.js'
 import { bookings, conditionChecks, jobPhotos } from '../../db/schema.js'
 import type { JobPhotoAngle, PhotoRole } from '../../lib/job-photo-standards.js'
@@ -74,6 +74,30 @@ export const jobPhotosRepository = {
   },
 
   /**
+   * This garage's photo already recorded with this camera stamp (0084), on
+   * any of its jobs: a gallery photo picked a second time. The newest one.
+   */
+  async findGaragePhotoByFingerprint(
+    vendorId: string,
+    fingerprint: string
+  ): Promise<{ id: string; bookingId: string } | null> {
+    const [row] = await db
+      .select({ id: jobPhotos.id, bookingId: jobPhotos.bookingId })
+      .from(jobPhotos)
+      .innerJoin(bookings, eq(bookings.id, jobPhotos.bookingId))
+      .where(
+        and(
+          eq(jobPhotos.fingerprint, fingerprint),
+          eq(jobPhotos.uploadedByRole, 'garage'),
+          eq(bookings.vendorId, vendorId)
+        )
+      )
+      .orderBy(desc(jobPhotos.createdAt))
+      .limit(1)
+    return row ?? null
+  },
+
+  /**
    * Records a photo unless that side's stage already holds `max`. Counted
    * and written under a per-job lock, so two phones adding the last photo at
    * the same moment cannot both succeed. The lock is only ever taken on its
@@ -89,6 +113,9 @@ export const jobPhotosRepository = {
       uploadedBy: string
       uploadedByRole: PhotoRole
       angle: JobPhotoAngle | null
+      source?: 'camera' | 'gallery' | null
+      takenAt?: Date | null
+      fingerprint?: string | null
     },
     max: number,
     // 0075: refused ('sent') once the car condition check is sent, read

@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { isDataResetEnabled } from './data-reset.js'
 import { parseDailyCap } from './refund-sending.js'
 import { isAutoCancelOn, parseResponseMinutes } from './response-deadline.js'
+import { parseOwnLinkDefaultBps, readOwnLinkSecret } from './own-link.js'
 import { isPushConfigured } from './push.js'
 import { readReviewLoginEnv } from './review-login.js'
 import { readAppConfigEnv } from './app-config.js'
@@ -51,6 +52,46 @@ function readFakePaymentsFlag(): boolean {
  * stop videos reaching Stream, put the same sentence on every garage's
  * services or hand every admin the same test picture.
  */
+/** META_GRAPH_VERSION: "v27.0" style, else v27.0. */
+function readGraphVersion(raw: string | undefined): string {
+  const value = raw?.trim() ?? ''
+  return /^v\d{2,3}\.\d$/.test(value) ? value : 'v27.0'
+}
+
+/**
+ * META_TOKEN_KEY (and, while rotating, META_TOKEN_KEY_PREVIOUS): base64 of
+ * exactly 32 bytes each. The first is the one new tokens are sealed with.
+ * Empty when the current key is missing or malformed (the channels are off).
+ */
+function readTokenKeys(current: string | undefined, previous: string | undefined): Buffer[] {
+  const read = (raw: string | undefined) => {
+    const text = raw?.trim() ?? ''
+    if (!text) return null
+    const key = Buffer.from(text, 'base64')
+    return key.length === 32 ? key : null
+  }
+  const first = read(current)
+  if (!first) return []
+  const second = read(previous)
+  return second ? [first, second] : [first]
+}
+
+/**
+ * A whole number above zero from the environment, else the default. A value
+ * that isn't one (a typo, "120/h") is refused loudly at boot and the default
+ * used, rather than becoming NaN and silently letting everything through.
+ */
+export function readPositiveInt(name: string, fallback: number, raw = process.env[name]): number {
+  const text = raw?.trim() ?? ''
+  if (!text) return fallback
+  const value = Number(text)
+  if (!Number.isInteger(value) || value <= 0) {
+    console.warn(`[env] ${name} must be a whole number above 0; using ${fallback}`)
+    return fallback
+  }
+  return value
+}
+
 function readTestFake(name: string, what: string): boolean {
   const enabled = process.env[name] === '1'
 
@@ -467,6 +508,15 @@ export const env = {
    */
   garageBook: (process.env.GARAGE_BOOK ?? '').trim().toLowerCase() === 'on',
   /**
+   * Enquiries (modules/enquiries, 0088): one inbox in Garage Book for the
+   * people who asked but haven't booked (calls, walk-ins, Excel lists; part
+   * B adds Instagram and WhatsApp). ENQUIRIES=on, and Garage Book must be on
+   * too. While off every /vendors/me/book/enquiries route is a 404 before
+   * auth, the follow-up sweep reads nothing, and GET /vendors/me and
+   * /app-config say `enquiries` is off, so the apps show nothing of it.
+   */
+  enquiries: (process.env.ENQUIRIES ?? '').trim().toLowerCase() === 'on',
+  /**
    * The customer site Garage Book's public pages live on (0074): a bill at
    * `<site>/b/<token>`, a garage's booking page at `<site>/g/<slug>`, and a
    * garage's Detlio page at `<site>/garage/<id>`. GARAGE_BOOK_SITE_URL,
@@ -474,6 +524,69 @@ export const env = {
    * so it must be an address that will still work in a year.
    */
   garageBookSiteUrl: (process.env.GARAGE_BOOK_SITE_URL?.trim() || 'https://detlio.com').replace(/\/+$/, ''),
+
+  // ─── Online payment fee for a garage's own customers (lib/own-link.ts, 0087)
+  /**
+   * The secret a garage's Detlio pay links are signed with: OWN_LINK_SECRET,
+   * at least 32 characters. Unset (or shorter) means no link can be made and
+   * every `?own=` token is ignored (the booking takes normal commission).
+   * Changing it ends every link already sent (each lives 14 days).
+   */
+  ownLinkSecret: readOwnLinkSecret(process.env.OWN_LINK_SECRET),
+  /**
+   * The online payment fee on a pay-link booking for a garage with no rate
+   * of its own: OWN_LINK_FEE_DEFAULT_BPS, basis points 0–1000 (300 = 3%),
+   * default 300. Read at checkout; a booking keeps the rate it was made at.
+   */
+  ownLinkFeeDefaultBps: parseOwnLinkDefaultBps(process.env.OWN_LINK_FEE_DEFAULT_BPS),
+
+  // ─── Enquiries part B: Instagram and WhatsApp (modules/enquiry-channels, 0089)
+  // Two Meta apps (META-FACTS-DEC-2026.md): an Instagram app with "API setup
+  // with Unified Login", and a WhatsApp app (Tech Provider, Embedded Signup
+  // v5). Each channel is off (connect routes 503 ENQUIRY_IG_OFF / _WA_OFF, webhooks
+  // refused) until its app id, secret and configuration id are set, plus
+  // META_TOKEN_KEY to keep the garages' tokens encrypted. The webhook and
+  // callback routes work whenever the variables are set, whatever any
+  // garage's switch says, so Meta can check them before a garage is on.
+  /** The Graph API version both apps call (v27.0, 6 Dec 2026). The Conversions API keeps its own pin (lib/meta-capi.ts). */
+  metaGraphVersion: readGraphVersion(process.env.META_GRAPH_VERSION),
+  /** The Instagram app (Unified Login): its id is public, the secret signs its webhooks. */
+  igMetaAppId: process.env.IG_META_APP_ID?.trim() || undefined,
+  igMetaAppSecret: process.env.IG_META_APP_SECRET?.trim() || undefined,
+  /** The Unified Login configuration (its permissions and token expiry). Not secret. */
+  igLoginConfigId: process.env.IG_LOGIN_CONFIG_ID?.trim() || undefined,
+  /** Exactly the redirect URI set on the app: <API>/api/v1/meta/instagram/callback. */
+  igRedirectUri: process.env.IG_REDIRECT_URI?.trim() || undefined,
+  /** The WhatsApp app (Tech Provider): its id is public, the secret signs its webhooks. */
+  waMetaAppId: process.env.WA_META_APP_ID?.trim() || undefined,
+  waMetaAppSecret: process.env.WA_META_APP_SECRET?.trim() || undefined,
+  /** The Embedded Signup configuration id. Not secret. */
+  waEsConfigId: process.env.WA_ES_CONFIG_ID?.trim() || undefined,
+  /** What Meta's webhook handshake must send (hub.verify_token), the same for both apps. */
+  metaWebhookVerifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN?.trim() || undefined,
+  /**
+   * The key the garages' Meta tokens are encrypted with (AES-256-GCM):
+   * META_TOKEN_KEY, 32 random bytes in base64 (`openssl rand -base64 32`).
+   * META_TOKEN_KEY_PREVIOUS, while rotating: the old key, still read. A key
+   * that isn't 32 bytes counts as unset (both channels off).
+   */
+  metaTokenKeys: readTokenKeys(process.env.META_TOKEN_KEY, process.env.META_TOKEN_KEY_PREVIOUS),
+  /**
+   * E2E only: Graph calls go to this API's own fake (/api/v1/fake-meta), Meta's
+   * login dialog included, and nothing reaches Meta. Refused in production.
+   */
+  metaFake: readTestFake('META_FAKE', 'sends Instagram and WhatsApp calls to a fake Graph API instead of Meta'),
+  /** Where the fake is reached (this API's own address). E2E only. */
+  metaFakeBaseUrl: (process.env.META_FAKE_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, ''),
+  /** The garage web app: the Instagram callback sends the garage back there, and the WhatsApp connect page lives there. */
+  vendorSiteUrl: (process.env.VENDOR_SITE_URL?.trim() || 'https://vendor.detlio.com').replace(/\/+$/, ''),
+  /** "Draft a reply" presses per garage login per hour (a whole number; else 120). */
+  enquiryAiRateLimit: readPositiveInt('ENQUIRY_AI_RATE_LIMIT', 120),
+  /**
+   * The AI's reads of new Instagram/WhatsApp messages per garage per hour
+   * (ENQUIRY_AI_READS_PER_HOUR, default 60); past it, messages arrive unread.
+   */
+  enquiryAiReadsPerHour: readPositiveInt('ENQUIRY_AI_READS_PER_HOUR', 60),
   /**
    * Garage Book's public pages (a bill, a booking page), per IP per minute:
    * GARAGE_BOOK_PUBLIC_RATE_LIMIT, default 60. Read on each request.
@@ -628,6 +741,25 @@ export const env = {
     'records usage events from headless browsers'
   ),
 } as const
+
+/**
+ * Whether garages can connect Instagram (0089): the Instagram app's id,
+ * secret, Unified Login configuration and redirect URI, and META_TOKEN_KEY.
+ * Its webhooks are refused while it is off.
+ */
+export function isInstagramConfigured(): boolean {
+  return Boolean(
+    env.igMetaAppId && env.igMetaAppSecret && env.igLoginConfigId && env.igRedirectUri && env.metaTokenKeys.length > 0
+  )
+}
+
+/**
+ * Whether garages can connect WhatsApp (0089): the WhatsApp app's id, secret
+ * and Embedded Signup configuration, and META_TOKEN_KEY.
+ */
+export function isWhatsAppConfigured(): boolean {
+  return Boolean(env.waMetaAppId && env.waMetaAppSecret && env.waEsConfigId && env.metaTokenKeys.length > 0)
+}
 
 /** Whether notifications to the native apps are on (the Expo access token is set). */
 export function isDevicePushEnabled(): boolean {

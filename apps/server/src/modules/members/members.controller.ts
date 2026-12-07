@@ -61,10 +61,14 @@ export async function removeMember(c: MembersContext, membershipId: string) {
   return c.json({ success: true })
 }
 
-export async function leaveCompany(c: MembersContext) {
-  await membersService.leaveCompany(getVendorId(c), getActorId(c))
-
-  return c.json({ success: true })
+/**
+ * DELETE /vendors/me/members/me, the old instant "Leave garage" (0066). Since
+ * 0084 leaving is a request Detlio approves (modules/account-exit), so a
+ * garage app from before it is answered 409 LEAVE_NEEDS_REQUEST with words
+ * to update; the owner still gets OWNER_IMMUTABLE. Nothing is changed.
+ */
+export async function leaveCompany(c: MembersContext): Promise<Response> {
+  return membersService.refuseInstantLeave(getVendorId(c), getActorId(c))
 }
 
 export async function transferOwnership(

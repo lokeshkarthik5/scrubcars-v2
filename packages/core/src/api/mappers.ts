@@ -139,6 +139,8 @@ export function mapVendorListItem(item: ApiVendorListItem): Vendor {
     tier: item.tier ?? null,
     branchGroup: item.branchGroup ?? null,
     luxury: item.luxury ?? null,
+    // "Soonest available" only; left absent otherwise, so the card asks for its own.
+    ...(item.nextFree !== undefined ? { nextFree: item.nextFree } : {}),
   }
 }
 

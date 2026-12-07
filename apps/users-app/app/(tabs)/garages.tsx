@@ -1,4 +1,5 @@
 import { bookingTypeParam, parseBookingType } from '@repo/core/booking-types';
+import { parseVendorSort } from '@repo/core/vendor-sort';
 import { useT } from '@repo/core/i18n';
 import { cityChipName } from '@repo/core/customer-city';
 import type { BookingType } from '@repo/core/types';
@@ -28,7 +29,7 @@ export default function GaragesScreen() {
   const styles = useStyles();
   const { fx } = useFinish();
   const insets = useSafeAreaInsets();
-  const { mode: modeParam } = useLocalSearchParams<{ mode?: string }>();
+  const { mode: modeParam, sort: sortParam } = useLocalSearchParams<{ mode?: string; sort?: string }>();
   const [mode, setMode] = useState<BookingType>(() => parseBookingType(modeParam) ?? 'dropin');
   // A tab stays mounted: the next "Book a wash" says its mode here.
   useEffect(() => {
@@ -37,11 +38,14 @@ export default function GaragesScreen() {
   }, [modeParam]);
   // Written into the route as the web writes ?mode into the URL, so Back from a garage
   // lands on the same At garage / Doorstep / Pickup tab, and the effect above never
-  // takes it back to the mode the list was opened with.
+  // takes it back to the mode the list was opened with. setParams merges, so ?sort= stays.
   const changeMode = useCallback((next: BookingType) => {
     setMode(next);
     router.setParams({ mode: bookingTypeParam(next) ?? undefined });
   }, []);
+  // The sort, from the route (?sort=soonest), and a pick written back to it, as the website keeps it in its URL.
+  const [initialSort] = useState(() => parseVendorSort(sortParam));
+  const keepSort = useCallback((sort: string) => router.setParams({ sort }), []);
 
   const user = useAuth((s) => s.user);
   const profile = useUserStore((s) => s.profile);
@@ -109,7 +113,14 @@ export default function GaragesScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <TopGlow />
-      <GarageList mode={mode} onModeChange={changeMode} onAskArea={askArea} header={header} />
+      <GarageList
+        mode={mode}
+        onModeChange={changeMode}
+        onAskArea={askArea}
+        header={header}
+        initialSort={initialSort}
+        onSortChange={keepSort}
+      />
       <AreaPicker open={areaOpen} onClose={() => setAreaOpen(false)} />
     </View>
   );

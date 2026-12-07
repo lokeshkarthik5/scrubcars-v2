@@ -27,6 +27,7 @@ import {
   nextQuarter,
   packLanes,
   roomByMinute,
+  heldTimes,
   shiftMonth,
   stripNote,
   timelineFor,
@@ -593,6 +594,54 @@ describe('roomByMinute', () => {
     expect(left[630]).toBe(0)
     expect(left[660]).toBe(1)
     expect(left[690]).toBe(2)
+  })
+
+  test('a job booked from an enquiry holds room as a booking does, and counts to the day’s cap (0088)', () => {
+    const held = heldTimes([
+      {
+        source: 'own',
+        scheduledAt: istAt(TODAY, '12:00'),
+        status: 'booked',
+        holdsDetlioSlot: true,
+        durationMins: 90,
+      },
+      // A plain walk-in, one cancelled, and a Detlio job never count here.
+      {
+        source: 'own',
+        scheduledAt: istAt(TODAY, '12:00'),
+        status: 'booked',
+        holdsDetlioSlot: false,
+        durationMins: null,
+      },
+      {
+        source: 'own',
+        scheduledAt: istAt(TODAY, '14:00'),
+        status: 'cancelled',
+        holdsDetlioSlot: true,
+        durationMins: 60,
+      },
+      {
+        source: 'detlio',
+        scheduledAt: istAt(TODAY, '15:00'),
+        status: 'confirmed',
+      },
+    ])
+    expect(held).toEqual([
+      { scheduledAtIso: istAt(TODAY, '12:00'), durationMins: 90 },
+    ])
+    const left = roomByMinute(
+      [],
+      TODAY,
+      { bays: 1, jobsPerDay: null, paused: false },
+      held
+    )!
+    expect(left[719]).toBe(1)
+    expect(left[720]).toBe(0)
+    expect(left[809]).toBe(0)
+    expect(left[810]).toBe(1)
+    expect(
+      roomByMinute([], TODAY, { bays: 1, jobsPerDay: 1, paused: false }, held)
+    ).toBeNull()
   })
 })
 

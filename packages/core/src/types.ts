@@ -1,4 +1,5 @@
 import type { LuxuryBadge } from './luxury'
+import type { SoonestFree } from './next-free'
 import type { Tier } from '@repo/core/tiers'
 import type { OpeningDay } from '@repo/core/opening-hours'
 import type { PickupNext } from '@repo/core/pickup'
@@ -166,6 +167,13 @@ export interface Vendor {
    * otherwise and from an older API. See ./luxury.
    */
   luxury?: LuxuryBadge | null
+  /**
+   * "Soonest available" only (sort=soonest): the first free time the list
+   * was ordered by, and up to two more that day, for the card's "Next free"
+   * row; null when there is none in two weeks. Absent on every other sort,
+   * where the row asks for its own (useNextFree). See ./next-free.
+   */
+  nextFree?: SoonestFree | null
 }
 
 // Photos of a service's work, shown in the details popup on the garage page.

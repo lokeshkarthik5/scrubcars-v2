@@ -1,7 +1,8 @@
 import { useBookDay } from '@repo/core/api/hooks/use-garage-book';
 import { dayLabel, dayStrip, istDateKey, rupees, type BookFilter } from '@repo/core/garage-book';
 import { useT, useTn } from '@repo/core/i18n';
-import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Raised, RedLight } from '@repo/native-ui/finish';
@@ -24,6 +25,12 @@ function JobsScreen() {
   const colors = useColors();
   const today = istDateKey(new Date());
   const [date, setDate] = useState(today);
+  // A link to one day (an enquiry's booked job, the web's /book/jobs?date=): this screen stays
+  // mounted between visits, so each new link moves it there.
+  const { date: asked } = useLocalSearchParams<{ date?: string }>();
+  useEffect(() => {
+    if (asked && /^\d{4}-\d{2}-\d{2}$/.test(asked)) setDate(asked);
+  }, [asked]);
   const [filter, setFilter] = useState<BookFilter>('all');
   const day = useBookDay(date === today ? undefined : date);
   const waiting = useWaitingWalkIns(date);

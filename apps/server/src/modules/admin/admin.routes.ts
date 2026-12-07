@@ -1,5 +1,6 @@
 import { adminGarageBookRoutes } from '../garage-book/garage-book.routes.js'
 import { createAddOnSchema, photoOrderSchema, updateAddOnSchema } from '../vendors/vendors.validation.js'
+import { adminAccountExitRoutes } from '../account-exit/account-exit.routes.js'
 import { adminGarageClosureRoutes } from '../garage-closure/garage-closure.routes.js'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
@@ -42,6 +43,8 @@ import { adminAgreementRoutes } from '../agreements/agreements.routes.js'
 import { adminTierRoutes } from '../tiers/tiers.routes.js'
 import { adminLuxuryRoutes } from '../luxury/luxury.routes.js'
 import { adminPickupFeeRoutes } from '../pickup-fees/pickup-fees.routes.js'
+import { adminEnquiriesRoutes } from '../enquiry-channels/enquiry-channels.routes.js'
+import { adminOwnLinkRoutes } from '../own-link/own-link.routes.js'
 import { adminVendorImportRoutes } from '../vendor-imports/vendor-imports.routes.js'
 import {
   addMemberSchema,
@@ -211,6 +214,9 @@ adminRoutes.route('/', adminVendorBinRoutes)
 // "Close my garage" requests (0066): GET /garage-closures and
 // /vendors/:id/closure-request. Confirmed by moving the garage to the Bin.
 adminRoutes.route('/', adminGarageClosureRoutes)
+// Staff leave / delete-account requests (0084): GET /exit-requests,
+// /vendors/:id/exit-requests, POST /exit-requests/:id/approve and /decline.
+adminRoutes.route('/', adminAccountExitRoutes)
 // Onboarding marks (0059): GET/POST /vendors/:id/marks, PATCH/DELETE
 // /vendors/:id/marks/:markId and POST /onboarding-marks/asked. Collection
 // lists ("Send to team"): /collection-lists, /collection-lists/:id/close and
@@ -541,6 +547,12 @@ adminRoutes.route('/certification', adminCertificationRoutes)
 // same cookie reason as discounts.
 adminRoutes.route('/tiers', adminTierRoutes)
 adminRoutes.route('/pickup-fees', adminPickupFeeRoutes)
+// The online payment fee on a garage's own customers' pay-link bookings
+// (0087): GET / PUT /vendors/:vendorId/own-link-fee. Mounted at the root for
+// the cookie's sake, like the Bin.
+adminRoutes.route('/', adminOwnLinkRoutes)
+// Enquiries' pilot switch (0089): GET / PUT /vendors/:vendorId/enquiries.
+adminRoutes.route('/', adminEnquiriesRoutes)
 adminRoutes.route('/agreements', adminAgreementRoutes)
 // Luxury car specialists (0083): a garage's application and the team's
 // Approve / Ask for more / Decline / Remove badge.

@@ -13,7 +13,10 @@ import OpenAI from 'openai'
  * data: no customer, owner or staff names, phones or addresses. The one
  * exception is the garage import, which sends the documents a garage gave
  * Detlio to join (owner decision, with a line in the privacy policy), and
- * only from the admin panel. See AGENTS.md.
+ * only from the admin panel. Enquiries (0089) send a garage's customers'
+ * message text with phones, emails, @handles and known names removed first
+ * (lib/enquiry-ai.ts redact), also declared in the privacy policy. See
+ * AGENTS.md.
  *
  * No env is read here. The caller passes the key, model and fake flag in,
  * so the tests can build a client without a database URL or a key.
@@ -29,6 +32,12 @@ export interface TextRequest {
    * short answer needs; an answer cut off by it comes back empty.
    */
   maxOutputTokens: number
+  /**
+   * Ask for JSON held to this schema (structured output, strict), instead of
+   * free text: Enquiries' reading of a garage's messages (0089). The answer
+   * is still the JSON's text; the caller parses and checks it.
+   */
+  json?: { name: string; schema: Record<string, unknown> }
 }
 
 /** Anything that turns a TextRequest into text: OpenAI, or a test's fake. */
@@ -97,13 +106,14 @@ export function openAiTextClient({ apiKey, model, fetch }: OpenAiTextConfig): Te
   const client = new OpenAI({ apiKey, timeout: 20_000, maxRetries: 1, ...(fetch && { fetch }) })
 
   return {
-    async complete({ instructions, input, maxOutputTokens }) {
+    async complete({ instructions, input, maxOutputTokens, json }) {
       try {
         const response = await client.responses.create({
           model,
           instructions,
           input,
           max_output_tokens: maxOutputTokens,
+          ...(json ? { text: { format: { type: 'json_schema' as const, name: json.name, schema: json.schema, strict: true } } } : {}),
           // The Responses API keeps every response for 30 days unless told
           // not to, and nothing here is ever fetched back.
           store: false,

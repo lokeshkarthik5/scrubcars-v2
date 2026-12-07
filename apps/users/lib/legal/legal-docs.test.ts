@@ -625,8 +625,10 @@ describe('the delete-account page', () => {
     expect(text).toContain('Your name, phone number, email and profile photo')
     expect(text).toContain('Former customer')
     expect(text).toContain('Deleted account')
-    // The only period: the reply time the Privacy Policy already gives.
+    // The periods: the reply time the Privacy Policy already gives, and the
+    // owner's 2 working days for a garage staff login's request (0084).
     expect(text).toContain('We reply within one month at most.')
+    expect(text).toContain('we act within 2 working days')
     expect(text).not.toMatch(/within \d+ (hours|days)|in \d+ (hours|days)/i)
   })
 

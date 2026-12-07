@@ -18,13 +18,10 @@ import type {
   ApiWorkingHours,
 } from './types'
 import type { Booking, BookingType, Vendor } from '@repo/core/types'
+import type { VendorSort } from '@repo/core/vendor-sort'
 
-export type VendorSort =
-  | 'distance'
-  | 'rating'
-  | 'price_asc'
-  | 'price_desc'
-  | 'relevance'
+// The list's sorts, and reading one from a link: ../vendor-sort.
+export type { VendorSort } from '@repo/core/vendor-sort'
 
 export interface VendorListParams {
   q?: string

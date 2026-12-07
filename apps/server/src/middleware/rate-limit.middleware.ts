@@ -192,3 +192,12 @@ export const serviceTemplateWriteRateLimiter = createRateLimiter(
   60 * 60 * 1000,
   bySignedInAdmin
 )
+
+// Enquiries' AI draft (0089), per signed-in garage person per hour: each is
+// a paid OpenAI request. ENQUIRY_AI_RATE_LIMIT, default 120; read on each
+// request, so a test can lower it.
+export const enquiryAiRateLimiter = createRateLimiter(
+  () => env.enquiryAiRateLimit,
+  60 * 60 * 1000,
+  bySignedInAdmin
+)

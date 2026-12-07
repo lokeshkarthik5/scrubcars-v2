@@ -90,6 +90,7 @@ export function statsReads(tx: Tx) {
         booking_type: string
         response_missed: boolean
         guarantee_refund: boolean
+        own_link_rate_bps: number | null
       }>(sql`
         with ${chainsCte(vendorId)}
         select c.root_id,
@@ -134,7 +135,10 @@ export function statsReads(tx: Tx) {
                c.marked_test_at is not null as marked_test,
                c.booking_type,
                c.response_missed_at is not null as response_missed,
-               c.guarantee_refund_at is not null as guarantee_refund
+               c.guarantee_refund_at is not null as guarantee_refund,
+               -- A garage's own customer's pay-link booking (0087): its online
+               -- payment fee's rate, null on a commission booking.
+               case when c.fee_kind = 'own_link' then c.fee_rate_bps end as own_link_rate_bps
           from chains c
           join vendors v on v.id = c.vendor_id
           left join payments p on p.booking_id = c.id
@@ -163,6 +167,7 @@ export function statsReads(tx: Tx) {
         bookingType: row.booking_type,
         responseMissed: row.response_missed,
         guaranteeRefund: row.guarantee_refund,
+        ownLinkRateBps: row.own_link_rate_bps === null ? null : Number(row.own_link_rate_bps),
       }))
     },
 
@@ -219,6 +224,7 @@ export function statsReads(tx: Tx) {
         accepted_by: string | null
         payment_status: string | null
         marked_test: boolean
+        own_link: boolean
       }>(sql`
         with ${chainsCte(vendorId)}
         select c.root_id,
@@ -229,7 +235,9 @@ export function statsReads(tx: Tx) {
                c.status,
                c.accepted_by,
                p.status as payment_status,
-               c.marked_test_at is not null as marked_test
+               c.marked_test_at is not null as marked_test,
+               -- A pay-link booking (0087) uses up none of the free 25.
+               c.fee_kind = 'own_link' as own_link
           from chains c
           join vendors v on v.id = c.vendor_id
           left join payments p on p.booking_id = c.id
@@ -245,6 +253,7 @@ export function statsReads(tx: Tx) {
         acceptedBy: row.accepted_by,
         paymentStatus: row.payment_status,
         markedTest: row.marked_test,
+        ownLink: row.own_link,
       }))
     },
 

@@ -27,6 +27,7 @@ import { Label, ScButton } from '@repo/native-ui/button';
 import { AddOnMark } from '@repo/native-ui/chip';
 import { IconArrowUpRight, IconChevronRight, IconInfoCircle, IconNavigation, IconRepeat } from '@repo/native-ui/icons';
 import { CONVENIENCE_FEE_LABEL, pickupLineLabel, pickupRefundNote } from '@repo/core/pickup-fee';
+import { addressWithCity } from '@repo/core/address-line';
 import { ScInput } from '@repo/native-ui/inputs';
 import { HubCard, ScCard, Skeleton, Spinner } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
@@ -683,7 +684,7 @@ export default function BookingDetailScreen() {
           ) : null}
           <Row label={t('When')}>{formatWhen(booking.scheduledAtIso, now)}</Row>
           <Row label={isPickup ? t('Collected from') : t('Where')}>
-            {booking.jobLocation?.address ?? ([contactGarage?.address, contactGarage?.city].filter(Boolean).join(', ') || t(BOOKING_TYPE_LABELS[booking.bookingType]))}
+            {booking.jobLocation?.address ?? (addressWithCity(contactGarage?.address, contactGarage?.city) || t(BOOKING_TYPE_LABELS[booking.bookingType]))}
           </Row>
           {booking.vehicle ? <Row label={t('Car')}>{`${booking.vehicle.make} ${booking.vehicle.model}`}</Row> : null}
           <Row label={t('Receipt')} last>
@@ -720,7 +721,7 @@ export default function BookingDetailScreen() {
               </T>
               {gettingThere.address ? (
                 <T size={13} lh={18} color={colors.textSecondary} style={styles.mt2}>
-                  {[gettingThere.address, gettingThere.city].filter(Boolean).join(', ')}
+                  {addressWithCity(gettingThere.address, gettingThere.city)}
                 </T>
               ) : null}
               {travel.data ? (

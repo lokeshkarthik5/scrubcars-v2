@@ -156,6 +156,7 @@ function configFromEnv(): MetaCapiConfig | null {
       env.e2eFakePayments ||
       env.pushFake ||
       env.streamFake ||
+      env.metaFake ||
       env.aiFake ||
       env.analyticsAllowHeadless,
   })

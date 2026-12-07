@@ -134,12 +134,13 @@ export const vendorsRepository = {
   /**
    * The bookable services of several garages, in listServices' order (by
    * name): the first one per garage is what checkout books from a link that
-   * names none, so it is the job "Next free" finds times for.
+   * names none, so it is the job "Next free" finds times for ("Soonest
+   * available" with a service filter: the first in that category).
    */
   listServicesForVendors(vendorIds: string[]) {
     if (vendorIds.length === 0) return Promise.resolve([])
     return db.query.services.findMany({
-      columns: { id: true, vendorId: true, durationMins: true, isAddon: true },
+      columns: { id: true, vendorId: true, durationMins: true, isAddon: true, category: true },
       where: and(
         inArray(services.vendorId, vendorIds),
         ne(services.category, 'package'),

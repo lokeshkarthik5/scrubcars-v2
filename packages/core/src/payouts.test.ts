@@ -3,6 +3,9 @@ import type { PayoutLine } from './api/admin'
 import {
   commissionLabel,
   earningsRange,
+  feePercentLabel,
+  feeRowLabel,
+  isOnlinePaymentFee,
   istDateLabel,
   percentLabel,
   rupeesLabel,
@@ -86,8 +89,49 @@ describe('statementCsvRows', () => {
     ])
     expect(header[0]).toBe('Booking')
     expect(rows[0][0]).toBe('#E2E00000')
-    expect(rows[0][15]).toBe('Paid')
-    expect(rows[0][16]).toBe('UTR1')
+    expect(rows[0][16]).toBe('Paid')
+    expect(rows[0][17]).toBe('UTR1')
     expect(rows[0]).toHaveLength(header.length)
+  })
+
+  test('commission and the online payment fee in columns of their own', () => {
+    const { header, rows } = statementCsvRows([line(), ownLink])
+    expect(header.slice(8, 11)).toEqual(['Commission', 'Online payment fee', 'Commission note'])
+    expect(rows[0].slice(8, 11)).toEqual(['40.00', '0.00', '8% · ₹40'])
+    expect(rows[1].slice(8, 11)).toEqual(['0.00', '449.97', 'Online payment fee 3% · ₹449.97'])
+    expect(rows[1][11]).toBe('14549.03')
+  })
+})
+
+// A ₹14,999 job a garage's own customer paid for through its pay link, at 3%.
+const ownLink = line({
+  price: 14999,
+  commission: { kind: 'own_link', rates: [0.03], amount: 449.97, freePosition: null, freeOf: 25 },
+  share: 14549.03,
+  due: 14549.03,
+  balance: 14549.03,
+})
+
+describe('the online payment fee (0087)', () => {
+  test('is told apart from commission, and an older API reads as commission', () => {
+    expect(isOnlinePaymentFee(ownLink)).toBe(true)
+    expect(isOnlinePaymentFee(line())).toBe(false)
+    expect(isOnlinePaymentFee(line({ commission: { kind: 'commission', rates: [0.05], amount: 5, freePosition: null, freeOf: 25 } }))).toBe(false)
+  })
+
+  test('is never called commission', () => {
+    expect(feeRowLabel(ownLink)).toBe('Online payment fee')
+    expect(feeRowLabel(ownLink, 'admin')).toBe('Online payment fee')
+    expect(feeRowLabel(line())).toBe('Detlio commission')
+    expect(feeRowLabel(line(), 'admin')).toBe('Commission')
+  })
+
+  test('the rate to the basis point and the amount', () => {
+    expect(commissionLabel(ownLink)).toBe('3% · ₹449.97')
+    expect(feePercentLabel(0.0275)).toBe('2.75%')
+    expect(feePercentLabel(0)).toBe('0%')
+    expect(commissionLabel(line({ commission: { kind: 'own_link', rates: [0], amount: 0, freePosition: null, freeOf: 25 } }))).toBe(
+      '0% · ₹0'
+    )
   })
 })

@@ -507,7 +507,7 @@ export function ShowroomCard({
 
       {action && <div className="absolute right-3 top-3 z-[3]">{action}</div>}
 
-      <NextFreeRow vendor={vendor} mode={mode} visible={seen} />
+      <NextFreeRow vendor={vendor} mode={mode} visible={seen} known={vendor.nextFree} />
     </article>
   )
 }

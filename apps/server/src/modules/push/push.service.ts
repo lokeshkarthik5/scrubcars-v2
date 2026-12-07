@@ -16,9 +16,11 @@ import {
   customerDayBefore,
   customerHourBefore,
   garageRespondSoon,
+  garageRingAgain,
   testMessage,
   type PushBooking,
 } from '../../lib/push-messages.js'
+import { createRingGuard, RING_BATCH, ringDue, ringRange } from '../../lib/booking-ring.js'
 import {
   hourBeforeRange,
   isDayBeforeRun,
@@ -30,7 +32,7 @@ import {
 } from '../../lib/push-reminders.js'
 import { createKeyedLimit } from '../../lib/throttle.js'
 import { webPushSender } from '../../lib/web-push.js'
-import { pushRepository, type ScheduledCandidateRow } from './push.repository.js'
+import { pushRepository, type RingCandidateRow, type ScheduledCandidateRow } from './push.repository.js'
 import { deviceDeliveryWith } from './push.device-rules.js'
 import { deliveryWith, type DeliverySummary } from './push.rules.js'
 import type {
@@ -45,7 +47,13 @@ import type {
 const log = logger.child({ module: 'push' })
 
 /** Who a notification is for. A future native-app sender takes the same. */
-export type PushRecipient = { audience: 'customer'; userId: string } | { audience: 'garage'; vendorId: string }
+/**
+ * Who a message is for. A garage message goes to every seat's devices, or,
+ * with `userId` (an enquiry given to one person, 0088), to that seat's only.
+ */
+export type PushRecipient =
+  | { audience: 'customer'; userId: string }
+  | { audience: 'garage'; vendorId: string; userId?: string }
 
 /** A message, or a loader for one when facts still need reading (after the response). */
 export type PushMessageSource = PushMessage | (() => Promise<PushMessage | null>)
@@ -133,7 +141,7 @@ function logDelivery(
 
 /** The devices a recipient's message goes to (a customer's, filtered by their switches). */
 async function targetsFor(recipient: PushRecipient, message: PushMessage) {
-  if (recipient.audience === 'garage') return pushRepository.listGarageSubscriptions(recipient.vendorId)
+  if (recipient.audience === 'garage') return pushRepository.listGarageSubscriptions(recipient.vendorId, recipient.userId)
   const rows = await pushRepository.listCustomerSubscriptions(recipient.userId)
   return rows.filter((row) => customerWants(message.category, row))
 }
@@ -151,7 +159,7 @@ async function deliverToBrowsers(recipient: PushRecipient, message: PushMessage)
 
 /** The phones a recipient's message goes to, on the same terms as the browsers. */
 async function deviceTargetsFor(recipient: PushRecipient, message: PushMessage) {
-  if (recipient.audience === 'garage') return pushRepository.listGarageDevices(recipient.vendorId)
+  if (recipient.audience === 'garage') return pushRepository.listGarageDevices(recipient.vendorId, recipient.userId)
   const rows = await pushRepository.listCustomerDevices(recipient.userId)
   return rows.filter((row) => customerWants(message.category, row))
 }
@@ -196,8 +204,11 @@ async function deliverTo(recipient: PushRecipient, message: PushMessage): Promis
   return browsers
 }
 
+/** This instance's memory of what it rang last, so overlapping runs don't ring twice. */
+const ringGuard = createRingGuard()
+
 /** A cron candidate as the message builders read it. */
-function candidateBooking(row: ScheduledCandidateRow): PushBooking {
+function candidateBooking(row: ScheduledCandidateRow | RingCandidateRow): PushBooking {
   return {
     id: row.id,
     scheduledAt: row.scheduledAt,
@@ -274,6 +285,7 @@ export const pushService = {
       userId: scope.userId,
       audience: scope.audience,
       vendorId: scope.vendorId,
+      ringChannel: input.ringChannel,
     })
     await pushRepository.pruneDevices(scope, MAX_SUBSCRIPTIONS_PER_USER)
     log.info(
@@ -459,6 +471,47 @@ export const pushService = {
     if (summary.dayBefore + summary.hourBefore + summary.respondSoon + summary.failed > 0) {
       log.info(summary, 'push:scheduled')
     }
+    return summary
+  },
+
+  /**
+   * The garage app's re-ring (lib/booking-ring.ts): every booking still
+   * waiting for its garage's answer, inside its last `ringMinutes` before the
+   * deadline, rings that garage's phones again. Phones only: browsers keep
+   * their one notification. Run every minute by `POST /ops/booking-ring` and
+   * every 10 by the pending-digest cron. Nothing is stored; a dry run only
+   * counts. Off (no Expo token), nothing is read.
+   */
+  async ringWaitingBookings(options: { dryRun: boolean }, now = new Date()) {
+    if (!isDevicePushEnabled()) return { enabled: false as const }
+    const windowMins = env.garageResponseMinutes
+    const range = ringRange(now, windowMins)
+    const summary = { enabled: true as const, rung: 0, skipped: 0, failed: 0 }
+    const started = Date.now()
+    const rows = await pushRepository.listRingCandidates({ from: range.from, to: range.to, limit: RING_BATCH })
+    for (const row of rows) {
+      if (Date.now() - started > SWEEP_BUDGET_MS) return { ...summary, outOfTime: true }
+      if (!ringDue(row, now, windowMins)) {
+        summary.skipped += 1
+        continue
+      }
+      if (options.dryRun) {
+        summary.rung += 1
+        continue
+      }
+      if (!ringGuard(row.id, now.getTime())) {
+        summary.skipped += 1
+        continue
+      }
+      try {
+        await deliverToPhones({ audience: 'garage', vendorId: row.vendorId }, garageRingAgain(candidateBooking(row), now, windowMins))
+        summary.rung += 1
+      } catch (err) {
+        summary.failed += 1
+        log.error({ err, bookingId: row.id }, 'push:ring_failed')
+      }
+    }
+    if (summary.rung + summary.failed > 0) log.info(summary, 'push:ring')
     return summary
   },
 }

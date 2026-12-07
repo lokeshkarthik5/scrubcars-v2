@@ -39,8 +39,19 @@ export const recordJobPhotoSchema = z
     stage: jobPhotoStageSchema,
     key: z.string().min(1).max(1024),
     angle: jobPhotoAngleSchema.optional(),
+    // A garage photo picked from the gallery (0084): when its camera says
+    // it was taken, with its zone (the phone adds India's when the photo has
+    // none), and its camera stamp. Sent only for a gallery pick; a camera
+    // photo sends none of them, as before.
+    source: z.enum(['camera', 'gallery']).optional(),
+    takenAt: z.iso.datetime({ offset: true }).optional(),
+    fingerprint: z.string().trim().min(8).max(200).optional(),
   })
   .strict()
+  .refine((input) => input.source !== 'gallery' || (input.takenAt && input.fingerprint), {
+    message: 'A gallery photo needs the date it was taken.',
+    path: ['takenAt'],
+  })
 
 export type JobPhotoUploadUrlInput = z.infer<typeof jobPhotoUploadUrlSchema>
 export type RecordJobPhotoInput = z.infer<typeof recordJobPhotoSchema>

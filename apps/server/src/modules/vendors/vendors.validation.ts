@@ -288,6 +288,9 @@ export const vendorSortSchema = z.enum([
   'price_asc',
   'price_desc',
   'relevance',
+  // "Soonest available" (Dec 2026): by each garage's first bookable time in
+  // the mode asked for (lib/soonest.ts). Works with or without a location.
+  'soonest',
 ])
 
 /**
