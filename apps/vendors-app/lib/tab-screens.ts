@@ -41,4 +41,16 @@ export const TAB_SCREENS = [
   'book/stock/index',
   'book/stock/order',
   'book/stock/[id]',
-] as const
+] as const;
+
+/**
+ * The screens with a bar of their own at the bottom (AppShell/BookScreen hasNav={false}):
+ * the tab bar is hidden there, or it would sit on top of their Save/Book button.
+ * tab-screens.test.ts checks this against the files too.
+ */
+export const NAVLESS_SCREENS: ReadonlySet<string> = new Set<(typeof TAB_SCREENS)[number]>([
+  'book/new',
+  'book/bill/[ref]',
+  'book/stock/order',
+  'book/customers/new',
+]);
