@@ -4,6 +4,7 @@ import { useT } from '@repo/core/i18n';
 import { formatDistance, straightLineKm } from '@repo/core/map';
 import type { Booking } from '@repo/core/types';
 import { formatDuration } from '@repo/core/utils';
+import { addressWithCity } from '@repo/core/address-line';
 import { Label, ScButton } from '@repo/native-ui/button';
 import { IconCircleX, IconNavigation } from '@repo/native-ui/icons';
 import { ScSheet } from '@repo/native-ui/sheet';
@@ -76,7 +77,7 @@ function DirectionsContent({ booking, onClose }: { booking: Booking; onClose: ()
   const here = useMemo(() => (hereLat !== null && hereLng !== null ? { lat: hereLat, lng: hereLng } : null), [hereLat, hereLng]);
   // Rounded before it leaves the phone.
   const travel = useTravelTime(here ? coarse(here) : null, garagePoint);
-  const fullAddress = garage?.address ? [garage.address, garage.city].filter(Boolean).join(', ') : undefined;
+  const fullAddress = garage?.address ? addressWithCity(garage.address, garage.city) : undefined;
   const mapsHref = garage ? directionsHref({ lat: garageLat, lng: garageLng, address: fullAddress, mapsUrl: garage.mapsUrl }) : null;
   const mapShown = garagePoint && mapAvailable(Platform.OS, Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
 

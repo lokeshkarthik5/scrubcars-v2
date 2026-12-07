@@ -130,6 +130,7 @@ import { PickupCodeCard, PickupTimeline } from '@/components/pickup-progress'
 import { BypassReportLine } from '@/components/bypass/bypass-report-line'
 import { CONVENIENCE_FEE_LABEL, pickupLineLabel, pickupRefundNote } from '@repo/core/pickup-fee'
 import { t } from '@repo/core/i18n/translate'
+import { addressWithCity } from '@repo/core/address-line'
 
 // Sheets closed on arrival are loaded after the page, not with it: they are
 // out of the first load's JavaScript, and on the page well before anyone can
@@ -1356,9 +1357,7 @@ export default function BookingDetailPage({
           {/* Where the garage comes to (or collects from), so a wrong
               address is caught before anyone sets off. */}
           {booking.jobLocation?.address ??
-            ([contactGarage?.address, contactGarage?.city]
-              .filter(Boolean)
-              .join(', ') ||
+            (addressWithCity(contactGarage?.address, contactGarage?.city) ||
               t(BOOKING_TYPE_LABELS[booking.bookingType]))}
         </Row>
         {booking.vehicle && (
@@ -1401,9 +1400,7 @@ export default function BookingDetailPage({
             </h2>
             {gettingThere.address && (
               <p className="mt-0.5 text-t4 text-text-secondary">
-                {[gettingThere.address, gettingThere.city]
-                  .filter(Boolean)
-                  .join(', ')}
+                {addressWithCity(gettingThere.address, gettingThere.city)}
               </p>
             )}
             {travel.data && (
