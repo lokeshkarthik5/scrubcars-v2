@@ -1,4 +1,5 @@
 import { parseBookingType } from '@repo/core/booking-types';
+import { parseVendorSort } from '@repo/core/vendor-sort';
 import { useT } from '@repo/core/i18n';
 import { cityChipName } from '@repo/core/customer-city';
 import type { BookingType } from '@repo/core/types';
@@ -9,7 +10,7 @@ import { PressScale } from '@repo/native-ui/motion';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,13 +29,16 @@ export default function GaragesScreen() {
   const styles = useStyles();
   const { fx } = useFinish();
   const insets = useSafeAreaInsets();
-  const { mode: modeParam } = useLocalSearchParams<{ mode?: string }>();
+  const { mode: modeParam, sort: sortParam } = useLocalSearchParams<{ mode?: string; sort?: string }>();
   const [mode, setMode] = useState<BookingType>(() => parseBookingType(modeParam) ?? 'dropin');
   // A tab stays mounted: the next "Book a wash" says its mode here.
   useEffect(() => {
     const asked = parseBookingType(modeParam);
     if (asked) setMode(asked);
   }, [modeParam]);
+  // The sort, from the route (?sort=soonest), and a pick written back to it, as the website keeps it in its URL.
+  const [initialSort] = useState(() => parseVendorSort(sortParam));
+  const keepSort = useCallback((sort: string) => router.setParams({ sort }), []);
 
   const user = useAuth((s) => s.user);
   const profile = useUserStore((s) => s.profile);
@@ -102,7 +106,14 @@ export default function GaragesScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <TopGlow />
-      <GarageList mode={mode} onModeChange={setMode} onAskArea={askArea} header={header} />
+      <GarageList
+        mode={mode}
+        onModeChange={setMode}
+        onAskArea={askArea}
+        header={header}
+        initialSort={initialSort}
+        onSortChange={keepSort}
+      />
       <AreaPicker open={areaOpen} onClose={() => setAreaOpen(false)} />
     </View>
   );

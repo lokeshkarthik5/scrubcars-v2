@@ -13,6 +13,17 @@ export interface NextFree {
   times: string[]
 }
 
+/**
+ * A garage's first free time as the "Soonest available" list sends it with
+ * each card (GET /vendors?sort=soonest, the server's lib/soonest.ts): the
+ * same day and times, looked for over two weeks rather than one, and the
+ * service they are for when the list is filtered by one (null: the garage's
+ * first service, what /book/:id books with none named).
+ */
+export interface SoonestFree extends NextFree {
+  serviceId: string | null
+}
+
 /** How many garages one ask may name (the server's NEXT_FREE_MAX_IDS). */
 export const NEXT_FREE_MAX_IDS = 20
 

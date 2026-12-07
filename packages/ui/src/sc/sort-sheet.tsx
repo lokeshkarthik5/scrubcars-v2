@@ -11,9 +11,12 @@ export type SortKey =
   | 'rating'
   | 'price_asc'
   | 'price_desc'
+  | 'soonest'
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'distance', label: msg('Nearest First') },
+  // By each garage's first bookable time in the mode on screen (GET /vendors?sort=soonest).
+  { value: 'soonest', label: msg('Soonest available') },
   { value: 'relevance', label: msg('Relevance') },
   { value: 'rating', label: msg('Top Rated') },
   { value: 'price_asc', label: msg('Cost: Low to High') },
@@ -44,6 +47,12 @@ interface SortSheetProps {
    * would only advertise that the marketplace is empty.
    */
   ratingAvailable: boolean
+  /**
+   * "Soonest available": the garage list only, where a card shows the time
+   * it was ranked by. Search has no mode and no times on its cards, so it
+   * leaves it out.
+   */
+  offerSoonest?: boolean
 }
 
 /**
@@ -78,6 +87,7 @@ export function SortSheet({
   onClose,
   locationUnavailable = false,
   ratingAvailable,
+  offerSoonest = false,
 }: SortSheetProps) {
   const t = useT()
   // ScSheet owns the slide-in/out, the scroll lock and Escape-to-close.
@@ -97,7 +107,9 @@ export function SortSheet({
         </div>
 
         {SORT_OPTIONS.filter(
-          (opt) => opt.value !== 'rating' || ratingAvailable
+          (opt) =>
+            (opt.value !== 'rating' || ratingAvailable) &&
+            (opt.value !== 'soonest' || offerSoonest || value === 'soonest')
         ).map((opt) => {
           const disabled = opt.value === 'distance' && locationUnavailable
 

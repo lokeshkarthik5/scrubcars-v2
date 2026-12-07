@@ -43,7 +43,14 @@ import {
 } from '../../lib/service-city.js'
 import { matchedServiceName } from '../../lib/search.js'
 import { isPickupOffered, planPickupChange } from '../../lib/pickup.js'
-import { NEXT_FREE_MAX_IDS, nextFreeTimes, nextFreeWindow, type NextFree } from '../../lib/next-free.js'
+import { NEXT_FREE_DAYS, NEXT_FREE_MAX_IDS, nextFreeTimes, nextFreeWindow, type NextFree } from '../../lib/next-free.js'
+import {
+  SOONEST_CANDIDATES,
+  SOONEST_DAYS,
+  createSoonestCache,
+  rankBySoonest,
+  type SoonestFree,
+} from '../../lib/soonest.js'
 import type { BookingType } from '../../lib/booking-types.js'
 import { bookingsRepository } from '../bookings/bookings.repository.js'
 import { toVendorBookingResponse } from '../bookings/bookings.service.js'
@@ -352,6 +359,15 @@ export type VendorListItemResponse = {
    * null otherwise. Never the application, its photos or the team's notes.
    */
   luxury: { brands: string[] } | null
+  /**
+   * "Soonest available" only (sort=soonest): the garage's first free time
+   * in the next two weeks, and up to two more that day, for the job a
+   * card's time books (lib/soonest.ts) — what the list is ordered by, so
+   * the card's "Next free" row shows it rather than asking again. Null:
+   * nothing in those two weeks. Absent on every other sort, where nothing
+   * is computed.
+   */
+  nextFree?: SoonestFree | null
 }
 
 export type VendorListResponse = {
@@ -915,6 +931,28 @@ function encodeCursor(segment: Segment, offset: number): string {
   return Buffer.from(`${segment}:${offset}`).toString('base64url')
 }
 
+/**
+ * A "Soonest available" page's cursor: a place in the kept ranking, not in
+ * either half of the list. Past the ranking the list goes on with
+ * encodeCursor's ordinary cursor, in its usual order.
+ */
+function encodeSoonestCursor(offset: number): string {
+  return Buffer.from(`soonest:${offset}`).toString('base64url')
+}
+
+/** The ranking's place a cursor names: 0 for none, null for an ordinary cursor (or one not ours). */
+function decodeSoonestCursor(cursor: string | undefined): number | null {
+  if (!cursor) return 0
+  try {
+    const [kind, rawOffset] = Buffer.from(cursor, 'base64url').toString('utf8').split(':')
+    const offset = Number(rawOffset)
+    if (kind !== 'soonest' || !Number.isInteger(offset) || offset < 0) return null
+    return offset
+  } catch {
+    return null
+  }
+}
+
 function decodeCursor(cursor: string | undefined): {
   segment: Segment
   offset: number
@@ -1153,6 +1191,93 @@ export async function jobSlots(
   }
 }
 
+/**
+ * Each garage's first free time for the job a card's time would book, over
+ * `days` from today (lib/next-free.ts nextFreeTimes: the picker's own
+ * slotsForDay, day by day, stopping at the first day with a time). The job
+ * is the garage's first service by name, as /book/:id books with no service
+ * named; with a `category` (the list's service filter) it is the first
+ * service in that category, named back as `serviceId` so the card's time
+ * books that service. Null for a garage not open to customers, not offering
+ * this booking type, selling nothing yet, or with no time in `days`.
+ *
+ * Five grouped reads for all the ids, one after another, whatever the count.
+ * "Next free" (up to 20 ids, a week) and "Soonest available" (the ranked
+ * candidates, two weeks) both read it.
+ */
+async function firstFreeTimes(
+  ids: string[],
+  bookingType: BookingType,
+  options: { days: number; category?: ListPublicVendorsQuery['category']; now: number }
+): Promise<Map<string, SoonestFree | null>> {
+  const answer = new Map<string, SoonestFree | null>(ids.map((id) => [id, null]))
+  if (ids.length === 0) return answer
+  const window = nextFreeWindow(options.now, options.days)
+  const [garages, catalogue, hours, closures, busy] = [
+    await vendorsRepository.findPublicVendorsByIds(ids),
+    await vendorsRepository.listServicesForVendors(ids),
+    await vendorsRepository.listWorkingHoursForVendors(ids),
+    await vendorsRepository.listClosuresForVendors(ids, window.first, window.last),
+    await bookingsRepository.listCapacityHoldersForVendors(ids, window.from, window.to),
+  ]
+
+  for (const garage of garages) {
+    const offered =
+      bookingType === 'dropin'
+        ? garage.dropinEnabled
+        : bookingType === 'doorstep'
+          ? garage.doorstepEnabled
+          : isPickupOffered(garage)
+    const own = catalogue.filter((service) => service.vendorId === garage.id)
+    const inCategory = options.category ? own.find((service) => service.category === options.category) : undefined
+    const job = inCategory ?? own[0]
+    if (!offered || !job) continue
+    const free = nextFreeTimes(
+      {
+        pausedAt: garage.bookingsPausedAt,
+        slotIntervalMins: garage.slotIntervalMins,
+        bays: garage.bays,
+        jobsPerDay: garage.jobsPerDay,
+        hours: hours.filter((row) => row.vendorId === garage.id),
+        closures: new Set(closures.filter((row) => row.vendorId === garage.id).map((row) => row.date)),
+        busy: busy.filter((row) => row.vendorId === garage.id),
+      },
+      { durationMins: effectiveDurationMins(job), bookingType },
+      options.now,
+      options.days
+    )
+    answer.set(garage.id, free ? { ...free, serviceId: inCategory ? inCategory.id : null } : null)
+  }
+  return answer
+}
+
+/**
+ * A "Soonest available" ranking, kept a minute (lib/soonest.ts) so the pages
+ * of one list continue one order. `rest` is where the list goes on, in its
+ * usual order, past the SOONEST_CANDIDATES ranked garages; null when the
+ * ranking already holds every garage the list has.
+ */
+type SoonestRanking = {
+  ranked: Array<{ id: string; distanceM: number | null }>
+  free: Map<string, SoonestFree | null>
+  rest: { segment: Segment; offset: number } | null
+}
+const soonestRankings = createSoonestCache<SoonestRanking>()
+
+/** Forget every kept ranking (tests). */
+export function clearSoonestRankings() {
+  soonestRankings.clear()
+}
+
+/** The list's question, without the page: what a ranking is kept under. */
+function soonestKey(query: ListPublicVendorsQuery): string {
+  return JSON.stringify(
+    Object.entries(query)
+      .filter(([name, value]) => value !== undefined && name !== 'cursor' && name !== 'limit')
+      .sort(([a], [b]) => a.localeCompare(b))
+  )
+}
+
 export const vendorsService = {
   async listPublicVendors(
     query: ListPublicVendorsQuery
@@ -1165,6 +1290,10 @@ export const vendorsService = {
     // Distance is the most useful default once we know where the customer is,
     // and impossible before then.
     const sort = query.sort ?? (origin ? 'distance' : 'relevance')
+    // "Soonest available" ranks the garages the default order would list
+    // first (nearest, or by name with no location), and past its ranking
+    // goes on in that order.
+    const listSort = sort === 'soonest' ? (origin ? 'distance' : 'relevance') : sort
     const limit = query.limit ?? DEFAULT_PAGE_SIZE
     const { segment: startSegment, offset } = decodeCursor(query.cursor)
 
@@ -1197,6 +1326,84 @@ export const vendorsService = {
     const silverFilter =
       query.tier === 'silver' || query.certified ? ((await tiersService.silverFilterTiers()) ?? undefined) : undefined
 
+    // ── Soonest available ────────────────────────────────────────────────────
+    // A cursor from past the ranking is an ordinary one, served below.
+    const soonestOffset = sort === 'soonest' ? decodeSoonestCursor(query.cursor) : null
+    if (soonestOffset !== null) {
+      const filters = {
+        far,
+        bookingType: query.bookingType,
+        category: query.category,
+        tiers: silverFilter,
+        luxury: query.luxury === true,
+        luxuryMake: query.luxuryMake,
+        q: query.q,
+        sort: listSort,
+      }
+      // The first page always ranks afresh (a pull to refresh sees new
+      // bookings); the pages after it continue that ranking while it is kept.
+      const key = soonestKey(query)
+      let ranking = query.cursor ? soonestRankings.get(key) : undefined
+      if (!ranking) {
+        // The candidates: the first SOONEST_CANDIDATES the list would show,
+        // the pinned half then the unpinned tail, under every filter and
+        // cut-off the list has. One read each, one after the other.
+        const located = await vendorsRepository.listPublicVendorPage({
+          ...filters,
+          origin,
+          radiusM: radiusKm === null ? undefined : radiusKm * 1000,
+          bbox: query.bbox,
+          segment: 'located',
+          limit: SOONEST_CANDIDATES,
+          offset: 0,
+        })
+        const tail =
+          located.length < SOONEST_CANDIDATES && includeUnlocated
+            ? await vendorsRepository.listPublicVendorPage({
+                ...filters,
+                segment: 'unlocated',
+                limit: SOONEST_CANDIDATES - located.length,
+                offset: 0,
+              })
+            : []
+        const candidates = [...located, ...tail]
+        // Then each one's first free time in the mode asked for (five
+        // grouped reads for all of them), and the order.
+        const free = await firstFreeTimes(
+          candidates.map((row) => row.id),
+          query.bookingType ?? 'dropin',
+          { days: SOONEST_DAYS, category: query.category, now: Date.now() }
+        )
+        ranking = {
+          ranked: rankBySoonest(candidates, free),
+          free,
+          rest:
+            candidates.length < SOONEST_CANDIDATES
+              ? null
+              : tail.length > 0
+                ? { segment: 'unlocated', offset: tail.length }
+                : { segment: 'located', offset: located.length },
+        }
+        soonestRankings.set(key, ranking)
+      }
+
+      const rows = ranking.ranked.slice(soonestOffset, soonestOffset + limit)
+      const end = soonestOffset + rows.length
+      const cards = await vendorCardsFor(rows, query.q, { map: query.map === true })
+      const free = ranking.free
+      return {
+        items: cards.map((card) => ({ ...card, nextFree: free.get(card.id) ?? null })),
+        nextCursor:
+          end < ranking.ranked.length
+            ? encodeSoonestCursor(end)
+            : ranking.rest
+              ? encodeCursor(ranking.rest.segment, ranking.rest.offset)
+              : null,
+        radiusKm,
+        appliedRadiusKm: null,
+      }
+    }
+
     let page: Array<{ id: string; distanceM: number | null }> = []
     let segment: Segment = startSegment
     let segmentOffset = offset
@@ -1214,7 +1421,7 @@ export const vendorsService = {
         luxury: query.luxury === true,
         luxuryMake: query.luxuryMake,
         q: query.q,
-        sort,
+        sort: listSort,
         segment: 'located',
         limit,
         offset,
@@ -1230,7 +1437,7 @@ export const vendorsService = {
           luxury: query.luxury === true,
           luxuryMake: query.luxuryMake,
           q: query.q,
-          sort,
+          sort: listSort,
           segment: 'unlocated',
           limit: limit - page.length,
           offset: 0,
@@ -1251,7 +1458,7 @@ export const vendorsService = {
         luxury: query.luxury === true,
         luxuryMake: query.luxuryMake,
         q: query.q,
-        sort,
+        sort: listSort,
         segment: 'unlocated',
         limit,
         offset,
@@ -2373,38 +2580,12 @@ export const vendorsService = {
     if (ids.length > NEXT_FREE_MAX_IDS) {
       throw new AppError(400, `At most ${NEXT_FREE_MAX_IDS} garages at once`, 'TOO_MANY_GARAGES')
     }
-    const window = nextFreeWindow(now)
-    const [garages, catalogue, hours, closures, busy] = [
-      await vendorsRepository.findPublicVendorsByIds(ids),
-      await vendorsRepository.listServicesForVendors(ids),
-      await vendorsRepository.listWorkingHoursForVendors(ids),
-      await vendorsRepository.listClosuresForVendors(ids, window.first, window.last),
-      await bookingsRepository.listCapacityHoldersForVendors(ids, window.from, window.to),
-    ]
-
-    const answer: Record<string, NextFree | null> = Object.fromEntries(ids.map((id) => [id, null]))
-    for (const garage of garages) {
-      const offered =
-        bookingType === 'dropin'
-          ? garage.dropinEnabled
-          : bookingType === 'doorstep'
-            ? garage.doorstepEnabled
-            : isPickupOffered(garage)
-      const first = catalogue.find((service) => service.vendorId === garage.id)
-      if (!offered || !first) continue
-      answer[garage.id] = nextFreeTimes(
-        {
-          pausedAt: garage.bookingsPausedAt,
-          slotIntervalMins: garage.slotIntervalMins,
-          bays: garage.bays,
-          jobsPerDay: garage.jobsPerDay,
-          hours: hours.filter((row) => row.vendorId === garage.id),
-          closures: new Set(closures.filter((row) => row.vendorId === garage.id).map((row) => row.date)),
-          busy: busy.filter((row) => row.vendorId === garage.id),
-        },
-        { durationMins: effectiveDurationMins(first), bookingType },
-        now
-      )
+    const free = await firstFreeTimes(ids, bookingType, { days: NEXT_FREE_DAYS, now })
+    // The endpoint's answer is the day and the times only, as before.
+    const answer: Record<string, NextFree | null> = {}
+    for (const id of ids) {
+      const found = free.get(id) ?? null
+      answer[id] = found ? { day: found.day, times: found.times } : null
     }
     return answer
   },

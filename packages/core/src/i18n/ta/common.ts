@@ -179,6 +179,7 @@ export const common: Readonly<Record<string, string>> = {
   'Verifying...': 'சரிபார்க்கிறது...',
   Verify: 'சரிபார்க்கவும்',
   'Nearest First': 'அருகில் உள்ளவை முதலில்',
+  'Soonest available': 'சீக்கிரம் நேரம் உள்ளவை முதலில்',
   Relevance: 'பொருத்தம்',
   'Top Rated': 'அதிக ரேட்டிங்',
   'Cost: Low to High': 'விலை: குறைவு முதல் அதிகம்',

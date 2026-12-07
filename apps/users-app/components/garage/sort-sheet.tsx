@@ -5,10 +5,12 @@ import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { Pressable, View } from 'react-native';
 
-export type SortKey = 'distance' | 'relevance' | 'rating' | 'price_asc' | 'price_desc';
+export type SortKey = 'distance' | 'relevance' | 'rating' | 'price_asc' | 'price_desc' | 'soonest';
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'distance', label: msg('Nearest First') },
+  // By each garage's first bookable time in the mode on screen (GET /vendors?sort=soonest).
+  { value: 'soonest', label: msg('Soonest available') },
   { value: 'relevance', label: msg('Relevance') },
   { value: 'rating', label: msg('Top Rated') },
   { value: 'price_asc', label: msg('Cost: Low to High') },
@@ -30,6 +32,7 @@ export function SortSheet({
   onClose,
   locationUnavailable = false,
   ratingAvailable,
+  offerSoonest = false,
 }: {
   open: boolean;
   value: SortKey;
@@ -37,6 +40,8 @@ export function SortSheet({
   onClose: () => void;
   locationUnavailable?: boolean;
   ratingAvailable: boolean;
+  /** "Soonest available": the garage list only (search has no mode and no times on its cards). */
+  offerSoonest?: boolean;
 }) {
   const t = useT();
   const colors = useColors();
@@ -51,7 +56,10 @@ export function SortSheet({
           <IconCircleX size={22} color={colors.textSecondary} />
         </Pressable>
       </View>
-      {SORT_OPTIONS.filter((opt) => opt.value !== 'rating' || ratingAvailable).map((opt, i, all) => {
+      {SORT_OPTIONS.filter(
+        (opt) =>
+          (opt.value !== 'rating' || ratingAvailable) && (opt.value !== 'soonest' || offerSoonest || value === 'soonest'),
+      ).map((opt, i, all) => {
         const disabled = opt.value === 'distance' && locationUnavailable;
         const chosen = value === opt.value;
         return (

@@ -14,6 +14,7 @@ import { isCitywide, useLocationStore } from '@repo/core/stores/location-store'
 import { useCustomerPlace } from '@repo/core/hooks/use-customer-place'
 import { cityChipName } from '@repo/core/customer-city'
 import { parseBookingType } from '@repo/core/booking-types'
+import { parseVendorSort } from '@repo/core/vendor-sort'
 import type { BookingType } from '@repo/core/types'
 import { GarageList } from './garage-list'
 import { useT } from '@repo/core/i18n'
@@ -30,6 +31,14 @@ function GarageListContent() {
   const [serviceMode, setServiceMode] = useState<BookingType>(
     () => parseBookingType(searchParams.get('mode')) ?? 'dropin'
   )
+  // The sort, from the URL (?sort=soonest), so Back from a garage and a
+  // reload keep it; a pick is written back in place, adding no history step.
+  const [initialSort] = useState(() => parseVendorSort(searchParams.get('sort')))
+  const keepSort = useCallback((sort: string) => {
+    const params = new URLSearchParams(window.location.search)
+    params.set('sort', sort)
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
+  }, [])
   // Derived from the URL rather than synced into state by an effect: the
   // toast is a function of "arrived with ?welcome=1 and hasn't dismissed it",
   // and there is no render in between where the two could disagree. Safe to
@@ -123,6 +132,8 @@ function GarageListContent() {
         mode={serviceMode}
         onModeChange={setServiceMode}
         onAskArea={askArea}
+        initialSort={initialSort}
+        onSortChange={keepSort}
       />
 
       <AreaPicker
