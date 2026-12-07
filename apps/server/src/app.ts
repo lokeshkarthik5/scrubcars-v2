@@ -45,6 +45,8 @@ import { healthRoutes } from './modules/health/health.routes.js'
 import { appConfigRoutes } from './modules/app-config/app-config.routes.js'
 import { accountRoutes } from './modules/account/account.routes.js'
 import { fakeStreamRoutes, webhookRoutes } from './modules/service-media/service-media.routes.js'
+import { fakeMetaRoutes } from './modules/enquiry-channels/enquiry-channels.fake.js'
+import { metaPublicRoutes, metaWebhookRoutes } from './modules/enquiry-channels/enquiry-channels.routes.js'
 
 console.log(`[BOOT] app.ts loading (v${APP_VERSION})`)
 
@@ -132,7 +134,12 @@ app.use(
 // this one, so a customer's analytics can never use up the allowance their
 // checkout needs.
 const EVENTS_PATH = '/api/v1/events'
-app.use('/api/*', (c, next) => (c.req.path === EVENTS_PATH ? next() : globalRateLimiter(c, next)))
+// Meta's webhooks (Enquiries, 0089) come in bursts from Meta's servers and
+// are retried when not answered 200: left out too (each is signed).
+const META_WEBHOOK_PATH = '/api/v1/webhooks/meta'
+app.use('/api/*', (c, next) =>
+  c.req.path === EVENTS_PATH || c.req.path === META_WEBHOOK_PATH ? next() : globalRateLimiter(c, next)
+)
 
 /**
  * The driver's or Postgres's own code for an unplanned error ("57014",
@@ -248,9 +255,15 @@ app.route('/api/v1/app-config', appConfigRoutes)
 // The customer app's usage events (first-party, no third party).
 app.route(EVENTS_PATH, analyticsRoutes)
 // Cloudflare Stream says here when a service video is ready or has failed.
+app.route(META_WEBHOOK_PATH, metaWebhookRoutes)
 app.route('/api/v1/webhooks', webhookRoutes)
+// Enquiries' Instagram login callback, WhatsApp handoff and Meta's
+// deauthorize / data-deletion callbacks (0089).
+app.route('/api/v1/meta', metaPublicRoutes)
 // STREAM_FAKE only (E2E): a 404 everywhere else.
 app.route('/api/v1/fake-stream', fakeStreamRoutes)
+// META_FAKE (E2E): the fake Graph API Enquiries talks to; a 404 otherwise.
+app.route('/api/v1/fake-meta', fakeMetaRoutes)
 
 console.log('[BOOT] app.ts ready')
 

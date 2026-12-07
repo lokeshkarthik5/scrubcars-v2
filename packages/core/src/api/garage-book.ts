@@ -39,6 +39,10 @@ export interface OwnJob {
   workers?: TeamWorker[]
   /** 0074, owner only: it just became done and came back after a reminder (moment 5). */
   reminderPaidBack?: { amountPaise: number }
+  /** 0088: booked from an enquiry; it then holds its Detlio slot for durationMins. Absent from older servers. */
+  enquiryId?: string | null
+  holdsDetlioSlot?: boolean
+  durationMins?: number | null
 }
 
 export interface DetlioJob {

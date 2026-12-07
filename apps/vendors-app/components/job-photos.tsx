@@ -8,6 +8,12 @@ import {
   MIN_GARAGE_PHOTOS,
   photosOf,
 } from '@repo/core/job-photo-standards';
+import {
+  cameraStampFromExif,
+  checkGalleryPhoto,
+  GALLERY_CHECK_MESSAGES,
+  galleryUploadFields,
+} from '@repo/core/gallery-photo';
 import { MAX_JOB_PHOTOS_PER_STAGE } from '@repo/core/job-records';
 import type { Booking, JobPhoto } from '@repo/core/types';
 import * as Device from 'expo-device';
@@ -88,9 +94,21 @@ async function fromLibrary(limit: number): Promise<string[]> {
   return result.canceled ? [] : result.assets.map((asset) => asset.uri);
 }
 
+/** One checklist photo from the library (0084), with the camera stamp inside it. */
+async function oneFromLibrary(): Promise<ImagePicker.ImagePickerAsset | null> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: 'images',
+    allowsMultipleSelection: false,
+    selectionLimit: 1,
+    exif: true,
+  });
+  return result.canceled ? null : (result.assets[0] ?? null);
+}
+
 /**
  * JobPhotos (apps/vendors/components/job-photos.tsx): one stage of a job's photos as
- * a guided checklist. A tile opens the camera with the angle guide; a simulator has
+ * a guided checklist. A tile offers the camera (with the angle guide) or the library,
+ * where only a photo taken on the job day is taken (0084); a simulator has
  * no camera, so there it opens the library. Every photo is re-encoded by
  * photo-prepare.ts before it leaves the phone.
  */
@@ -113,7 +131,8 @@ export function JobPhotos({
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [camera, setCamera] = useState<Slot | null>(null);
-  const [choosingMore, setChoosingMore] = useState(false);
+  // The slot whose "Take a photo / Choose from library" sheet is open: an angle (0084) or More.
+  const [choosing, setChoosing] = useState<Slot | null>(null);
   // Sized to the photo, as the web's <img> is, up to 60% of the screen.
   const [viewerRatio, setViewerRatio] = useState(4 / 3);
 
@@ -168,12 +187,36 @@ export function JobPhotos({
     }
   };
 
+  /**
+   * A checklist photo from the library (0084): only one taken on the job's day, said here before
+   * anything uploads; the server checks again and refuses the same photo twice.
+   */
+  const uploadFromLibrary = async (slot: JobPhotoAngle) => {
+    const asset = await oneFromLibrary();
+    if (!asset) return;
+    setUploading(slot);
+    try {
+      const stamp = cameraStampFromExif(asset.exif);
+      const verdict = checkGalleryPhoto(stamp, booking.scheduledAt);
+      if (verdict !== 'ok' || !stamp) {
+        toast.error(t(GALLERY_CHECK_MESSAGES[verdict === 'ok' ? 'no_date' : verdict]));
+        return;
+      }
+      const prepared = await prepareForUpload(asset.uri);
+      await uploadJobPhoto(booking.id, stage, prepared.bytes, slot, galleryUploadFields(stamp, asset.fileSize));
+    } catch (error) {
+      toast.error(errorText(error, t('Upload failed')));
+    } finally {
+      setUploading(null);
+      onChanged();
+    }
+  };
+
   const tap = (slot: Slot) => {
     if (uploading !== null) return;
-    if (slot === 'extra' && Device.isDevice) {
-      setChoosingMore(true);
-    } else if (Device.isDevice) {
-      setCamera(slot);
+    if (Device.isDevice) {
+      // Camera or library, for an angle as for More (0084).
+      setChoosing(slot);
     } else {
       void fromLibrary(slot === 'extra' ? Math.max(0, room) : 1).then((uris) => upload(uris, slot));
     }
@@ -478,14 +521,20 @@ export function JobPhotos({
         }}
       />
 
-      {/* More: the web's file input offers camera or gallery; here, the same two. */}
-      <ScSheet open={choosingMore} onClose={() => setChoosingMore(false)} accessibilityLabel={t('Add photos')} horizontalPadding={16}>
+      {/* Camera or library, as the web's sheet (an angle) and file input (More) offer. */}
+      <ScSheet
+        open={choosing !== null}
+        onClose={() => setChoosing(null)}
+        accessibilityLabel={choosing === 'extra' ? t('Add photos') : t('Add photo')}
+        horizontalPadding={16}
+      >
         <View style={styles.moreSheet}>
           <ScButton
             variant="outline"
             onPress={() => {
-              setChoosingMore(false);
-              setTimeout(() => setCamera('extra'), AFTER_SHEET_MS);
+              const slot = choosing ?? 'extra';
+              setChoosing(null);
+              setTimeout(() => setCamera(slot), AFTER_SHEET_MS);
             }}
           >
             {t('Take a photo')}
@@ -493,12 +542,24 @@ export function JobPhotos({
           <ScButton
             variant="outline"
             onPress={() => {
-              setChoosingMore(false);
-              setTimeout(() => void fromLibrary(Math.max(0, room)).then((uris) => upload(uris, 'extra')), AFTER_SHEET_MS);
+              const slot = choosing ?? 'extra';
+              setChoosing(null);
+              setTimeout(
+                () =>
+                  void (slot === 'extra'
+                    ? fromLibrary(Math.max(0, room)).then((uris) => upload(uris, 'extra'))
+                    : uploadFromLibrary(slot)),
+                AFTER_SHEET_MS
+              );
             }}
           >
             {t('Choose from library')}
           </ScButton>
+          {choosing && choosing !== 'extra' ? (
+            <T size={13} color={colors.textSecondary} align="center">
+              {t('From the gallery, only photos taken on the day of the job.')}
+            </T>
+          ) : null}
         </View>
       </ScSheet>
     </View>

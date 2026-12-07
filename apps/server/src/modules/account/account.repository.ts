@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, notExists, notInArray, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import { db } from '../../db/index.js'
 import {
   adminAuditLog,
@@ -36,6 +36,8 @@ import {
 } from '../../db/schema.js'
 import { anonymisedUser, anonymisedVehicle } from '../../lib/account-deletion.js'
 import { CLOSED_STATUSES } from '../../lib/guarantee.js'
+import { VENDOR_SCOPED_ROLES } from '../members/members.repository.js'
+import { vendorNotInBin } from '../vendors/vendors.predicates.js'
 
 /** The booking statuses that are still open: to come, or being worked on. */
 const OPEN_BOOKING_STATUSES = ['pending', 'confirmed', 'in_progress'] as const
@@ -62,6 +64,29 @@ export const accountRepository = {
       .select({ id: vendors.id })
       .from(vendors)
       .where(and(eq(vendors.ownerId, userId), isNull(vendors.deletedAt)))
+      .limit(1)
+    return Boolean(row)
+  },
+
+  /**
+   * An active seat at a garage they do not own, outside the Bin (0084): a
+   * staff login, whose deletion is a request Detlio approves. A suspended
+   * seat doesn't count (it can't sign in to ask).
+   */
+  async hasStaffSeat(userId: string): Promise<boolean> {
+    const [row] = await db
+      .select({ id: userMemberMapping.id })
+      .from(userMemberMapping)
+      .innerJoin(vendors, eq(vendors.id, userMemberMapping.vendorId))
+      .where(
+        and(
+          eq(userMemberMapping.userId, userId),
+          eq(userMemberMapping.status, 'active'),
+          inArray(userMemberMapping.role, [...VENDOR_SCOPED_ROLES]),
+          ne(vendors.ownerId, userId),
+          vendorNotInBin()
+        )
+      )
       .limit(1)
     return Boolean(row)
   },

@@ -28,12 +28,40 @@ export function rupeesLabel(amount: number): string {
 }
 
 /**
+ * Whether a line's fee is the online payment fee (0087): a garage's own
+ * customer who paid through the garage's Detlio pay link, charged a per-garage
+ * rate instead of commission. Never worded "commission".
+ */
+export function isOnlinePaymentFee(line: Pick<PayoutLine, 'commission'>): boolean {
+  return line.commission.kind === 'own_link'
+}
+
+/** "3%", "2.5%", "2.75%": an online payment fee's rate, to the basis point. */
+export function feePercentLabel(rate: number): string {
+  return `${Math.round(rate * 10000) / 100}%`
+}
+
+/**
+ * What the fee row is called: "Detlio commission", or "Online payment fee"
+ * on a garage's own customer's pay-link booking. Admin reads "Commission".
+ */
+export function feeRowLabel(line: Pick<PayoutLine, 'commission'>, audience: 'garage' | 'admin' = 'garage'): string {
+  if (isOnlinePaymentFee(line)) return audience === 'garage' ? t('Online payment fee') : 'Online payment fee'
+  return audience === 'garage' ? t('Detlio commission') : 'Commission'
+}
+
+/**
  * The commission column: "Free — booking 12 of your first 25" inside the
  * free period, else the rate and the amount, "8% · ₹40" (a booking mixing
- * a wash with detailing reads "8% + 5% · ₹140").
+ * a wash with detailing reads "8% + 5% · ₹140"). The online payment fee
+ * reads the same way, "3% · ₹449.97"; it is never free.
  */
 export function commissionLabel(line: Pick<PayoutLine, 'commission'>, audience: 'garage' | 'admin' = 'garage'): string {
   const { freePosition, freeOf, rates, amount } = line.commission
+  if (isOnlinePaymentFee(line)) {
+    if (rates.length === 0) return rupeesLabel(amount)
+    return `${rates.map(feePercentLabel).join(' + ')} · ${rupeesLabel(amount)}`
+  }
   if (freePosition !== null) {
     return audience === 'garage'
       ? t('Free — booking {n} of your first {count}', { n: freePosition, count: freeOf })
@@ -119,6 +147,7 @@ export function statementCsvRows(lines: PayoutLine[]): {
       'Garage promo',
       'Refunds',
       'Commission',
+      'Online payment fee',
       'Commission note',
       'Your share',
       'Cash you collected',
@@ -137,8 +166,11 @@ export function statementCsvRows(lines: PayoutLine[]): {
       line.detlioPromo.toFixed(2),
       line.garagePromo.toFixed(2),
       line.refunds.toFixed(2),
-      line.commission.amount.toFixed(2),
-      commissionLabel(line),
+      // One of the two is the fee, the other 0.00, so a spreadsheet's sums
+      // keep commission and online payment fees apart (0087).
+      (isOnlinePaymentFee(line) ? 0 : line.commission.amount).toFixed(2),
+      (isOnlinePaymentFee(line) ? line.commission.amount : 0).toFixed(2),
+      isOnlinePaymentFee(line) ? `Online payment fee ${commissionLabel(line)}` : commissionLabel(line),
       line.share.toFixed(2),
       line.heldByGarage.toFixed(2),
       line.due.toFixed(2),

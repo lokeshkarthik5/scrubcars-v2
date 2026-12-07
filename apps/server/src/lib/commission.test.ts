@@ -400,7 +400,15 @@ describe('garageCommissionStatus', () => {
     ], range)
 
     expect(status.active).toEqual([
-      { vendorId: 'busy', name: 'Busy Bay', bookings: 2, commission: 79.92, activeSince: '2026-10-05' },
+      {
+        vendorId: 'busy',
+        name: 'Busy Bay',
+        bookings: 2,
+        commission: 79.92,
+        activeSince: '2026-10-05',
+        ownLinkBookings: 0,
+        onlinePaymentFees: 0,
+      },
     ])
     expect(status.free).toEqual([{ vendorId: 'quiet', name: 'Quiet Wash', used: 18, left: 7 }])
   })

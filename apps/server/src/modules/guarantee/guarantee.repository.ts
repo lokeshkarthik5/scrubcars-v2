@@ -29,6 +29,7 @@ import {
   withdrawnClaim,
 } from '../../lib/guarantee.js'
 import { getDateKeyFromScheduledAt } from '../../lib/slots.js'
+import { carriedFee } from '../../lib/own-link.js'
 import {
   bookedCategory,
   checkGarageCanTake,
@@ -546,6 +547,9 @@ export const guaranteeRepository = {
           lng: original.lng,
           address: original.address,
           guaranteeRedo: true,
+          // The original's fee (0087): a redo of a pay-link job stays a pay-link
+          // job, so the garage's own customer never reads as one Detlio brought.
+          ...carriedFee(original),
           ...(original.bookingType === 'pickup' && {
             pickupCode: params.handoverCodes.pickupCode,
             deliveryCode: params.handoverCodes.deliveryCode,

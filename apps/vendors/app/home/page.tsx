@@ -62,6 +62,7 @@ import {
 import { REQUEST_RULES } from '@repo/core/booking-requests'
 import { cn } from '@repo/core/utils'
 import { BookHome } from '@/components/book/book-home'
+import { EnquiriesHomeCard, EnquiriesHomeRow } from '@/components/enquiries/home-card'
 import { useGarageBookOn } from '@/lib/garage-book'
 
 /** How many new-booking cards Home shows before "See all". */
@@ -213,6 +214,7 @@ export default function VendorHomePage() {
 
       {book ? (
         <>
+          <EnquiriesHomeCard />
           <Suspense fallback={null}>
             <BookHome pending={pending} now={now} onChanged={reload} />
           </Suspense>
@@ -346,6 +348,7 @@ export default function VendorHomePage() {
               tab, so this is their way there. */}
           <HubList>
             <RequestsHomeRow />
+            <EnquiriesHomeRow />
             <HubRow href="/account" icon={IconUser} label={t('Your account')} />
           </HubList>
         </>

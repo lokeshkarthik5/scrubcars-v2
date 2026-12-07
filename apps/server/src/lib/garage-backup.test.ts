@@ -151,7 +151,7 @@ describe('the sheets', () => {
     }
   })
 
-  test('every line of the sheet has a spreadsheet, and every spreadsheet a line; Garage Book is four', () => {
+  test('every line of the sheet has a spreadsheet, and every spreadsheet a line; Garage Book is five', () => {
     for (const group of BACKUP_GROUPS) {
       expect(BACKUP_TABLES.some((table) => table.group === group.key)).toBe(true)
     }
@@ -160,6 +160,7 @@ describe('the sheets', () => {
       'garage-book-bills.csv',
       'garage-book-expenses.csv',
       'garage-book-stock.csv',
+      'garage-book-enquiries.csv',
     ])
   })
 

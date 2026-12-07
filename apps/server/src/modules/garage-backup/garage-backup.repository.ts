@@ -206,6 +206,9 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       road_km: money('b.road_km'),
       convenience_fee: money('b.convenience_fee'),
       amount: money('b.amount'),
+      // Which fee Detlio takes (0087), and the online payment fee's rate.
+      fee_kind: 'b.fee_kind',
+      fee_rate: `case when b.fee_kind = 'own_link' then (b.fee_rate_bps::numeric / 100)::text end`,
       payment_method: 'b.payment_method::text',
       payment_status: 'p.status::text',
       paid_at: ist('p.paid_at'),
@@ -295,7 +298,10 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       detlio_promo: money('i.detlio_promo'),
       garage_promo: money('i.garage_promo'),
       refunds: money('i.refunds'),
-      commission: money('i.commission'),
+      // The fee in its own column (0087), as the statement CSV has it.
+      fee_kind: 'i.fee_kind',
+      commission: `case when i.fee_kind = 'own_link' then '0.00' else ${money('i.commission')} end`,
+      online_payment_fee: `case when i.fee_kind = 'own_link' then ${money('i.commission')} else '0.00' end`,
       free_position: 'i.free_position',
       garage_share: money('i.garage_share'),
       held_by_garage: money('i.held_by_garage'),
@@ -384,6 +390,36 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       supplier_phone: 'sp.phone',
       added_at: ist('st.created_at'),
       deleted_at: ist('st.deleted_at'),
+    },
+  },
+  // Enquiries (0088): the people who asked but haven't booked yet. Their
+  // threads stay in the app; the note and contact are here.
+  garage_book_enquiries: {
+    from: `garage_enquiries e
+      join vendors v on v.id = e.vendor_id
+      left join users au on au.id = e.assigned_user_id
+      left join garage_team_members am on am.id = e.assigned_member_id`,
+    cursor: 'e.id',
+    count: '(select count(*) from garage_enquiries)',
+    select: {
+      ...GARAGE,
+      enquiry_id: 'e.id::text',
+      source: 'e.source',
+      status: 'e.status',
+      lost_reason: 'e.lost_reason',
+      name: 'e.contact_name',
+      phone: 'e.phone',
+      instagram: 'e.handle',
+      car: 'e.car',
+      service: 'e.service',
+      wanted: 'e.wanted',
+      note: 'e.note',
+      follow_up_at: ist('e.follow_up_at'),
+      given_to: 'coalesce(au.name, am.name)',
+      job_id: 'e.garage_job_id::text',
+      booking_id: 'e.booking_id::text',
+      asked_at: ist('e.created_at'),
+      deleted_at: ist('e.deleted_at'),
     },
   },
   documents: {

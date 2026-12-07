@@ -13,7 +13,9 @@
  *     below for each code; legal-docs.test.ts fails if a code is added without
  *     a line here);
  *   - garage staff and owners are components/account-actions.tsx in the
- *     partner app and apps/server/src/modules/garage-closure.
+ *     partner app, apps/server/src/modules/account-exit (staff: a request
+ *     Detlio approves within 2 working days, 0084) and
+ *     apps/server/src/modules/garage-closure (owners).
  *
  * `standing`: not part of the draft switch (see LegalDoc.standing), so it is
  * indexable and carries no "not yet in force" banner. The lawyer still reads
@@ -37,6 +39,7 @@ export const GARAGE_APP_NAME = 'Detlio for Garages'
  */
 export const DELETION_BLOCKER_LINES = [
   '**You own a garage on Detlio.** Garage owners close the garage first (see "Garage staff and owners" below).',
+  '**You work at a garage on Detlio.** Garage staff ask us to delete the login from the garage app instead, and we act within 2 working days (see "Garage staff and owners" below).',
   '**A booking is still open:** waiting for the garage, accepted, or in progress. Cancel it, or wait until it is done.',
   `**A payment you started is still open.** Finish it, or wait ${RULES.checkoutMinutes} minutes for it to lapse.`,
   '**A Detlio Guarantee claim is still being looked at.** Withdraw it, or wait for the answer.',
@@ -61,7 +64,7 @@ export const DELETE_ACCOUNT: LegalDoc = {
     },
     {
       kind: 'callout',
-      text: '**In short:** you can delete your account yourself, in the app or on the website, and it is done straight away. If you cannot open the app, contact us from your registered mobile number and ask us to delete it. We keep the money records the law makes us keep, without your name or number.',
+      text: '**In short:** customers can delete their account themselves, in the app or on the website, and it is done straight away. Garage staff ask us in the garage app, and we act within 2 working days. If you cannot open the app, contact us from your registered mobile number and ask us to delete it. We keep the money records the law makes us keep, without your name or number.',
     },
     {
       kind: 'note',
@@ -164,7 +167,7 @@ export const DELETE_ACCOUNT: LegalDoc = {
       blocks: [
         {
           kind: 'p',
-          text: '**Staff (operators, and admins who do not own the garage).** In the garage app or the partner portal, open **Your account** from Home (or **Settings**, then **Account**) and tap **Delete my account**. It deletes your login: your name, number and every garage you can open. Jobs you did stay on the garage\'s records, without your name. To stop working with one garage and keep your login, tap **Leave this garage** instead.',
+          text: '**Staff (operators, and admins who do not own the garage).** In the garage app or the partner portal, open **Your account** from Home (or **Settings**, then **Account**), tap **Delete my account**, say why, and tap **Send request**. We act on it within 2 working days, and you can cancel the request until we do. If something has to be finished first (see "Finish these first" above), the app says so before you send it, and we check again before we delete. Deleting removes your login: your name, number and every garage you can open. Jobs you did stay on the garage\'s records, without your name. To stop working with one garage and keep your login, tap **Leave this garage** instead: it is a request too, and nothing changes until we approve it. If we decline either request, the app shows our note.',
         },
         {
           kind: 'p',

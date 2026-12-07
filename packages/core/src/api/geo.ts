@@ -1,4 +1,10 @@
 import { apiClient } from './client'
+import {
+  findPlusCode,
+  looksLikeFullAddress,
+  rankPlaces,
+  recoverPlusCode,
+} from '../address-search'
 
 /**
  * Map-provider proxy client.
@@ -54,6 +60,60 @@ export async function searchPlaces(
       sessionToken,
     },
   })
+}
+
+/** GET /geo/geocode — a whole address to the places it names, best first. */
+export async function geocodeAddress(q: string): Promise<GeoPlace[]> {
+  return apiClient<GeoPlace[]>('/geo/geocode', { auth: false, params: { q } })
+}
+
+/**
+ * What the pickers' search box shows. A place name goes to the suggestions as
+ * before. A whole address ("15, 4th Main Road, Gandhi Nagar, Adyar") is also
+ * geocoded — the suggestions alone answer it with the nearest look-alike
+ * roads, while the geocoder finds the building — and the rows are ranked by
+ * how well their numbers match what was typed (lib address-search).
+ * Either lookup failing leaves the other's rows.
+ */
+export async function searchAddress(
+  q: string,
+  near?: { lat: number; lng: number },
+  sessionToken?: string
+): Promise<GeoPlace[]> {
+  if (!looksLikeFullAddress(q)) return searchPlaces(q, near, sessionToken)
+  const [geocoded, suggested] = await Promise.allSettled([
+    geocodeAddress(q),
+    searchPlaces(q, near, sessionToken),
+  ])
+  if (geocoded.status === 'rejected' && suggested.status === 'rejected') throw suggested.reason
+  const rows = [
+    ...(geocoded.status === 'fulfilled' ? geocoded.value.slice(0, 3) : []),
+    ...(suggested.status === 'fulfilled' ? suggested.value : []),
+  ]
+  return rankPlaces(q, rows)
+}
+
+/**
+ * A pasted Google Plus Code ("7CX2+X2 Adyar, Chennai") to its spot, which is
+ * exact to ~14 m. A short code is completed from the locality written with it
+ * (geocoded), else from `fallback` (wherever the map is): either has to be
+ * within ~50 km. Null when the text holds no code, or nothing to complete it.
+ */
+export async function locatePlusCode(
+  input: string,
+  fallback?: { lat: number; lng: number } | null
+): Promise<{ lat: number; lng: number } | null> {
+  const found = findPlusCode(input)
+  if (!found) return null
+  if (found.full) return recoverPlusCode(found.code, { lat: 0, lng: 0 })
+  let reference = fallback ?? null
+  if (found.locality.length >= 3) {
+    const [place] = await geocodeAddress(found.locality).catch(() => [])
+    if (place && place.lat !== null && place.lng !== null) {
+      reference = { lat: place.lat, lng: place.lng }
+    }
+  }
+  return reference ? recoverPlusCode(found.code, reference) : null
 }
 
 /** GET /geo/reverse — coordinates to an address, after a pin drop. */

@@ -39,3 +39,17 @@ describe('PLACES_FAKE', () => {
     expect(result.exitCode).toBe(0)
   })
 })
+
+describe('META_FAKE (Enquiries’ fake Graph API, 0089)', () => {
+  test('refused in production', () => {
+    const result = boot({ NODE_ENV: 'production', META_FAKE: '1' })
+    expect(result.exitCode).not.toBe(0)
+    expect(result.stderr.toString()).toContain('META_FAKE is set in production')
+  })
+
+  test('allowed outside production', () => {
+    const result = boot({ NODE_ENV: 'development', META_FAKE: '1' })
+    expect(result.stderr.toString()).not.toContain('META_FAKE is set in production')
+    expect(result.exitCode).toBe(0)
+  })
+})

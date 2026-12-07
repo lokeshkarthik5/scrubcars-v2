@@ -552,7 +552,9 @@ export const bookingRequestsRepository = {
 
   /**
    * The garage's received bookings so far (payment landed, not Test, not a
-   * free redo), one per chain: where a new one would fall in its free 25.
+   * free redo, not a pay-link booking from the garage's own customer, 0087,
+   * which takes no place in the free 25), one per chain: where a new one
+   * would fall in its free 25 (lib/commission.ts queuePositions).
    */
   async countReceivedChains(vendorId: string): Promise<number> {
     const rows = await db.execute<{ count: number | string }>(sql`
@@ -563,6 +565,7 @@ export const bookingRequestsRepository = {
          AND b.original_booking_id IS NULL
          AND b.marked_test_at IS NULL
          AND NOT b.guarantee_redo
+         AND b.fee_kind <> 'own_link'
          AND p.status IN ('paid', 'collected', 'refunded')
     `)
     return Number(Array.from(rows)[0]?.count ?? 0)
