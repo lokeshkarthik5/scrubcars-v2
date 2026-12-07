@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.detlio.garages",
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "android": {
@@ -22,7 +25,13 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.detlio.garages"
+      "package": "com.detlio.garages",
+      "permissions": [
+        "android.permission.VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -64,13 +73,43 @@
           "locationWhenInUsePermission": "Detlio uses your location to place your garage on the map. It is only read when you ask for it."
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/new_booking.wav"
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
       "expo-sharing",
       "@react-native-community/datetimepicker",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Detlio reads the contact you pick to fill in the enquiry's name and phone."
+        }
+      ],
       [
         "expo-local-authentication",
         {
           "faceIDPermission": "Detlio uses Face ID to unlock the app, only if you turn the lock on in the app."
+        }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "iosShareExtensionName": "Detlio",
+          "iosActivationRules": "SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.plain-text\" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.vcard\").@count >= 1).@count >= 1",
+          "androidIntentFilters": ["text/plain", "text/x-vcard", "text/vcard"]
         }
       ]
     ],

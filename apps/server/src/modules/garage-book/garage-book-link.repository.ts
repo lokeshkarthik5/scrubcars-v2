@@ -148,14 +148,19 @@ export const linkRepository = {
   /**
    * Decision 5: a Detlio customer with this phone who has booked this garage
    * through Detlio (a paid booking here). Only whether one exists: their
-   * name and number are never read for the garage.
+   * name and number are never read for the garage. A booking the garage's
+   * own customer paid through its Detlio pay link (0087, fee_kind
+   * 'own_link') doesn't count: Detlio didn't bring them. Nor does a free
+   * Guarantee redo (₹0, paid): it copies its original's fee, and was never
+   * a booking Detlio brought on its own.
    */
   async bookedOnDetlio(vendorId: string, phone: string) {
     const rows = await db.execute<{ ok: boolean }>(sql`
       SELECT EXISTS (
         SELECT 1 FROM users u JOIN bookings b ON b.user_id = u.id
          WHERE u.phone = ${phone} AND u.deleted_at IS NULL AND b.vendor_id = ${vendorId}
-           AND ${PAID} AND b.status <> 'rescheduled'
+           AND ${PAID} AND b.status <> 'rescheduled' AND b.fee_kind = 'commission'
+           AND NOT b.guarantee_redo
       ) AS ok
     `)
     return Boolean(Array.from(rows)[0]?.ok)

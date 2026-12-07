@@ -37,6 +37,12 @@ export function isExpoPushToken(token: string): boolean {
 export interface DeviceTarget {
   token: string
   platform: DevicePlatform
+  /**
+   * 0086: the app said it has the "New bookings" channel and ring sound.
+   * Anything but true (an older app, unknown) gets a ring as an ordinary
+   * notification: the default channel and sound, exactly as before.
+   */
+  ringChannel?: boolean | null
 }
 
 export interface DevicePushSender {
@@ -45,24 +51,60 @@ export interface DevicePushSender {
 }
 
 /**
+ * The garage app's new-booking ring (apps/vendors-app): its own sound file
+ * (assets/sounds/new_booking.wav, bundled by the expo-notifications plugin)
+ * and its Android channel, made by the app with that sound on the alarm
+ * volume. Android fixes a channel's sound once made, so a new sound needs a
+ * new id in both places.
+ */
+export const RING_CHANNEL_ID = 'new-bookings'
+export const RING_SOUND = 'new_booking.wav'
+/** What the app reads in `data.kind` to know a ring (lib/booking-ring-rules.ts there). */
+export const RING_PUSH_KIND = 'new_booking'
+
+/**
  * One request body for Expo: the same title and body a browser shows, and
  * `data` with the app path to open (`url`) and the tag, as the browsers get
  * them. Reminders go to the customer app's Android `reminders` channel, so
- * they can be silenced apart from booking news; everything else takes the
- * default channel, because a channel the app has not created would hide the
- * notification. Only customers get the 'reminder' category. `collapseId` (≤ 64 bytes) lets a booking's news replace its
- * earlier notification instead of piling up.
+ * they can be silenced apart from booking news; a garage's `ring` (a new
+ * booking waiting for its answer) goes to the garage app's `new-bookings`
+ * channel with its loud sound, time-sensitive on iOS so a Focus lets it
+ * through, but only to a phone whose app said it has that channel (0086
+ * `ring_channel`): an older garage app has no such channel, and Android
+ * hides a notification for a channel the app has not made, so it gets the
+ * default channel and sound as before; everything else takes the default channel, because a channel the
+ * app has not created would hide the notification. Only customers get the
+ * 'reminder' category, only garages a ring. `collapseId` (≤ 64 bytes) lets a
+ * booking's news replace its earlier notification instead of piling up.
  */
-export function expoRequestMessage(target: DeviceTarget, message: PushMessage) {
+export interface ExpoRequest {
+  to: string
+  title: string
+  body: string
+  data: { url: string; tag: string; kind?: string }
+  sound: string
+  ttl: number
+  priority: 'high' | 'default'
+  channelId?: string
+  interruptionLevel?: 'time-sensitive'
+  collapseId?: string
+}
+
+export function expoRequestMessage(target: DeviceTarget, message: PushMessage): ExpoRequest {
+  const ring = message.ring === true && target.ringChannel === true
   return {
     to: target.token,
     title: message.title,
     body: message.body,
-    data: { url: message.url, tag: message.tag },
-    sound: 'default',
+    data: { url: message.url, tag: message.tag, ...(ring ? { kind: RING_PUSH_KIND } : {}) },
+    sound: ring ? RING_SOUND : 'default',
     ttl: message.ttlSeconds,
-    priority: message.urgency === 'high' ? 'high' : 'default',
-    ...(message.category === 'reminder' ? { channelId: 'reminders' } : {}),
+    priority: ring || message.urgency === 'high' ? 'high' : 'default',
+    ...(ring
+      ? { channelId: RING_CHANNEL_ID, interruptionLevel: 'time-sensitive' as const }
+      : message.category === 'reminder'
+        ? { channelId: 'reminders' }
+        : {}),
     ...(message.tag.length <= 64 ? { collapseId: message.tag } : {}),
   }
 }

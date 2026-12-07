@@ -4,6 +4,7 @@ import { toCsv } from '@repo/core/csv';
 import {
   commissionLabel,
   earningsRange,
+  feeRowLabel,
   istDateLabel,
   lineKindLabel,
   rupeesLabel,
@@ -149,7 +150,8 @@ export function lineFigureRows(line: GarageStatementLine): FigureRow[] {
   const free = line.commission.freePosition !== null;
   rows.push({
     key: 'commission',
-    label: t('Detlio commission'),
+    // "Online payment fee" on a pay-link booking from the garage's own customer (0087).
+    label: feeRowLabel(line),
     value: free ? commissionLabel(line) : `−${commissionLabel(line)}`,
     free,
   });

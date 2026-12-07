@@ -19,6 +19,8 @@ import { giftCreditService } from '../gift-credit/gift-credit.service.js'
 import { paise, rupees, splitCheckout } from '../../lib/gift-credit.js'
 import { isFreeWashCheckout } from '../../lib/area-signups.js'
 import { isNoFeeInspectionCheckout } from '../../lib/pricing.js'
+import { checkoutFee, verifyOwnLink, type CheckoutFee } from '../../lib/own-link.js'
+import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
 import { bookingIntentsRepository } from './booking-intents.repository.js'
 import type { ConsumeIntentResult } from './booking-intents.repository.js'
 import type { CreateBookingIntentInput } from './booking-intents.validation.js'
@@ -68,6 +70,46 @@ export function failureMessage(reason: string | null): string {
   return (reason && FAILURE_MESSAGES[reason]) || FALLBACK_FAILURE_MESSAGE
 }
 
+/**
+ * The fee a checkout carries (0087, lib/own-link.ts): the garage's online
+ * payment fee when it was opened on a good pay link of this garage's that
+ * hasn't paid for a booking yet, and the customer isn't one Detlio brought
+ * to this garage or its branch group (a paid commission booking, or a
+ * request or repair-quote request in the last 180 days: ownLinkFacts);
+ * commission otherwise. A token that doesn't hold up never stops the
+ * checkout: it is logged with its code (never the token, never the
+ * customer) and the booking takes commission.
+ */
+export async function decideCheckoutFee(
+  userId: string,
+  vendorId: string,
+  token: string | undefined,
+  now = new Date()
+): Promise<CheckoutFee> {
+  if (!token) return { kind: 'commission', refusal: null }
+  const verdict = verifyOwnLink(token, now, env.ownLinkSecret)
+  const facts = verdict.ok
+    ? await bookingIntentsRepository.ownLinkFacts({ vendorId, userId, linkId: verdict.linkId, now })
+    : { garageBps: null, used: false, detlioCustomer: false, detlioReason: null }
+  const fee = checkoutFee({
+    verdict,
+    vendorId,
+    used: facts.used,
+    detlioCustomer: facts.detlioCustomer,
+    garageBps: facts.garageBps,
+    defaultBps: env.ownLinkFeeDefaultBps,
+  })
+  if (fee.kind === 'own_link') {
+    log.info({ vendorId, linkId: fee.linkId, rateBps: fee.rateBps }, 'own_link:checkout_fee')
+  } else {
+    // Codes only: why (own_link_detlio_customer: paid_booking, request or
+    // repair_quote), never the customer.
+    const reason = fee.refusal === 'own_link_detlio_customer' ? facts.detlioReason : undefined
+    log.warn({ vendorId, code: fee.refusal, ...(reason && { reason }) }, 'own_link:commission_instead')
+  }
+  return fee
+}
+
 export const bookingIntentsService = {
   /**
    * Price a booking and open a Razorpay order against it — without creating the
@@ -95,6 +137,10 @@ export const bookingIntentsService = {
     // the rules allow (lib/gift-credit.ts creditToUse). Read, not held: the
     // booking write spends it under the customer's credit lock, and refuses
     // if it is no longer there.
+    // Commission, or a garage's own customer's online payment fee (0087):
+    // decided now, written on the booking when the money lands.
+    const fee = await decideCheckoutFee(userId, draft.vendor.id, input.ownLink)
+
     const { creditPaise, cashPaise } = splitCheckout(
       paise(draft.chargeAmount),
       input.useCredit && env.giftsEnabled ? await giftCreditService.availablePaise(userId) : 0
@@ -131,6 +177,9 @@ export const bookingIntentsService = {
         lng: draft.lng,
         address: draft.address,
         expiresAt: new Date(Date.now() + INTENT_TTL_MS),
+        ...(fee.kind === 'own_link'
+          ? { feeKind: 'own_link' as const, feeRateBps: fee.rateBps, ownLinkId: fee.linkId }
+          : { feeKind: 'commission' as const, feeRateBps: null, ownLinkId: null }),
       },
       draft.items
     )
@@ -356,6 +405,11 @@ async function handleConsumeResult(
         'booking_intent:consumed'
       )
       logReceiptNumberFailure(result.receipt, result.bookingId)
+      // Checkout chose the online payment fee, but the link paid for another
+      // booking while this one was paying (0087): booked, with commission.
+      if (result.fee === 'own_link_used') {
+        log.warn({ intentId: params.intentId, bookingId: result.bookingId, code: 'own_link_used' }, 'own_link:commission_instead')
+      }
       // Exactly once per booking: the browser callback and the webhook race to
       // consume the intent, and only the winner lands here ('already' is the
       // loser). The booking is read after the response, and only if alerts
@@ -384,6 +438,10 @@ async function handleConsumeResult(
       // The funnel's last step, recorded here rather than by the app, whose
       // tab may be gone by now. After the response; never fails this.
       analyticsService.bookingPaid(result.bookingId)
+      // Paid through an enquiry's pay link (0089): the enquiry is booked,
+      // and its confirmation goes on Instagram or WhatsApp. After the
+      // response; never fails this.
+      channelHooks.paidBooking(result.bookingId)
       return { bookingId: result.bookingId, created: true }
 
     case 'already':

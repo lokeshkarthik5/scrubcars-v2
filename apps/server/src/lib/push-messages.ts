@@ -15,6 +15,7 @@
  */
 import { bookingTypeLabel, isBookingType } from './booking-types.js'
 import { formatComplaintNumber } from './complaints.js'
+import { bookedPushBody, enquiryPath, FOLLOW_UP_PUSH } from './enquiries.js'
 import { BANK_DAYS, CREDIT_PATH, MY_COMPLAINTS_PATH, REPORT_REWARD_BODY, reportRewardTitle, rupees } from './home-updates.js'
 import { serviceLabelOf } from './home-cards.js'
 import { istDateKey, istSlotShortLabel, istTimeLabel } from './ist.js'
@@ -112,9 +113,23 @@ export function garageNewBooking(booking: PushBooking, now: Date, windowMins: nu
     url: garageJobPath(booking.id, 'incoming'),
     tag: bookingTag(booking.id),
     urgency: 'high',
+    ring: true,
     // Not worth delivering once the slot has started.
     ttlSeconds: ttlUntil(booking.scheduledAt, now),
   })
+}
+
+/** A re-ring is worth nothing once the next one is due. */
+export const RING_AGAIN_TTL_SECONDS = 90
+
+/**
+ * The garage app's re-ring, about every minute while a new booking still
+ * waits (lib/booking-ring.ts): the new-booking words with the time left now,
+ * under the same tag, so it replaces the last one rather than piling up.
+ */
+export function garageRingAgain(booking: PushBooking, now: Date, windowMins: number): PushMessage {
+  const first = garageNewBooking(booking, now, windowMins)
+  return { ...first, ttlSeconds: Math.min(first.ttlSeconds, RING_AGAIN_TTL_SECONDS) }
 }
 
 /**
@@ -129,6 +144,7 @@ export function garageRespondSoon(booking: PushBooking, now: Date): PushMessage 
     url: garageJobPath(booking.id, 'incoming'),
     tag: bookingTag(booking.id),
     urgency: 'high',
+    ring: true,
     ttlSeconds: Math.max(60, Math.ceil(left * 60)),
   })
 }
@@ -201,6 +217,8 @@ export function garageRescheduled(
     url: garageJobPath(movedBooking.id, pending ? 'incoming' : 'upcoming'),
     tag: bookingTag(movedBooking.id),
     urgency: pending ? 'high' : 'normal',
+    // Back to waiting for an answer: it rings like a new booking.
+    ...(pending ? { ring: true } : {}),
   })
 }
 
@@ -849,4 +867,67 @@ export function garageLuxuryDecision(decision: 'approve' | 'more' | 'decline' | 
     remove: { title: 'Your Luxury specialist badge was removed', body: 'Open Luxury car specialist to see why.' },
   }[decision]
   return message({ ...words, url: GARAGE_LUXURY_PATH, tag: 'luxury-specialist' })
+}
+
+// ─── Enquiries (0088) ────────────────────────────────────────────────────────
+
+/**
+ * An enquiry's follow-up came due. The same words for every one: never the
+ * customer's name, phone, car or what they asked for.
+ */
+export function garageEnquiryFollowUp(enquiryId: string): PushMessage {
+  return message({ ...FOLLOW_UP_PUSH, url: enquiryPath(enquiryId), tag: `enquiry-${enquiryId}` })
+}
+
+/** An enquiry was given to this seat ("Give to"). */
+export function garageEnquiryGiven(enquiryId: string): PushMessage {
+  return message({
+    title: 'An enquiry for you',
+    body: 'Open it to call or message them.',
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
+}
+
+/** An enquiry was booked at the garage with this seat on the job: the time only. */
+export function garageEnquiryBooked(enquiryId: string, at: Date, now: Date): PushMessage {
+  return message({
+    title: 'A job for you',
+    body: bookedPushBody(at, now),
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
+}
+
+// ─── Enquiries from Instagram and WhatsApp (0089) ───────────────────────────
+
+/**
+ * A message came in on the garage's connected Instagram or WhatsApp: a new
+ * enquiry, or more on an open one. Only the channel: never who wrote or what
+ * they wrote. One tag per enquiry, so a burst of messages is one
+ * notification on the phone (the server sends at most one per 5 minutes).
+ */
+export function garageEnquiryMessage(
+  enquiryId: string,
+  channel: 'instagram' | 'whatsapp',
+  isNew: boolean
+): PushMessage {
+  const where = channel === 'instagram' ? 'Instagram' : 'WhatsApp'
+  return message({
+    title: isNew ? `New enquiry on ${where}` : `New message on ${where}`,
+    body: 'Open it to reply.',
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
+}
+
+/** An Instagram or WhatsApp enquiry has waited 20 hours: about 4 hours left to reply in the app. */
+export function garageEnquiryNudge(enquiryId: string, channel: 'instagram' | 'whatsapp'): PushMessage {
+  const where = channel === 'instagram' ? 'Instagram' : 'WhatsApp'
+  return message({
+    title: 'An enquiry is waiting',
+    body: `About 4 hours left to reply on ${where}.`,
+    url: enquiryPath(enquiryId),
+    tag: `enquiry-${enquiryId}`,
+  })
 }

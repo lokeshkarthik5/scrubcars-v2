@@ -33,6 +33,7 @@ import {
   type GarageRoom,
 } from '@/lib/calendar'
 import { shortName } from '@/lib/jobs'
+import { useHeldTimes } from '@/lib/enquiries'
 
 /** The width of the hour labels down the left, and the gap to the lanes. */
 const LABELS_PX = 44
@@ -235,6 +236,7 @@ function Timeline({
 }) {
   const t = useT()
   const { bays } = room
+  const held = useHeldTimes(day, today)
   const hours = dayHours(day, weekly)
   const line = timelineFor(hours, jobs)
   const garage = packLanes(
@@ -261,6 +263,7 @@ function Timeline({
         hours,
         fromMin: day === today ? nextQuarter(now) : 0,
         room,
+        held,
       })
     : []
   const nowAt = day === today ? nowMinute(now) : null

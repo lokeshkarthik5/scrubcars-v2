@@ -74,6 +74,7 @@ import { useBookingsStore } from '@repo/core/stores/bookings-store'
 import { useUserStore } from '@repo/core/stores/user-store'
 import { useVendorOnboardingStore } from '@repo/core/stores/vendor-onboarding-store'
 import { cn } from '@repo/core/utils'
+import { addressWithCity } from '@repo/core/address-line'
 import { AccountActions } from '@/components/account-actions'
 import { ActiveGarage } from '@/components/active-garage'
 import {
@@ -221,7 +222,7 @@ function GarageCard({
   tier: Tier | null
 }) {
   const t = useT()
-  const address = [vendor.address, vendor.city].filter(Boolean).join(', ')
+  const address = addressWithCity(vendor.address, vendor.city)
   return (
     <section aria-label={vendor.businessName} className="hub-card overflow-hidden">
       {cover ? (

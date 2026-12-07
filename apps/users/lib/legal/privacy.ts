@@ -410,8 +410,13 @@ export const PRIVACY: LegalDoc = {
                 ],
                 [
                   'OpenAI',
-                  'Reading the forms, posters and price lists a garage gives us when it joins, to fill in its listing for our team to check (section 12)',
-                  'Those documents, which can include the garage owner\'s name, phone number and address. Never customers\' data. Its servers are outside India.',
+                  'Reading the forms, posters and price lists a garage gives us when it joins, to fill in its listing for our team to check; and, if a garage turns it on, reading the Instagram and WhatsApp messages people send that garage, to note the car, service and day they ask about and suggest a reply (section 12)',
+                  'Those documents, which can include the garage owner\'s name, phone number and address. For messages: the message text with phone numbers, email addresses, links, @handles and names taken out, and the garage\'s list of services and free times. Never your Detlio account. Its servers are outside India.',
+                ],
+                [
+                  'Meta Platforms (Instagram and WhatsApp)',
+                  'Delivering the replies a garage sends from Detlio to people who messaged it on Instagram or WhatsApp (section 12)',
+                  'The reply and the Instagram or WhatsApp ID of the person it goes to',
                 ],
               ],
             },
@@ -701,7 +706,7 @@ export const PRIVACY: LegalDoc = {
         },
         {
           kind: 'note',
-          text: '**In-app deletion (0066, Apple 5.1.1(v)).** Profile → Delete account (and "Delete my account" for garage staff) anonymises instead of deleting: the account row stays so bookings, receipts, payments, refunds, gifts and the credit ledger keep their customer, and the person is blanked (name "Deleted account", the phone replaced by a placeholder so the number can sign up again, email, photo and birthday cleared; cars\' plates and colours, saved addresses, the addresses copied onto bookings, saved garages, devices, slot alerts, area sign-ups, requests and every session deleted; usage events, recommendations and reports about garages unlinked). Reviews stay as "Former customer"; complaints keep the name and number they were made with, as the record of the grievance. It is refused while a booking is to come or in progress, a payment is open, a refund is owed, credit is left or a bought gift is unredeemed. A garage owner cannot delete their login; they ask to close the garage. Please advise: (1) whether keeping complaints\' snapshots after deletion is right, or they should be blanked after a period; (2) the period for the anonymised booking records (section 7); (3) whether the free-wash code a sign-up held should be honoured after deletion (today it is lost).',
+          text: '**In-app deletion (0066, Apple 5.1.1(v)).** Profile → Delete account (and, for garage staff, "Delete my account": since 0084 a request the Detlio team approves in admin within 2 working days) anonymises instead of deleting: the account row stays so bookings, receipts, payments, refunds, gifts and the credit ledger keep their customer, and the person is blanked (name "Deleted account", the phone replaced by a placeholder so the number can sign up again, email, photo and birthday cleared; cars\' plates and colours, saved addresses, the addresses copied onto bookings, saved garages, devices, slot alerts, area sign-ups, requests and every session deleted; usage events, recommendations and reports about garages unlinked). Reviews stay as "Former customer"; complaints keep the name and number they were made with, as the record of the grievance. It is refused while a booking is to come or in progress, a payment is open, a refund is owed, credit is left or a bought gift is unredeemed. A garage owner cannot delete their login; they ask to close the garage. Please advise: (1) whether keeping complaints\' snapshots after deletion is right, or they should be blanked after a period; (2) the period for the anonymised booking records (section 7); (3) whether the free-wash code a sign-up held should be honoured after deletion (today it is lost).',
         },
       ],
     },
@@ -740,6 +745,14 @@ export const PRIVACY: LegalDoc = {
         {
           kind: 'p',
           text: 'When a garage joins, it may give us an onboarding form, a poster, a price list or photos of them. To set up its listing, these documents may be processed by our service providers, including an AI provider outside India (OpenAI, section 4), which reads them and fills in our form. Our team checks everything before the garage is added, and it is not shown to customers until our team has verified it. Detlio does not keep the files. Our AI provider may keep them for a short period under its own terms, and does not use them to train its models.',
+        },
+        {
+          kind: 'p',
+          text: 'A garage can connect its own Instagram account and WhatsApp Business number to Detlio, to answer the people who message it there. If you message or comment to such a garage, we receive what you send it: your message or comment, your Instagram name and username, or your WhatsApp name and number, and when you sent it. Only that garage\'s team sees it, and it is kept as that garage\'s enquiry until the garage deletes it or disconnects the account and asks us to remove it. If the garage turns on the AI, the text of your messages, with phone numbers, email addresses, links, @handles and names taken out, is read by our AI provider (OpenAI, section 4) to note the car, service and day you ask about and to suggest a reply; the garage\'s team decides what is sent. The garage may also set automatic replies, such as a reply when it is closed or a booking confirmation, written by the garage. Replies go to you through Meta, which runs Instagram and WhatsApp under its own privacy policy. To have your messages removed, ask the garage, or ask us (section 14).',
+        },
+        {
+          kind: 'note',
+          text: '**Enquiries from Instagram and WhatsApp (0089, pilot garages only, not yet switched on).** What is stored (garage_enquiries and garage_enquiry_messages): the sender\'s Instagram-scoped ID or WhatsApp ID and number, their display name and Instagram username (read from Meta when a message arrives; never the profile photo), each message\'s text (at most 4,096 characters; photos and voice notes are noted as "[photo]" etc., the files are not downloaded), times and delivery status. Meta\'s raw webhook payloads are kept 14 days for retries, then deleted. The garage\'s Instagram and WhatsApp access tokens are stored encrypted (AES-256-GCM). The AI step sends OpenAI only the redacted text and the garage\'s services and free times, with `store: false`, and only if the garage switched the AI on. Meta\'s data-deletion callback removes the messages of that channel for the garage that disconnected. Please advise: (1) whether Detlio is the garage\'s processor here (the garage decides what to do with its own customers\' messages) or a fiduciary, and what the Partner Terms should say; (2) whether the person messaging a garage, who may never have heard of Detlio, is adequately told by this paragraph, or the garage should mention Detlio in its own profile or first reply; (3) how long an enquiry should be kept when the garage does nothing (none is deleted automatically today).',
         },
         {
           kind: 'note',

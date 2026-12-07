@@ -24,6 +24,7 @@ const HOW_WE_COUNT = [
   'On the full price of each service: before a promo Detlio pays for, after a discount the garage gives. A final bill is charged at the rate of the service it was for.',
   'The free 25 count every booking the garage received, cancelled ones too, from its first. Test bookings are left out.',
   'A service with its own commission % (set in the garage’s services) is charged at that rate here instead of its category’s.',
+  'A garage’s own customer who paid through the garage’s pay link is charged its online payment fee instead: not in commission, not one of the free 25, shown on its own line.',
   'For reporting only: payouts, earnings and what garages see are unchanged.',
 ]
 
@@ -106,6 +107,22 @@ function Month({
         <span className="font-numeric">{rupees(commission.collected)}</span>{' '}
         collected
       </p>
+      {/* Pay-link bookings from garages' own customers (0087), kept apart from commission. */}
+      {(commission.onlinePaymentFees ?? 0) > 0 && (
+        <p className="mt-1 text-[12px] text-text-secondary">
+          Online payment fees, not counted above:{' '}
+          <span className="font-numeric text-text-primary">
+            {rupees(commission.onlinePaymentFees ?? 0)}
+          </span>
+          {commission.onlinePaymentFeeBookings !== undefined && (
+            <>
+              {' '}
+              on{' '}
+              {plural(commission.onlinePaymentFeeBookings, 'pay-link booking', 'pay-link bookings')}
+            </>
+          )}
+        </p>
+      )}
 
       {active.length > 0 && (
         <section aria-label="Commission active">
@@ -127,6 +144,11 @@ function Month({
                     {plural(garage.bookings, 'booking', 'bookings')}
                     {garage.activeSince &&
                       ` · active since ${dayLabel(garage.activeSince)}`}
+                    {/* Its own customers' pay-link bookings, apart (0087). */}
+                    {(garage.ownLinkBookings ?? 0) > 0 &&
+                      ` · ${plural(garage.ownLinkBookings ?? 0, 'pay-link booking', 'pay-link bookings')}, ${rupees(
+                        garage.onlinePaymentFees ?? 0
+                      )} online payment fees`}
                   </small>
                 </span>
                 <span className="shrink-0 font-numeric text-[14px] font-medium tabular-nums text-text-primary">

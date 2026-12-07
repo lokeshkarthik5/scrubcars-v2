@@ -150,8 +150,19 @@ export function cleanRow(raw: RawRow, today: string): ImportRow {
 
 type Field = 'name' | 'phone' | 'plate' | 'car' | 'lastVisit' | 'owes'
 
+/**
+ * A field and the header words that name it. `not` rules a header out even
+ * when `match` fits it ("Contact name" is a name, not a phone). Enquiries'
+ * list (lib/enquiries-import.ts) uses the same shape.
+ */
+export interface ColumnRule<F extends string> {
+  field: F
+  match: RegExp
+  not?: RegExp
+}
+
 /** Header words for each field, most particular first: a "Vehicle no" is a plate before it is a car. */
-const COLUMNS: Array<{ field: Field; match: RegExp }> = [
+const COLUMNS: Array<ColumnRule<Field>> = [
   { field: 'plate', match: /(plate|reg(istration)?\.?\s*(no|number)?|vehicle\s*(no|num|number)|veh\.?\s*no|car\s*(no|number))/i },
   { field: 'phone', match: /(phone|mobile|mob\.?|cell|contact|whats\s*app|ph\.?\s*no)/i },
   { field: 'owes', match: /(owe|owes|due|balance|pending|outstanding|credit|udhaar|baaki)/i },
@@ -160,12 +171,23 @@ const COLUMNS: Array<{ field: Field; match: RegExp }> = [
   { field: 'name', match: /(name|customer|client|party|ledger|owner)/i },
 ]
 
-/** Which field each column holds, from the header row; null for a column that isn't one. */
-export function mapHeaders(headers: string[]): Array<Field | null> {
-  const taken = new Set<Field>()
-  const out: Array<Field | null> = headers.map(() => null)
-  for (const { field, match } of COLUMNS) {
-    const index = headers.findIndex((header, i) => out[i] === null && match.test(header.trim()))
+/**
+ * Which field each column holds, from the header row; null for a column that
+ * isn't one. Each field takes the first column its words fit, in the rules'
+ * order (Garage Book's customer columns unless others are given).
+ */
+export function mapHeaders(headers: string[]): Array<Field | null>
+export function mapHeaders<F extends string>(headers: string[], columns: ReadonlyArray<ColumnRule<F>>): Array<F | null>
+export function mapHeaders<F extends string>(
+  headers: string[],
+  columns: ReadonlyArray<ColumnRule<F>> = COLUMNS as unknown as ReadonlyArray<ColumnRule<F>>
+): Array<F | null> {
+  const taken = new Set<F>()
+  const out: Array<F | null> = headers.map(() => null)
+  for (const { field, match, not } of columns) {
+    const index = headers.findIndex(
+      (header, i) => out[i] === null && match.test(header.trim()) && !(not && not.test(header.trim()))
+    )
     if (index >= 0 && !taken.has(field)) {
       out[index] = field
       taken.add(field)

@@ -14,3 +14,9 @@ opsRoutes.use('*', requireCronSecret)
 opsRoutes.post('/pending-digest', zValidator('query', pendingDigestQuerySchema), (c) =>
   opsController.pendingDigest(c, c.req.valid('query'))
 )
+
+// The garage app's re-ring (lib/booking-ring.ts): every minute. `?dryRun=1`
+// counts what would ring without sending.
+opsRoutes.post('/booking-ring', zValidator('query', pendingDigestQuerySchema), (c) =>
+  opsController.bookingRing(c, c.req.valid('query'))
+)

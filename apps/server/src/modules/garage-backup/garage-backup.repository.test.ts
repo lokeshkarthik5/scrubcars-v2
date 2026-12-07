@@ -23,6 +23,26 @@ describe('the backup SQL', () => {
     }
   })
 
+  test('the online payment fee (0087): bookings say which fee and its rate; payout lines split it from commission', () => {
+    const bookings = BACKUP_SOURCES.bookings.select
+    expect(bookings.fee_kind).toBe('b.fee_kind')
+    expect(bookings.fee_rate).toContain("b.fee_kind = 'own_link'")
+    expect(bookings.fee_rate).toContain('b.fee_rate_bps::numeric / 100')
+    const lines = BACKUP_SOURCES.payout_lines.select
+    const keys = Object.keys(lines)
+    expect(keys.slice(keys.indexOf('fee_kind'), keys.indexOf('fee_kind') + 3)).toEqual([
+      'fee_kind',
+      'commission',
+      'online_payment_fee',
+    ])
+    expect(lines.commission).toBe("case when i.fee_kind = 'own_link' then '0.00' else i.commission::text end")
+    expect(lines.online_payment_fee).toBe("case when i.fee_kind = 'own_link' then i.commission::text else '0.00' end")
+    const sheet = BACKUP_TABLES.find((t) => t.key === 'payout_lines')!
+    expect(sheet.columns.map((c) => c.header)).toEqual(
+      expect.arrayContaining(['Commission (₹)', 'Online payment fee (₹)', "Detlio's fee"])
+    )
+  })
+
   test('never a secret: no hash, OTP, token, handover code, storage key or Razorpay key', () => {
     const forbidden =
       /password|otp_|otp\b|token|_hash|pickup_code|delivery_code|qr_key|storage_key|secret|key_id|webhook|client_id|refresh/i

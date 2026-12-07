@@ -351,6 +351,8 @@ export interface ApiVendorProfile extends VendorProfileExtras {
   createdAt: string
   /** Garage Book (0072): whether the garage apps show the book (GARAGE_BOOK on the server). Absent from an older API. */
   garageBook?: { enabled: boolean }
+  /** Enquiries (0088): ENQUIRIES on the server, and Garage Book with it. Absent from an older API. */
+  enquiries?: { enabled: boolean }
 }
 
 export interface ApiWorkingHours {

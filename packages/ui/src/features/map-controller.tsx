@@ -27,7 +27,7 @@ interface MapControllerProps {
    * the map itself — flying to a pin someone just dragged would yank the ground
    * out from under them.
    */
-  flyTo?: { lat: number; lng: number } | null
+  flyTo?: { lat: number; lng: number; zoom?: number } | null
   /**
    * Fired once the map settles, with the viewport rectangle. Debounced by
    * MapLibre itself (`moveend`, not `move`), so panning does not produce a
@@ -125,7 +125,7 @@ export function MapController({
     map.flyTo(
       {
         center: [flyTo.lng, flyTo.lat],
-        zoom: Math.max(map.getZoom(), PICKER_ZOOM),
+        zoom: Math.max(map.getZoom(), flyTo.zoom ?? PICKER_ZOOM),
         duration: 600,
       },
       PROGRAMMATIC_MOVE

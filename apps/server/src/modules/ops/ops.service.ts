@@ -13,6 +13,9 @@ import { garageResponseService } from '../garage-response/garage-response.servic
 import { giftCreditService } from '../gift-credit/gift-credit.service.js'
 import { giftsService } from '../gifts/gifts.service.js'
 import { couponsService } from '../coupons/coupons.service.js'
+import { enquiriesService } from '../enquiries/enquiries.service.js'
+import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
+import { errInfo } from '../enquiry-channels/enquiry-channels.meta.js'
 import { guaranteeService } from '../guarantee/guarantee.service.js'
 import { leadsService } from '../leads/leads.service.js'
 import { payoutsService } from '../payouts/payouts.service.js'
@@ -34,6 +37,14 @@ const SWEEP_ALERT_QUIET_MINUTES = 60
 const sweepAlertDue = createThrottle(SWEEP_ALERT_QUIET_MINUTES * 60_000)
 
 export const opsService = {
+  /**
+   * The garage app's re-ring, on its own (lib/booking-ring.ts), for an
+   * outside scheduler every minute: one read and the rings, nothing else.
+   */
+  async bookingRing(options: { dryRun: boolean }) {
+    return pushService.ringWaitingBookings(options)
+  },
+
   /**
    * The pending-booking nudge, run by an outside scheduler every
    * DIGEST_TICK_MINS: works out whether the team needs telling now (see
@@ -134,6 +145,18 @@ export const opsService = {
       .sweepScheduled({ dryRun: options.dryRun })
       .catch((err: unknown) => {
         log.error({ err }, 'ops:push_sweep_failed')
+        return { enabled: true as const, error: true as const }
+      })
+
+    // The garage app's re-ring (lib/booking-ring.ts): bookings still waiting
+    // for their garage ring its phones again. Its own route runs it every
+    // minute; this keeps it going every 10 if that schedule is missing.
+    // After the auto-cancel above, so a booking it cancelled doesn't ring.
+    // Never allowed to fail the digest.
+    const bookingRing = await pushService
+      .ringWaitingBookings({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error({ err }, 'ops:booking_ring_failed')
         return { enabled: true as const, error: true as const }
       })
 
@@ -251,6 +274,24 @@ export const opsService = {
         log.error({ err }, 'ops:shine_score_sweep_failed')
         return { error: true as const }
       })
+    // Enquiries (0088): follow-ups that came due, each claimed then pushed
+    // to the seat it was given to (or the garage). Only while ENQUIRIES and
+    // GARAGE_BOOK are on; bounded, never fails the digest.
+    const enquiryFollowUps = await enquiriesService
+      .sweepFollowUps({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error({ err }, 'ops:enquiry_follow_up_sweep_failed')
+        return { error: true as const }
+      })
+    // Enquiries from Instagram and WhatsApp (0089): webhook events a run
+    // didn't finish, the nudges, reminders and thanks. Bounded; never
+    // fails the digest.
+    const enquiryChannels = await channelHooks
+      .sweep({ dryRun: options.dryRun })
+      .catch((err: unknown) => {
+        log.error(errInfo(err), 'ops:enquiry_channels_sweep_failed')
+        return { error: true as const }
+      })
     const giftCodeAttemptsPurged = options.dryRun
       ? 0
       : await giftsService.purgeAttempts().catch((err: unknown) => {
@@ -318,6 +359,7 @@ export const opsService = {
       requests,
       areas,
       notifications,
+      bookingRing,
       certification,
       serviceReminders,
       slotAlerts,
@@ -332,6 +374,8 @@ export const opsService = {
       garage,
       googleLeads,
       shineScore,
+      enquiryFollowUps,
+      enquiryChannels,
       missedResponsesYesterday: missedResponses.reduce((sum, row) => sum + row.count, 0),
     }
 

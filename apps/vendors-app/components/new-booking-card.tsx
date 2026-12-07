@@ -39,12 +39,15 @@ export function NewBookingCard({
   now,
   onChanged,
   onPage = false,
+  detailsLink = true,
   onLayout,
 }: {
   booking: Booking;
   now: number;
   onChanged: () => void;
   onPage?: boolean;
+  /** False on the ring screen, which covers the app: the details are read there, not opened. */
+  detailsLink?: boolean;
   /** Where the card sits, for a notification that scrolls to it. */
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
@@ -94,32 +97,19 @@ export function NewBookingCard({
 
       <View style={styles.inner}>
         {!onPage ? (
-          <PressRow
-            accessibilityLabel={t('Details of the booking for {who}', { who })}
-            onPress={() => router.push(`/bookings/${b.id}` as Href)}
-            style={styles.details}
-          >
-            <T num size={20} weight={400} lh={26} tracking={-0.01}>
-              {formatWhen(b.scheduledAtIso, now)}
-            </T>
-            <T size={15} lh={21}>
-              {serviceOnlyLine(b)}
-            </T>
-            <JobAddOnLines items={b.items} size={14} />
-            {b.vehicle ? <CarLine vehicle={b.vehicle} /> : null}
-            <View style={styles.nameRow}>
-              <T size={13} lh={18} color={colors.textSecondary} numberOfLines={1} style={styles.shrink}>
-                {who}
-              </T>
-              {b.customerBadge ? (
-                <View style={styles.badge}>
-                  <T size={12} weight={500} lh={16} tracking={0.025} uppercase color={colors.textSecondary}>
-                    {b.customerBadge}
-                  </T>
-                </View>
-              ) : null}
+          detailsLink ? (
+            <PressRow
+              accessibilityLabel={t('Details of the booking for {who}', { who })}
+              onPress={() => router.push(`/bookings/${b.id}` as Href)}
+              style={styles.details}
+            >
+              <BookingDetails booking={b} now={now} who={who} />
+            </PressRow>
+          ) : (
+            <View style={styles.details}>
+              <BookingDetails booking={b} now={now} who={who} />
             </View>
-          </PressRow>
+          )
         ) : null}
 
         {b.guaranteeRedo ? (
@@ -203,6 +193,36 @@ export function NewBookingCard({
 
       <RejectBookingSheet booking={b} open={rejecting} onClose={() => setRejecting(false)} onDone={onChanged} />
     </HubCard>
+  );
+}
+
+/** When, what, which car and who: the top of the card. */
+function BookingDetails({ booking: b, now, who }: { booking: Booking; now: number; who: string }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <>
+      <T num size={20} weight={400} lh={26} tracking={-0.01}>
+        {formatWhen(b.scheduledAtIso, now)}
+      </T>
+      <T size={15} lh={21}>
+        {serviceOnlyLine(b)}
+      </T>
+      <JobAddOnLines items={b.items} size={14} />
+      {b.vehicle ? <CarLine vehicle={b.vehicle} /> : null}
+      <View style={styles.nameRow}>
+        <T size={13} lh={18} color={colors.textSecondary} numberOfLines={1} style={styles.shrink}>
+          {who}
+        </T>
+        {b.customerBadge ? (
+          <View style={styles.badge}>
+            <T size={12} weight={500} lh={16} tracking={0.025} uppercase color={colors.textSecondary}>
+              {b.customerBadge}
+            </T>
+          </View>
+        ) : null}
+      </View>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ import { DEFAULT_DOORSTEP_RADIUS_KM } from '@repo/core/doorstep';
 import { LANGUAGE_NAMES, LANGUAGE_OPTIONS, useLang, useT, useTn } from '@repo/core/i18n';
 import { luxuryRowLine } from '@repo/core/luxury-form';
 import { TIER_LABELS, type Tier } from '@repo/core/tiers';
+import { addressWithCity } from '@repo/core/address-line';
 import { useQuery } from '@tanstack/react-query';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
@@ -60,7 +61,7 @@ function GarageCard({ vendor, cover, tier }: { vendor: ApiVendorProfile; cover: 
   const t = useT();
   const colors = useColors();
   const styles = useStyles();
-  const address = [vendor.address, vendor.city].filter(Boolean).join(', ');
+  const address = addressWithCity(vendor.address, vendor.city);
   return (
     <HubCard accessibilityLabel={vendor.businessName} style={styles.garage}>
       {cover ? (
