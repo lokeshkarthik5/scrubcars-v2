@@ -2,6 +2,7 @@ import { type Href, router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
+import { ENQUIRIES_KEY } from '@repo/core/api/hooks/use-enquiries';
 
 import { isRinging } from './booking-ring';
 import { isRingPush } from './booking-ring-rules';
@@ -49,6 +50,8 @@ export function useNotificationTaps(ready: boolean) {
       refreshBookingsNow();
       void queryClient.invalidateQueries({ queryKey: ['requests'] });
       void queryClient.invalidateQueries({ queryKey: ['guarantee'] });
+      // Enquiries' pushes (0088): a follow-up due, one given to you, a job booked for you.
+      void queryClient.invalidateQueries({ queryKey: ENQUIRIES_KEY });
     });
     return () => {
       subscription.remove();

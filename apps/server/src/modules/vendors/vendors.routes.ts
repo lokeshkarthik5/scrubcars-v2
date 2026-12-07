@@ -31,6 +31,8 @@ import { garageBookingRequestRoutes } from '../booking-requests/booking-requests
 import { garageRepairQuoteRoutes } from '../repair-quotes/repair-quotes.routes.js'
 import { garageReviewRoutes } from '../reviews/reviews.routes.js'
 import { garageBookRoutes } from '../garage-book/garage-book.routes.js'
+import { enquiriesRoutes } from '../enquiries/enquiries.routes.js'
+import { garageChannelRoutes } from '../enquiry-channels/enquiry-channels.routes.js'
 import * as vendorsController from './vendors.controller.js'
 import {
   createClosureSchema,
@@ -230,6 +232,13 @@ vendorsRoutes.route('/me/reviews', garageReviewRoutes)
 // every money figure left out for them; Money owed, Stats and the Excel are
 // the owner seat's. Every route a 404 while GARAGE_BOOK is off.
 vendorsRoutes.route('/me/book', garageBookRoutes)
+
+// Enquiries (0088): the people who asked but haven't booked, inside Garage
+// Book. Every route a 404 unless GARAGE_BOOK and ENQUIRIES are both on.
+// Instagram and WhatsApp (0089) first: their fixed paths (/channels,
+// /automations, /connect/…) must win over Part A's `/:id`.
+vendorsRoutes.route('/me/book/enquiries', garageChannelRoutes)
+vendorsRoutes.route('/me/book/enquiries', enquiriesRoutes)
 
 vendorsRoutes.get(
   '/me/working-hours',

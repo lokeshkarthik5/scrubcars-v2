@@ -36,6 +36,7 @@ const FILES = [
   'garage-book-bills.csv',
   'garage-book-expenses.csv',
   'garage-book-stock.csv',
+  'garage-book-enquiries.csv',
   'documents.csv',
   'read-me.txt',
 ]
@@ -49,7 +50,7 @@ const LINES = [
   'Bookings',
   'Reviews',
   'Payouts',
-  'Garage Book: customers, bills, expenses, stock',
+  'Garage Book: customers, bills, expenses, stock, enquiries',
   'Documents (links)',
 ]
 
@@ -92,7 +93,7 @@ test.describe('back up all garages, as the owner @p0', () => {
     for (const line of LINES) {
       await expect(inside.getByRole('listitem').filter({ hasText: line })).toHaveCount(1)
     }
-    await expect(inside.getByRole('listitem').filter({ hasText: 'Garage Book' })).toContainText('4 sheets')
+    await expect(inside.getByRole('listitem').filter({ hasText: 'Garage Book' })).toContainText('5 sheets')
     await expect(inside.getByRole('listitem').filter({ hasText: 'Garages and their details' })).toContainText(/\d/)
     await expect(sheet.getByText('“Read me”: what each column means')).toBeVisible()
 

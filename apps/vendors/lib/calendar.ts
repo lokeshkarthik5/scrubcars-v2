@@ -496,6 +496,44 @@ export interface GarageRoom {
 }
 
 /**
+ * A Garage Book job booked from an enquiry (0088): it holds its Detlio slot
+ * from its start for its length, as a Detlio booking does, though it is not
+ * in the booking list. Read from Garage Book's day (heldTimes).
+ */
+export interface HeldTime {
+  scheduledAtIso: string
+  durationMins: number
+}
+
+/**
+ * The held times among a Garage Book day's jobs: the ones booked from an
+ * enquiry and still on (booked or started), as the server's
+ * listCapacityHolders counts them.
+ */
+export function heldTimes(
+  jobs: ReadonlyArray<{
+    source: string
+    scheduledAt: string
+    status: string
+    holdsDetlioSlot?: boolean
+    durationMins?: number | null
+  }>
+): HeldTime[] {
+  return jobs.flatMap((job) =>
+    job.source === 'own' &&
+    job.holdsDetlioSlot &&
+    (job.status === 'booked' || job.status === 'in_progress')
+      ? [
+          {
+            scheduledAtIso: job.scheduledAt,
+            durationMins: job.durationMins ?? 60,
+          },
+        ]
+      : []
+  )
+}
+
+/**
  * The bookings that take a share of the garage, as the slot list counts them
  * (bookings.repository's holdsCapacity): every one still on, whatever its
  * mode. Doorstep and pickup jobs count, since the server keeps no separate
@@ -524,7 +562,8 @@ const toBays = (bays: number | null | undefined) =>
 export function roomByMinute(
   bookings: readonly Booking[],
   day: string,
-  room: GarageRoom
+  room: GarageRoom,
+  held: readonly HeldTime[] = []
 ): Int16Array | null {
   if (room.paused) return null
   const cap =
@@ -532,13 +571,25 @@ export function roomByMinute(
   const dayStart = numberOf(day) * DAY_MS - IST_OFFSET_MS
   const left = new Int16Array(DAY_MINS).fill(toBays(room.bays))
   let startingThatDay = 0
-  for (const booking of bookings) {
-    if (!HOLDS_ROOM.has(booking.status)) continue
-    const start = at(booking.scheduledAtIso)
+  const holding = [
+    ...bookings
+      .filter((booking) => HOLDS_ROOM.has(booking.status))
+      .map((booking) => ({
+        iso: booking.scheduledAtIso,
+        mins: jobDurationMins(booking),
+      })),
+    // 0088: the garage's own jobs booked from an enquiry hold room too.
+    ...held.map((time) => ({
+      iso: time.scheduledAtIso,
+      mins: time.durationMins,
+    })),
+  ]
+  for (const job of holding) {
+    const start = at(job.iso)
     if (Number.isNaN(start)) continue
     if (istDateKey(start) === day) startingThatDay++
     const from = (start - dayStart) / 60_000
-    const to = from + jobDurationMins(booking)
+    const to = from + job.mins
     for (
       let m = Math.max(0, Math.floor(from));
       m < Math.min(DAY_MINS, Math.ceil(to));
@@ -579,10 +630,12 @@ export function freeGaps(input: {
   hours: DayHours
   fromMin: number
   room: GarageRoom
+  /** 0088: own jobs booked from an enquiry, holding their Detlio slot. */
+  held?: readonly HeldTime[]
 }): Gap[][] {
   const { lanes, hours } = input
   const gaps: Gap[][] = lanes.map(() => [])
-  const left = roomByMinute(input.bookings, input.day, input.room)
+  const left = roomByMinute(input.bookings, input.day, input.room, input.held)
   if (!left) return gaps
   const open = Math.max(0, hours.openMin, input.fromMin)
   const close = Math.min(DAY_MINS, hours.closeMin)

@@ -617,6 +617,20 @@
       "when": 1790080589752,
       "tag": "0087_own_link_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1790080589753,
+      "tag": "0088_enquiries",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1790080589754,
+      "tag": "0089_enquiry_channels",
+      "breakpoints": true
     }
   ]
 }

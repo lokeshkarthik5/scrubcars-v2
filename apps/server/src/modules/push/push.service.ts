@@ -47,7 +47,13 @@ import type {
 const log = logger.child({ module: 'push' })
 
 /** Who a notification is for. A future native-app sender takes the same. */
-export type PushRecipient = { audience: 'customer'; userId: string } | { audience: 'garage'; vendorId: string }
+/**
+ * Who a message is for. A garage message goes to every seat's devices, or,
+ * with `userId` (an enquiry given to one person, 0088), to that seat's only.
+ */
+export type PushRecipient =
+  | { audience: 'customer'; userId: string }
+  | { audience: 'garage'; vendorId: string; userId?: string }
 
 /** A message, or a loader for one when facts still need reading (after the response). */
 export type PushMessageSource = PushMessage | (() => Promise<PushMessage | null>)
@@ -135,7 +141,7 @@ function logDelivery(
 
 /** The devices a recipient's message goes to (a customer's, filtered by their switches). */
 async function targetsFor(recipient: PushRecipient, message: PushMessage) {
-  if (recipient.audience === 'garage') return pushRepository.listGarageSubscriptions(recipient.vendorId)
+  if (recipient.audience === 'garage') return pushRepository.listGarageSubscriptions(recipient.vendorId, recipient.userId)
   const rows = await pushRepository.listCustomerSubscriptions(recipient.userId)
   return rows.filter((row) => customerWants(message.category, row))
 }
@@ -153,7 +159,7 @@ async function deliverToBrowsers(recipient: PushRecipient, message: PushMessage)
 
 /** The phones a recipient's message goes to, on the same terms as the browsers. */
 async function deviceTargetsFor(recipient: PushRecipient, message: PushMessage) {
-  if (recipient.audience === 'garage') return pushRepository.listGarageDevices(recipient.vendorId)
+  if (recipient.audience === 'garage') return pushRepository.listGarageDevices(recipient.vendorId, recipient.userId)
   const rows = await pushRepository.listCustomerDevices(recipient.userId)
   return rows.filter((row) => customerWants(message.category, row))
 }

@@ -20,6 +20,7 @@ import { paise, rupees, splitCheckout } from '../../lib/gift-credit.js'
 import { isFreeWashCheckout } from '../../lib/area-signups.js'
 import { isNoFeeInspectionCheckout } from '../../lib/pricing.js'
 import { checkoutFee, verifyOwnLink, type CheckoutFee } from '../../lib/own-link.js'
+import { channelHooks } from '../enquiry-channels/enquiry-channels.hooks.js'
 import { bookingIntentsRepository } from './booking-intents.repository.js'
 import type { ConsumeIntentResult } from './booking-intents.repository.js'
 import type { CreateBookingIntentInput } from './booking-intents.validation.js'
@@ -437,6 +438,10 @@ async function handleConsumeResult(
       // The funnel's last step, recorded here rather than by the app, whose
       // tab may be gone by now. After the response; never fails this.
       analyticsService.bookingPaid(result.bookingId)
+      // Paid through an enquiry's pay link (0089): the enquiry is booked,
+      // and its confirmation goes on Instagram or WhatsApp. After the
+      // response; never fails this.
+      channelHooks.paidBooking(result.bookingId)
       return { bookingId: result.bookingId, created: true }
 
     case 'already':

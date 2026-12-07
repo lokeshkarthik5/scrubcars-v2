@@ -137,6 +137,16 @@ formal literary Tamil, not machine-literal.
 | Bring in (import a paper book or Excel) | கொண்டுவரவும் |
 | Number plate | நம்பர் பிளேட் |
 | Day off | லீவு |
+| Enquiry / Enquiries (someone who asked, not booked yet) | என்கொயரி / என்கொயரிகள் |
+| Follow up / Follow-up | ஃபாலோ-அப் |
+| Pay link (an enquiry's Detlio checkout link) | பே லிங்க் |
+| Lost (an enquiry that didn't book) | இழந்தது |
+| Connect / Connected / Reconnect (Instagram, WhatsApp) | இணைக்கவும் / இணைக்கப்பட்டது / மீண்டும் இணைக்கவும் |
+| Disconnect | துண்டிக்கவும் |
+| Reply (to a customer's message) | பதில்; the action is பதில் அனுப்பவும் |
+| Message / DM / Comment | மெசேஜ் / DM / கமெண்ட் |
+| Automatic replies | தானியங்கி பதில்கள் |
+| WhatsApp template | WhatsApp டெம்ப்ளேட் |
 
 Add a row when a word starts recurring across screens, and use the row's Tamil
 everywhere it appears. The same English in two `ta/*.ts` files must have the
