@@ -11,6 +11,7 @@ import { coarse, useLocationStore, type ActiveLocation } from '@repo/core/stores
 import type { Booking } from '@repo/core/types'
 import { formatDuration } from '@repo/core/utils'
 import { fill, useT } from '@repo/core/i18n'
+import { addressWithCity } from '@repo/core/address-line'
 
 // Loaded when the sheet opens, not with the booking page: see the module.
 const BookingDirectionsMap = dynamic(() => import('./booking-directions-map'), {
@@ -144,7 +145,7 @@ function DirectionsContent({ booking, onClose }: { booking: Booking; onClose: ()
   const travel = useTravelTime(here ? coarse(here) : null, garagePoint)
 
   const fullAddress = garage?.address
-    ? [garage.address, garage.city].filter(Boolean).join(', ')
+    ? addressWithCity(garage.address, garage.city)
     : undefined
   // The city alone is not a destination: without a street address there is
   // no text fallback, only the pin.
