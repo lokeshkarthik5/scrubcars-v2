@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { ApiError } from '@repo/core/api/client'
 import { useFinishConnect } from '@repo/core/api/hooks/use-enquiry-channels'
 import {
@@ -11,10 +11,21 @@ import {
   type ConnectReturnState,
 } from '@repo/core/enquiry-channels'
 
+const CONNECT_RETURN_KEYS = ['ig', 'wa', 'error', 'pending'] as const
+
+/** The address with Meta's return taken off, so a reload cannot finish it again. */
+function addressWithoutConnectReturn(href: string): string {
+  const url = new URL(href)
+  for (const key of CONNECT_RETURN_KEYS) url.searchParams.delete(key)
+  const query = url.searchParams.toString()
+  return `${url.pathname}${query ? `?${query}` : ''}${url.hash}`
+}
+
 /**
  * Coming back to /book/enquiries/connect from Meta's login: the one place
- * the web reads `?ig=finish&pending=` and `?error=` (readConnectReturn), then
- * takes them off the address at once, so a reload never sends the id again.
+ * the web reads `?ig=finish&pending=`, `?wa=finish&pending=` and `?error=`
+ * (readConnectReturn), then takes them off the address at once, so a reload
+ * never sends the id again.
  *
  * Meta's login connects nothing by itself (the B1 security fix): the
  * signed-in owner's screen finishes it here (POST
@@ -31,7 +42,6 @@ export function useConnectReturn(): {
   dismiss: () => void
 } {
   const params = useSearchParams()
-  const router = useRouter()
   const finish = useFinishConnect()
   const read = useRef(false)
   // Read once, as the page opens.
@@ -49,7 +59,14 @@ export function useConnectReturn(): {
     read.current = true
     const back = state
     if (!back) return
-    router.replace('/book/enquiries/connect')
+    // router.replace to this same path leaves the return query in place
+    // (Next treats the page as already open), so a reload would send the
+    // pending id again. Take it off the current history entry directly.
+    window.history.replaceState(
+      window.history.state,
+      '',
+      addressWithoutConnectReturn(window.location.href)
+    )
     if (back.kind === 'finish') {
       finish.mutate(
         { channel: back.channel, pending: back.pending },
@@ -66,7 +83,7 @@ export function useConnectReturn(): {
         }
       )
     }
-  }, [state, router, finish])
+  }, [state, finish])
 
   return {
     state,

@@ -10,6 +10,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test'
 
 const { env } = await import('../../lib/env.js')
+const { ringRange } = await import('../../lib/booking-ring.js')
 const { fakePushOutbox } = await import('../../lib/web-push.js')
 const { fakeDeviceOutbox } = await import('../../lib/expo-push.js')
 const { pushRepository } = await import('./push.repository.js')
@@ -383,9 +384,11 @@ describe('the new-booking re-ring (lib/booking-ring.ts)', () => {
       }),
     ])
     expect(fakeDeviceOutbox[0].body).toContain('accept within 12 min')
-    // Asked only for deadlines in the next 30 minutes (the answer window).
-    expect(ranges[0].from).toEqual(NOW)
-    expect(ranges[0].to).toEqual(new Date(NOW.getTime() + 30 * MIN))
+    // Deadlines only as far ahead as the garage's answer window (15 min unless
+    // GARAGE_RESPONSE_MINUTES says otherwise, and never more than 30).
+    const range = ringRange(NOW, env.garageResponseMinutes)
+    expect(ranges[0].from).toEqual(range.from)
+    expect(ranges[0].to).toEqual(range.to)
   })
 
   test('it goes to the New bookings channel with the ring sound on a phone that has it, default on an older app', async () => {
