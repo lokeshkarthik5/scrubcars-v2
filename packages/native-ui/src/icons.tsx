@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { useColors, useFinish } from './theme';
@@ -34,25 +35,29 @@ function icon(nodes: Node[], filled = false) {
   return function Icon({ size = 24, stroke = 2, color, line, metal }: IconProps) {
     const fallback = useColors().textPrimary;
     const { on: finish } = useFinish();
-    const tint = metal ? 'url(#icon-metal)' : (color ?? fallback);
+    // One id per icon. A shared id leaves every brushed-metal icon blank on iOS.
+    const gradId = `icon-metal-${useId().replace(/:/g, '')}`;
+    const tint = metal ? `url(#${gradId})` : (color ?? fallback);
     // The drawing is 24 units across, so a line of `line` points is line × 24 / size units.
     const width = finish || line !== undefined ? ((line ?? ICON_LINE) * 24) / size : stroke;
+    // The stroke has to sit on each shape. A release iOS build does not inherit it from the
+    // Svg, so the lines paint nothing and the icon is blank.
     const paint = filled
       ? { fill: tint }
       : {
-          fill: 'none',
+          fill: 'none' as const,
           stroke: tint,
           strokeWidth: width,
           strokeLinecap: 'round' as const,
           strokeLinejoin: 'round' as const,
         };
     return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" {...paint}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
         {metal ? (
           // In the icon's own 24-unit grid, not each path's box: a straight line's box has no
           // height, and a box-sized gradient would paint nothing on it.
           <Defs>
-            <LinearGradient id="icon-metal" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="24">
+            <LinearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="24">
               <Stop offset="0" stopColor="#FFFFFF" />
               <Stop offset="0.55" stopColor="#D9D9DE" />
               <Stop offset="1" stopColor="#9C9CA6" />
@@ -60,9 +65,9 @@ function icon(nodes: Node[], filled = false) {
           </Defs>
         ) : null}
         {nodes.map((node, index) => {
-          if (node[0] === 'path') return <Path key={index} {...node[1]} />;
-          if (node[0] === 'circle') return <Circle key={index} {...node[1]} />;
-          return <Rect key={index} {...node[1]} />;
+          if (node[0] === 'path') return <Path key={index} {...paint} {...node[1]} />;
+          if (node[0] === 'circle') return <Circle key={index} {...paint} {...node[1]} />;
+          return <Rect key={index} {...paint} {...node[1]} />;
         })}
       </Svg>
     );

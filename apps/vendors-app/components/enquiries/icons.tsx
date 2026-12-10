@@ -11,10 +11,17 @@ import { useColors } from '@repo/native-ui/theme';
 function draw(paths: string[]) {
   return function Icon({ size = 24, stroke = 2, color }: IconProps) {
     const fallback = useColors().textPrimary;
+    const paint = {
+      fill: 'none' as const,
+      stroke: color ?? fallback,
+      strokeWidth: stroke,
+      strokeLinecap: 'round' as const,
+      strokeLinejoin: 'round' as const,
+    };
     return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? fallback} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+      <Svg width={size} height={size} viewBox="0 0 24 24">
         {paths.map((d, index) => (
-          <Path key={index} d={d} />
+          <Path key={index} d={d} {...paint} />
         ))}
       </Svg>
     );

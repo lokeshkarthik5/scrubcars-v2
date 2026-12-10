@@ -300,8 +300,8 @@ function CodeJoin({ joined, length }: { joined: boolean; length: number }) {
         ]}
       >
         <LinearGradient colors={['#383840', '#1D1D23']} style={[StyleSheet.absoluteFill, codeStyles.tickFace]} />
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M5 12.5l4.2 4.2L19 7" />
+        <Svg width={22} height={22} viewBox="0 0 24 24">
+          <Path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       </Animated.View>
     </View>

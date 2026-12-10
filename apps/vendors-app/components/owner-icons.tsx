@@ -23,9 +23,9 @@ function draw(paths: string[], filled = false) {
           strokeLinejoin: 'round' as const,
         };
     return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" {...paint}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
         {paths.map((d, index) => (
-          <Path key={index} d={d} />
+          <Path key={index} d={d} {...paint} />
         ))}
       </Svg>
     );

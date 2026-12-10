@@ -14,9 +14,9 @@ import { CARD, CHIP_ICON_PATHS, CONFETTI, INKS, LOOKS, PHOTO, RIBBON, SPARKS, TI
 
 export function ChipGlyph({ icon, size, colour }: { icon: ChipIcon; size: number; colour: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={colour} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       {CHIP_ICON_PATHS[icon].map((d) => (
-        <Path key={d} d={d} />
+        <Path key={d} d={d} fill="none" stroke={colour} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       ))}
     </Svg>
   );
