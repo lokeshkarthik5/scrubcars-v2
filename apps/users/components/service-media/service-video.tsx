@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import {
   IconMaximize,
@@ -14,13 +14,12 @@ import type { ServiceMedia } from '@repo/core/types'
 import { useT } from '@repo/core/i18n'
 
 /**
- * A garage's service video in the details sheet: the poster first, and
- * nothing downloaded until the customer taps Play (no autoplay,
- * preload="none") — on a phone plan, a minute of video is not something to
- * spend for them.
+ * A garage's service video in the details sheet. It starts when the sheet
+ * opens. Browsers refuse sound until a tap, so a blocked start is retried
+ * muted and the sound button turns it on. The poster stays until the first
+ * frame. Controls: progress, pause, sound, full screen.
  *
- * The file is an H.264 MP4 on R2. Controls per the approved design:
- * progress, pause, sound, full screen.
+ * The file is an H.264 MP4 on R2.
  */
 export function ServiceVideo({
   video,
@@ -37,14 +36,46 @@ export function ServiceVideo({
   const [started, setStarted] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [needsTap, setNeedsTap] = useState(false)
   const [time, setTime] = useState(0)
   const [failed, setFailed] = useState(false)
   const duration = video.durationSecs ?? 0
 
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let stopped = false
+    setNeedsTap(false)
+    setFailed(false)
+    setStarted(false)
+    setPlaying(false)
+    el.src = video.url
+    const go = async () => {
+      try {
+        await el.play()
+      } catch {
+        if (stopped) return
+        // A browser that blocks sound still plays a muted clip.
+        el.muted = true
+        setMuted(true)
+        try {
+          await el.play()
+        } catch {
+          if (!stopped) setNeedsTap(true)
+        }
+      }
+    }
+    void go()
+    return () => {
+      stopped = true
+      el.pause()
+    }
+  }, [video.url])
+
   const start = async () => {
     const el = ref.current
     if (!el) return
-    setStarted(true)
+    setNeedsTap(false)
     try {
       if (!el.src) el.src = video.url
       await el.play()
@@ -80,20 +111,22 @@ export function ServiceVideo({
       <video
         ref={ref}
         poster={video.posterUrl ?? undefined}
-        preload="none"
         playsInline
         muted={muted}
         aria-label={t('Video of {serviceName}', { serviceName })}
         className="absolute inset-0 size-full object-cover"
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setStarted(true)
+          setPlaying(true)
+          setNeedsTap(false)
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onError={() => setFailed(true)}
       />
-      {/* The poster as an image too, until playback starts: the <video>
-          poster attribute is not shown everywhere with preload="none". */}
-      {!started && video.posterUrl && (
+      {/* The poster as an image until the first frame is actually playing. */}
+      {!playing && video.posterUrl && (
         <Image
           src={video.posterUrl}
           alt=""
@@ -106,7 +139,7 @@ export function ServiceVideo({
 
       <div className="absolute left-2.5 top-2.5 z-10">{tag}</div>
 
-      {!started || !playing ? (
+      {needsTap && !playing ? (
         <button
           type="button"
           onClick={toggle}
@@ -117,7 +150,7 @@ export function ServiceVideo({
             <IconPlayerPlayFilled size={22} aria-hidden="true" />
           </span>
         </button>
-      ) : (
+      ) : playing ? (
         // While playing, a tap anywhere pauses, as on every phone player.
         <button
           type="button"
@@ -125,7 +158,7 @@ export function ServiceVideo({
           aria-label={t('Pause video')}
           className="absolute inset-0 z-[5] focus-visible:outline-none"
         />
-      )}
+      ) : null}
 
       {!started && duration > 0 && (
         <span className="absolute bottom-2.5 right-2.5 z-10 rounded-[8px] bg-black/70 px-2 py-1 text-t4 font-medium text-white">

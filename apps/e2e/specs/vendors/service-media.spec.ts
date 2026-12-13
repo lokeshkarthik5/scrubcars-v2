@@ -107,7 +107,11 @@ test.describe('service photos and video', () => {
     await expect(again.getByText('0:45').first()).toBeVisible()
     await again.getByRole('button', { name: `View details for ${name}` }).click()
     const sheet = again.getByRole('dialog', { name: `${name} details` })
-    await expect(sheet.getByRole('button', { name: `Play video of ${name}` })).toBeVisible()
+    const clip = sheet.locator('video')
+    await expect(clip).toBeVisible()
+    await expect
+      .poll(async () => clip.evaluate((el: HTMLVideoElement) => !el.paused && !el.ended))
+      .toBe(true)
     await expect(sheet.getByText('0:45')).toBeVisible()
     await again.close()
 

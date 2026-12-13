@@ -29,8 +29,8 @@ function MediaTag({ garageName }: { garageName: string }) {
 }
 
 /**
- * The top of a service's details sheet: its video (16:9, poster first, plays
- * on tap) or, without one, its first photo at the same size; then the rest of
+ * The top of a service's details sheet: its video (16:9, starts on its own)
+ * or, without one, its first photo at the same size; then the rest of
  * its photos as thumbnails. Any photo opens full screen. Nothing at all for a
  * service without the garage's own photos or video (AI pictures never count):
  * the sheet then leads with the category icon and what's included instead
