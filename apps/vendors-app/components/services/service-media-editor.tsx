@@ -4,7 +4,6 @@ import type { ServiceMedia } from '@repo/core/types';
 import * as Device from 'expo-device';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
-import { clearCache } from 'react-native-compressor';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { ScButton } from '@repo/native-ui/button';
@@ -24,7 +23,7 @@ import {
   replacingVideo,
   type VideoWork,
 } from '@/lib/service-media-rules';
-import { prepareServiceVideo } from '@/lib/video-prepare';
+import { discardMadeFile, prepareServiceVideo } from '@/lib/video-prepare';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
 import { Num } from './figures';
@@ -164,8 +163,9 @@ export function ServiceMediaEditor({
       setVideo({ step: 'idle' });
       fail(err, t('The video did not upload. Try again.'));
     } finally {
-      discardCached([asset.uri, preparedUri, posterUri]);
-      void clearCache().catch(() => undefined);
+      discardCached([asset.uri]);
+      if (preparedUri !== asset.uri) discardMadeFile(preparedUri);
+      discardMadeFile(posterUri);
     }
   };
 

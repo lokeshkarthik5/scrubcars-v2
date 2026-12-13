@@ -85,10 +85,13 @@ async function uploadVideo(
     body: JSON.stringify({
       videoSizeBytes: input.video.size,
       posterSizeBytes: input.poster.size,
+      consent: true,
     }),
   })
-  await putWithProgress(urls.video.uploadUrl, input.video, 'video/mp4', onProgress)
+  // The poster is small. It goes first so its link is used while it is fresh;
+  // the MP4, which can take the rest of the link's life, follows.
   await putToR2(urls.poster.uploadUrl, input.poster, 'image/jpeg')
+  await putWithProgress(urls.video.uploadUrl, input.video, 'video/mp4', onProgress)
   return apiClient<ServiceMedia[]>(`${root}/videos`, {
     method: 'POST',
     body: JSON.stringify({

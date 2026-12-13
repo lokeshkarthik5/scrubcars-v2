@@ -62,7 +62,8 @@ objects **1 day** after upload.
 ## Privacy
 
 Every upload needs the tick "No number plates or faces can be read, or the
-owner agreed". The API refuses an upload without it (`MEDIA_CONSENT_REQUIRED`)
+owner agreed". The API refuses an upload without it (`MEDIA_CONSENT_REQUIRED`),
+including the video's upload links, so nothing is written to the bucket first,
 and stores when it was given. AI pictures are never shown to customers: the
 API leaves them out of every customer response, and a service without the
 garage's own photos shows its category icon instead. Admin still sees them,

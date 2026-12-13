@@ -38,8 +38,9 @@ export const getServiceMedia = (serviceId: string, mediaId: string) =>
   apiClient<ServiceMedia>(`/vendors/me/services/${serviceId}/media/${mediaId}`);
 
 /**
- * PUT the prepared MP4 and poster, then register the video. Progress is the
- * MP4's upload, a fraction from 0 to 1. The poster is small and follows it.
+ * PUT the prepared poster and MP4, then register the video. The poster goes
+ * first, while its link is fresh; progress is the MP4's upload, a fraction
+ * from 0 to 1.
  */
 export async function uploadServiceVideo(
   serviceId: string,
@@ -50,8 +51,19 @@ export async function uploadServiceVideo(
 ): Promise<ServiceMedia[]> {
   const urls = await apiClient<VideoUploadUrls>(`/vendors/me/services/${serviceId}/videos/upload-url`, {
     method: 'POST',
-    body: JSON.stringify({ videoSizeBytes: video.size, posterSizeBytes: poster.byteLength }),
+    body: JSON.stringify({
+      videoSizeBytes: video.size,
+      posterSizeBytes: poster.byteLength,
+      consent: true,
+    }),
   });
+  const posterPut = await fetch(urls.poster.uploadUrl, {
+    method: 'PUT',
+    body: poster as unknown as BodyInit,
+    headers: { 'Content-Type': 'image/jpeg' },
+  });
+  if (!posterPut.ok) throw new Error(t('The video did not finish uploading. Try again.'));
+
   const file = new File(video.uri);
   let res;
   try {
@@ -67,13 +79,6 @@ export async function uploadServiceVideo(
     throw new Error(t('The video did not finish uploading. Try again.'));
   }
   if (res.status < 200 || res.status >= 300) throw new Error(t('The video did not finish uploading. Try again.'));
-
-  const posterPut = await fetch(urls.poster.uploadUrl, {
-    method: 'PUT',
-    body: poster as unknown as BodyInit,
-    headers: { 'Content-Type': 'image/jpeg' },
-  });
-  if (!posterPut.ok) throw new Error(t('The video did not finish uploading. Try again.'));
 
   return apiClient<ServiceMedia[]>(`/vendors/me/services/${serviceId}/videos`, {
     method: 'POST',

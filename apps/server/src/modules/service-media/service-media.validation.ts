@@ -24,6 +24,11 @@ export const videoUploadUrlSchema = z.object({
   posterSizeBytes: z.number().int().positive().max(MAX_POSTER_BYTES, {
     message: 'The poster can be up to 2 MB',
   }),
+  /**
+   * The same tick as registration. The links are refused without it, so the
+   * files never land in the public bucket first.
+   */
+  consent,
 })
 
 export const addVideoSchema = z.object({

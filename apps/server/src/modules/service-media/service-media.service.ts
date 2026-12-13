@@ -212,12 +212,16 @@ export const serviceMediaService = {
   // ─── Video ─────────────────────────────────────────────────────────────────
 
   /**
-   * Two upload links: the MP4 and its JPEG poster. Nothing is saved yet, so
-   * an upload that never finishes leaves the video the service already has.
-   * The exact sizes are signed into the PUTs.
+   * Two upload links: the MP4 and its JPEG poster. The privacy tick is
+   * required here, before either file can be written. Nothing is saved yet,
+   * so an upload that never finishes leaves the video the service already
+   * has. The exact sizes are signed into the PUTs. Both links start their
+   * clock together; the clients upload the poster first so a long MP4 cannot
+   * run the poster's link out before it is used.
    */
   async createVideoUploadUrls(actor: MediaActor, serviceId: string, input: VideoUploadUrlInput) {
     if (!isStorageConfigured()) throw notFound()
+    requireConsent(input.consent)
     const service = await resolveService(actor, serviceId)
     const [video, poster] = await Promise.all([
       createPresignedServiceFile(service.vendorId, service.id, 'video/mp4', input.videoSizeBytes),

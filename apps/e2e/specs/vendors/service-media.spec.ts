@@ -164,6 +164,16 @@ test.describe('service photos and video', () => {
     const owner = await loginViaApi(STAFF.mediaOwner.phone, 'vendor')
     const headers = { 'x-vendor-id': VENDORS.media.id }
     try {
+      const links = await owner.post(
+        `/api/v1/vendors/me/services/${SERVICES.mediaRefused.id}/videos/upload-url`,
+        {
+          headers,
+          data: { videoSizeBytes: 1000, posterSizeBytes: 1000 },
+        }
+      )
+      expect(links.status()).toBe(400)
+      expect(await links.json()).toMatchObject({ success: false, code: 'MEDIA_CONSENT_REQUIRED' })
+
       const video = await owner.post(
         `/api/v1/vendors/me/services/${SERVICES.mediaRefused.id}/videos`,
         {

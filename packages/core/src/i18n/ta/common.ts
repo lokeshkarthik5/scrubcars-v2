@@ -371,7 +371,7 @@ export const common: Readonly<Record<string, string>> = {
   "This video is in a format this browser can't play. Save it as an MP4 and upload it again.":
     'இந்த உலாவியால் இந்த வீடியோ வடிவத்தை இயக்க முடியாது. அதை MP4-ஆகச் சேமித்து மீண்டும் அப்லோட் செய்யுங்கள்.',
   'The video did not finish uploading. Try again.':
-    'வீடியோ அப்லோட் முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+    'வீடியோ அப்லோட் முழுமையாகவில்லை. மீண்டும் முயற்சிக்கவும்.',
   'The video did not upload. Try again.':
     'வீடியோ அப்லோட் ஆகவில்லை. மீண்டும் முயற்சிக்கவும்.',
   'That did not go. Try again.': 'அது நடக்கவில்லை. மீண்டும் முயற்சிக்கவும்.',

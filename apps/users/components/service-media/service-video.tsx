@@ -15,9 +15,10 @@ import { useT } from '@repo/core/i18n'
 
 /**
  * A garage's service video in the details sheet. It starts when the sheet
- * opens. Browsers refuse sound until a tap, so a blocked start is retried
- * muted and the sound button turns it on. The poster stays until the first
- * frame. Controls: progress, pause, sound, full screen.
+ * opens. Browsers refuse sound until a tap, so a start blocked for that
+ * reason is retried muted and the sound button turns it on. A pause while
+ * the file is still buffering is left paused. The poster stays until the
+ * first frame. Controls: progress, pause, sound, full screen.
  *
  * The file is an H.264 MP4 on R2.
  */
@@ -53,15 +54,19 @@ export function ServiceVideo({
     const go = async () => {
       try {
         await el.play()
-      } catch {
+      } catch (err) {
         if (stopped) return
-        // A browser that blocks sound still plays a muted clip.
+        // Only a browser that blocked sound is retried muted. Pausing while
+        // the file is still buffering rejects play() too, and that stays paused.
+        if (!(err instanceof DOMException) || err.name !== 'NotAllowedError') return
         el.muted = true
         setMuted(true)
         try {
           await el.play()
-        } catch {
-          if (!stopped) setNeedsTap(true)
+        } catch (err) {
+          if (stopped) return
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          setNeedsTap(true)
         }
       }
     }
@@ -117,6 +122,9 @@ export function ServiceVideo({
         className="absolute inset-0 size-full object-cover"
         onPlay={() => {
           setStarted(true)
+          setNeedsTap(false)
+        }}
+        onPlaying={() => {
           setPlaying(true)
           setNeedsTap(false)
         }}
