@@ -13,8 +13,9 @@ import type { BrowserContext, Page } from '@playwright/test'
  * test should fail loudly rather than open a real checkout.
  * Facebook is on the list because the customer app loads the Meta Pixel,
  * and clarity.ms because it loads Microsoft Clarity (both only after Allow);
- * a test must not depend on either being up. Cloudflare Stream and OpenAI are
- * faked by the API in tests and must never be reached from a page either.
+ * a test must not depend on either being up. Service videos stay on the
+ * suite's own bucket, and OpenAI is faked by the API; neither host below
+ * may be reached from a page.
  */
 const BLOCKED_HOSTS = [
   'checkout.razorpay.com',
@@ -27,8 +28,8 @@ const BLOCKED_HOSTS = [
   'connect.facebook.net',
   'www.facebook.com',
   'clarity.ms',
-  // Service videos and AI pictures are faked (STREAM_FAKE, AI_FAKE); a
-  // request to the real services means a fake did not take.
+  // Service videos live on the suite's own bucket. A call to Stream, or to
+  // OpenAI while AI pictures are faked (AI_FAKE), means the test left that path.
   'cloudflarestream.com',
   'videodelivery.net',
   'api.cloudflare.com',

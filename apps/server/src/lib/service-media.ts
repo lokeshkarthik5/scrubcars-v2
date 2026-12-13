@@ -1,17 +1,19 @@
 /**
  * The rules for a service's photos and video: how many, who may see what,
- * what a Cloudflare Stream answer means for the row, and how a Stream webhook
- * is proven to be Stream's. Pure and clock-free (the caller passes `now`), so
- * every rule is a one-line test; lib/stream.ts does the fetching and
- * modules/service-media the writing.
+ * and which storage key belongs to which service. Pure, so every rule is a
+ * one-line test; modules/service-media does the writing.
  *
  * Owner decisions (16 Oct 2026): up to 3 photos and one video of at most 60
  * seconds per service, added by the garage from its own app or by admin;
  * every upload carries the privacy tick. AI-made pictures are admin's
  * placeholders and never reach a customer (no-photo look, 0063): a service
  * without real media shows its category icon instead.
+ *
+ * A video is an H.264 MP4 and a JPEG poster in the public photo bucket, in
+ * the same folder as the service's photos. The phone re-encodes before the
+ * upload; the row is ready as soon as both files are registered. The live
+ * video stays until that register succeeds.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export type MediaKind = 'image' | 'video'
 export type MediaSource = 'upload' | 'ai'
@@ -21,31 +23,20 @@ export type VideoStatus = 'processing' | 'ready' | 'error'
 export const MAX_VIDEOS_PER_SERVICE = 1
 
 /**
- * The longest video a garage may add. Stream enforces it on the real file
- * (maxDurationSeconds on the upload); the apps check it first so nobody waits
- * for an upload that will be refused. Mirrored in packages/core/src/service-media.ts.
+ * The longest video a garage may add. The apps check the file first; the
+ * register call checks the length they send. Mirrored in
+ * packages/core/src/service-media.ts.
  */
 export const MAX_VIDEO_SECONDS = 60
 
 /**
- * Stream's basic (one POST) upload takes files up to 200 MB; anything larger
- * goes through a resumable tus upload instead.
+ * The largest MP4 accepted. A minute at 720p fits well under this; a raw
+ * phone recording is re-encoded before it is uploaded. Mirrored in core.
  */
-export const BASIC_UPLOAD_MAX_BYTES = 200 * 1024 * 1024
+export const MAX_VIDEO_BYTES = 40 * 1024 * 1024
 
-/**
- * The largest video file accepted at all. A minute of 4K from a recent phone
- * is around 400 MB, so this leaves room without letting a mistaken pick (a
- * whole film) start a multi-gigabyte upload.
- */
-export const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
-
-/**
- * How long a video may sit in 'processing' while Stream still says the upload
- * never arrived. Stream's own upload links expire after 30 minutes; past this
- * the garage's phone went away mid-upload and the slot should be theirs again.
- */
-export const ABANDONED_UPLOAD_MS = 2 * 60 * 60 * 1000
+/** The JPEG poster grabbed from the video, signed into its own upload. */
+export const MAX_POSTER_BYTES = 2 * 1024 * 1024
 
 /** The privacy tick's sentence, as the apps show it. */
 export const CONSENT_SENTENCE =
@@ -77,7 +68,7 @@ export type MediaRow = {
 export type PublicServiceMedia = {
   id: string
   kind: MediaKind
-  /** A photo's URL, or a video's HLS manifest. */
+  /** A photo's URL, or a video's MP4. */
   url: string
   /** A video's poster frame; null for a photo. */
   posterUrl: string | null
@@ -163,57 +154,34 @@ export function photosCountingAgainstLimit(
 }
 
 /**
- * Replacing a video never takes the old one away before the new one can
- * play. The garage's phone may lose signal mid-upload, the app may be
- * closed, or Stream may refuse the clip; until the new video is ready the
- * old one stays on the garage page, and if the new one fails or is removed
- * the old one simply carries on.
- *
- * So for a moment a service can hold two video rows: the ready one customers
- * see, and the one replacing it, not yet ready. Never more: these three rules,
- * applied under the service's media lock, keep it to that.
+ * Replacing a video never takes the old one away before the new file is
+ * saved. The upload happens first; the register call inserts the new row
+ * already ready and deletes the one it replaces in the same transaction. An
+ * upload that never finishes leaves the video the garage already had.
  */
 
 /**
- * Whether a video row leaves no room for a new upload. Without `replaces`
- * every video counts. With it, the row being replaced does not, and neither
- * does a ready video (the one a pending replacement is standing in for), so a
- * failed replacement can itself be replaced; a second upload in flight still
- * counts, so two replacements cannot run at once.
+ * Whether a video row leaves no room for a new one. The row being replaced
+ * does not count. Any other video does, so a service holds one.
  */
-export function videoCountsOnStart(
-  row: Pick<MediaRow, 'id' | 'kind' | 'videoStatus'>,
+export function videoCountsOnAdd(
+  row: Pick<MediaRow, 'id' | 'kind'>,
   replaces: string | undefined
 ): boolean {
   if (row.kind !== 'video') return false
-  if (!replaces) return true
-  return row.id !== replaces && row.videoStatus !== 'ready'
+  return row.id !== replaces
 }
 
 /**
- * The rows a new upload removes as it starts: only the video it replaces, and
- * only when that one is not ready (still processing, or failed), since
- * customers cannot see it anyway. A ready video waits for its replacement to
- * be ready (removedWhenVideoReady). AI samples wait too.
+ * The rows a new video removes as it is saved: the one it replaces, and any
+ * AI samples, which stand in only until there is real media. Photos stay.
  */
-export function removedOnVideoStart(
-  row: Pick<MediaRow, 'id' | 'kind' | 'videoStatus'>,
+export function removedOnVideoAdd(
+  row: Pick<MediaRow, 'id' | 'kind' | 'source'>,
   replaces: string | undefined
 ): boolean {
-  return row.kind === 'video' && row.id === replaces && row.videoStatus !== 'ready'
-}
-
-/**
- * The rows a video removes the moment it becomes ready: the earlier video it
- * replaces (the only other video a service can hold then) and any AI samples,
- * which stand in only until there is real media.
- */
-export function removedWhenVideoReady(
-  row: Pick<MediaRow, 'id' | 'kind' | 'source'>,
-  readyId: string
-): boolean {
-  if (row.id === readyId) return false
-  return row.kind === 'video' || row.source === 'ai'
+  if (row.kind === 'image' && row.source === 'ai') return true
+  return row.kind === 'video' && row.id === replaces
 }
 
 /**
@@ -235,146 +203,12 @@ export function formatClipLength(totalSecs: number): string {
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
 }
 
-// ─── Cloudflare Stream ───────────────────────────────────────────────────────
-
-/** A Stream video uid: 32 hex characters. */
-export function isStreamUid(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)
-}
-
-/** The parts of Stream's video object (API reads and webhooks) used here. */
-export type StreamVideo = {
-  uid?: string
-  readyToStream?: boolean
-  duration?: number
-  status?: {
-    state?: string
-    errorReasonCode?: string
-    errorReasonText?: string
-  }
-}
-
-/** What a Stream answer means for the row. Null: nothing has changed yet. */
-export type VideoUpdate =
-  | { videoStatus: 'ready'; durationSecs: number }
-  | { videoStatus: 'error'; videoError: string }
-
 export const VIDEO_TOO_LONG_MESSAGE =
   'Longer than 60 seconds — trim it on the phone and upload again'
-const VIDEO_UNREADABLE_MESSAGE =
-  'This file could not be read as a video — try another file'
-const VIDEO_FAILED_MESSAGE =
-  'This video could not be processed — try uploading it again'
-export const VIDEO_ABANDONED_MESSAGE =
-  'The upload did not finish — try uploading it again'
 
-/**
- * A failed video's reason, in words for the garage. Stream's own text is
- * written for developers and never shown.
- */
-export function streamErrorMessage(code: string | undefined): string {
-  switch (code) {
-    case 'ERR_DURATION_EXCEED_CONSTRAINT':
-      return VIDEO_TOO_LONG_MESSAGE
-    case 'ERR_MALFORMED_VIDEO':
-    case 'ERR_UNKNOWN_INPUT_FORMAT':
-    case 'ERR_NON_VIDEO':
-    case 'ERR_INVALID_SOURCE':
-      return VIDEO_UNREADABLE_MESSAGE
-    default:
-      return VIDEO_FAILED_MESSAGE
-  }
-}
-
-/**
- * Reads a Stream video object. Ready means Stream can play it everywhere
- * (`readyToStream`), not merely that encoding started. A ready video longer
- * than the limit is refused here too: Stream enforces maxDurationSeconds, so
- * this only matters if that ever stops being true.
- */
-export function videoUpdateFrom(video: StreamVideo): VideoUpdate | null {
-  if (video.status?.state === 'error') {
-    return { videoStatus: 'error', videoError: streamErrorMessage(video.status.errorReasonCode) }
-  }
-
-  if (video.readyToStream === true) {
-    const duration = typeof video.duration === 'number' && video.duration > 0 ? video.duration : 0
-    // Stream reports fractional seconds; a 60.4 s clip is a 60 s clip.
-    if (duration > MAX_VIDEO_SECONDS + 0.5) {
-      return { videoStatus: 'error', videoError: VIDEO_TOO_LONG_MESSAGE }
-    }
-    return { videoStatus: 'ready', durationSecs: Math.round(duration) }
-  }
-
-  return null
-}
-
-/**
- * Whether a video still waiting for its upload has been waiting too long:
- * Stream says nothing arrived (`pendingupload`) and the row is older than
- * ABANDONED_UPLOAD_MS.
- */
-export function uploadAbandoned(
-  state: string | undefined,
-  createdAt: Date,
-  now: number
-): boolean {
-  return state === 'pendingupload' && now - createdAt.getTime() > ABANDONED_UPLOAD_MS
-}
-
-/** Where Stream serves a video's poster frame and its adaptive (HLS) stream. */
-export function streamUrls(customerCode: string, uid: string) {
-  const base = `https://customer-${customerCode}.cloudflarestream.com/${uid}`
-  return {
-    posterUrl: `${base}/thumbnails/thumbnail.jpg?time=1s`,
-    hlsUrl: `${base}/manifest/video.m3u8`,
-  }
-}
-
-/** How far a webhook's signing time may be from our clock. */
-export const WEBHOOK_TOLERANCE_SECS = 5 * 60
-
-/**
- * Whether a Stream webhook really came from Stream.
- *
- * Stream signs each request with the account's webhook secret: the
- * Webhook-Signature header is `time=<unix seconds>,sig1=<hex>`, where sig1 is
- * HMAC-SHA256 of `<time>.<raw body>`. A signature on a body we did not
- * receive, or one signed too long ago to be anything but a replay, is refused.
- */
-export function verifyStreamSignature(input: {
-  header: string | undefined | null
-  rawBody: string
-  secret: string
-  nowSecs: number
-  toleranceSecs?: number
-}): boolean {
-  if (!input.header || !input.secret) return false
-
-  const parts = new Map<string, string>()
-  for (const part of input.header.split(',')) {
-    const at = part.indexOf('=')
-    if (at > 0) parts.set(part.slice(0, at).trim(), part.slice(at + 1).trim())
-  }
-
-  const time = parts.get('time')
-  const sig = parts.get('sig1')
-  if (!time || !sig || !/^\d+$/.test(time) || !/^[0-9a-f]{64}$/i.test(sig)) return false
-
-  const tolerance = input.toleranceSecs ?? WEBHOOK_TOLERANCE_SECS
-  if (Math.abs(input.nowSecs - Number(time)) > tolerance) return false
-
-  const expected = createHmac('sha256', input.secret)
-    .update(`${time}.${input.rawBody}`)
-    .digest('hex')
-
-  return timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(sig.toLowerCase(), 'hex'))
-}
-
-/** The header Stream would send for this body at this time. Tests and the fake use it. */
-export function signStreamWebhook(rawBody: string, secret: string, timeSecs: number): string {
-  const sig = createHmac('sha256', secret).update(`${timeSecs}.${rawBody}`).digest('hex')
-  return `time=${timeSecs},sig1=${sig}`
+/** 60.4 seconds counts as 60. The apps use the same slack. */
+export function isClipTooLong(durationSecs: number): boolean {
+  return durationSecs > MAX_VIDEO_SECONDS + 0.5
 }
 
 // ─── AI sample pictures ──────────────────────────────────────────────────────
@@ -434,4 +268,19 @@ export function isAiTempKeyFor(key: string, serviceId: string): boolean {
 export function isServicePhotoKey(key: string, vendorId: string, serviceId: string): boolean {
   const prefix = `vendors/${vendorId}/services/${serviceId}/`
   return key.startsWith(prefix) && /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(key.slice(prefix.length))
+}
+
+function isServiceFileKey(key: string, vendorId: string, serviceId: string, ext: string): boolean {
+  const prefix = `vendors/${vendorId}/services/${serviceId}/`
+  return key.startsWith(prefix) && new RegExp(`^[0-9a-f-]{36}\\.${ext}$`).test(key.slice(prefix.length))
+}
+
+/** An uploaded service video: an MP4 in that service's own folder. */
+export function isServiceVideoKey(key: string, vendorId: string, serviceId: string): boolean {
+  return isServiceFileKey(key, vendorId, serviceId, 'mp4')
+}
+
+/** The poster grabbed from that video: a JPEG in the same folder. */
+export function isServicePosterKey(key: string, vendorId: string, serviceId: string): boolean {
+  return isServiceFileKey(key, vendorId, serviceId, 'jpg')
 }

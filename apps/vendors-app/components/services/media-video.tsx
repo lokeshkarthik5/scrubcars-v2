@@ -198,7 +198,7 @@ export function VideoSlot({
     );
   }
 
-  // Processing: Stream has the file and is encoding it.
+  // An unfinished row left from before a video was saved as ready.
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={t('Video processing')} style={[tileStyles.tile, tileStyles.filled, styles.centre]}>
       <Ring fraction={null} />
@@ -280,16 +280,23 @@ export function VideoStatusLine({
   }
   if (work.step === 'uploading') {
     return (
-      <View style={styles.line}>
-        <IconVideo size={16} color={colors.textSecondary} />
-        <T size={13} color={colors.textSecondary}>
-          <T size={13} weight={600}>
-            {t('Uploading…')}
-          </T>{' '}
-          <T num size={13} color={colors.textSecondary}>
-            {percent(work.fraction)}%
+      <View style={styles.gap4}>
+        <View style={styles.line}>
+          <IconVideo size={16} color={colors.textSecondary} />
+          <T size={13} color={colors.textSecondary}>
+            <T size={13} weight={600}>
+              {t('Uploading…')}
+            </T>{' '}
+            <T num size={13} color={colors.textSecondary}>
+              {percent(work.fraction)}%
+            </T>
           </T>
-        </T>
+        </View>
+        {keepsEarlier ? (
+          <T size={12} lh={16} color={colors.textMuted}>
+            {t('Customers see the earlier video until the new one is ready.')}
+          </T>
+        ) : null}
       </View>
     );
   }

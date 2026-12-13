@@ -11,27 +11,17 @@ import {
   IconVideoPlus,
   IconX,
 } from '@tabler/icons-react'
-import {
-  uploadVideoFile,
-  type MediaApi,
-  type MediaConfig,
-} from '@repo/core/api/service-media'
+import { type MediaApi, type MediaConfig } from '@repo/core/api/service-media'
 import {
   CONSENT_TEXT,
   MAX_PHOTO_BYTES,
-  MAX_VIDEO_BYTES,
   PHOTO_TYPES,
-  VIDEO_TOO_LONG_MESSAGE,
   formatClipLength,
-  isClipTooLong,
-  readVideoDuration,
+  prepareServiceVideo,
 } from '@repo/core/service-media'
 import type { ServiceMedia } from '@repo/core/types'
 import { cn } from '@repo/core/utils'
 import { fill, msg, useT } from '@repo/core/i18n'
-
-/** How often a processing video is checked while the block is open. */
-const POLL_MS = 4000
 
 const TILE =
   'relative aspect-square w-full overflow-hidden rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-primary/70'
@@ -41,18 +31,6 @@ const EMPTY_TILE = cn(
   'transition-colors hover:border-text-secondary hover:text-text-primary',
   'disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-secondary'
 )
-
-/**
- * The list after a polled video settles, as the server left it: a video that
- * is now ready has taken the place of the earlier one it replaced and of any
- * AI samples (removedWhenVideoReady on the server); a failed one changes
- * nothing else.
- */
-function settledList(media: readonly ServiceMedia[], fresh: ServiceMedia): ServiceMedia[] {
-  const next = media.map((item) => (item.id === fresh.id ? fresh : item))
-  if (fresh.videoStatus !== 'ready') return next
-  return next.filter((item) => item.id === fresh.id || (item.kind !== 'video' && item.source !== 'ai'))
-}
 
 /** A video's moment-to-moment state on this screen, beyond what the row says. */
 type VideoWork =
@@ -68,11 +46,11 @@ type VideoWork =
  *
  * The privacy tick comes first and every add stays disabled until it is
  * ticked; the server refuses an upload without it too. Up to the configured
- * number of photos and, when Stream is set up, one video of at most 60
- * seconds — checked on the phone before anything is uploaded, so a long clip
- * costs nobody a wait. A video then shows its progress, "Processing…" while
- * Stream encodes it (polled every few seconds as a backstop to the webhook),
- * and either Ready with Replace / Remove or a plain error.
+ * number of photos and, when storage is set up, one video of at most 60
+ * seconds. The browser must already be able to play it as an MP4; a frame
+ * from it is the poster. The upload shows its progress, then Ready with
+ * Replace / Remove. The video already on the page stays until the new one
+ * is saved.
  *
  * `extra` sits under the hint: admin's "Make a picture with AI".
  */
@@ -101,49 +79,20 @@ export function ServiceMediaEditor({
   const [error, setError] = useState<string | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
-  // The latest list, for the poll and the upload, which outlive a render.
+  // The latest list, for an upload that outlives the render it started in.
   const mediaRef = useRef(media)
   useEffect(() => {
     mediaRef.current = media
   }, [media])
-  // Callers pass an inline arrow, so `onMediaChange` is a new function every
-  // render. Kept in a ref (written in an effect, never during render) so the
-  // poll below is not restarted by every parent update: a screen re-rendering
-  // faster than POLL_MS (someone typing in a form) would otherwise never let
-  // it fire.
-  const onMediaChangeRef = useRef(onMediaChange)
-  useEffect(() => {
-    onMediaChangeRef.current = onMediaChange
-  }, [onMediaChange])
 
   const maxPhotos = config?.maxPhotos ?? 3
   const videoOn = config?.video === true
   const photos = media.filter((item) => item.kind === 'image')
-  // While a replacement uploads and processes, the earlier video stays ready
-  // on the garage page; the slot shows the replacement's progress.
+  // A replacement uploads beside the video customers already see. The slot
+  // shows the upload; the saved video stays until the new one is registered.
   const liveVideo = media.find((item) => item.kind === 'video' && item.videoStatus === 'ready')
   const pendingVideo = media.find((item) => item.kind === 'video' && item.videoStatus !== 'ready')
   const currentVideo = pendingVideo ?? liveVideo ?? null
-  const processingId =
-    currentVideo?.videoStatus === 'processing' && video.step !== 'uploading'
-      ? currentVideo.id
-      : null
-
-  // Poll a processing video until Stream has an answer.
-  useEffect(() => {
-    if (!processingId) return
-    const timer = window.setInterval(async () => {
-      try {
-        const fresh = await api.getMedia(serviceId, processingId)
-        if (fresh.videoStatus !== 'processing') {
-          onMediaChangeRef.current(settledList(mediaRef.current, fresh))
-        }
-      } catch {
-        // A missed poll is retried on the next tick.
-      }
-    }, POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [api, serviceId, processingId])
 
   const fail = (err: unknown, fallback: string) =>
     setError(err instanceof Error && err.message ? err.message : fallback)
@@ -178,55 +127,36 @@ export function ServiceMediaEditor({
     if (!file) return
     setError(null)
 
-    if (!file.type.startsWith('video/')) {
+    if (file.type && !file.type.startsWith('video/')) {
       setVideo({ step: 'refused', message: msg('That file is not a video.'), durationSecs: null })
-      return
-    }
-    if (file.size > MAX_VIDEO_BYTES) {
-      setVideo({ step: 'refused', message: msg('That file is over 2 GB.'), durationSecs: null })
       return
     }
 
     setVideo({ step: 'checking' })
-    const durationSecs = await readVideoDuration(file)
-    if (durationSecs !== null && isClipTooLong(durationSecs)) {
-      setVideo({ step: 'refused', message: VIDEO_TOO_LONG_MESSAGE, durationSecs })
+    const checked = await prepareServiceVideo(file)
+    if (!checked.ok) {
+      setVideo({ step: 'refused', message: checked.message, durationSecs: checked.durationSecs })
       return
     }
 
-    // A failed or unfinished replacement is replaced itself; otherwise the
-    // ready video, which the server keeps until the new one is ready.
-    const replacing =
-      mediaRef.current.find((item) => item.kind === 'video' && item.videoStatus !== 'ready') ??
-      mediaRef.current.find((item) => item.kind === 'video')
-    let started: Awaited<ReturnType<MediaApi['startVideo']>> | null = null
+    const replacing = mediaRef.current.find((item) => item.kind === 'video')
     try {
-      started = await api.startVideo(serviceId, {
-        sizeBytes: file.size,
-        ...(durationSecs !== null ? { durationSecs } : {}),
-        ...(replacing ? { replaces: replacing.id } : {}),
-      })
-      const row = started.media
-      // Only a replaced video that was not ready went on the server.
-      const goneId = replacing && replacing.videoStatus !== 'ready' ? replacing.id : null
-      onMediaChange([row, ...mediaRef.current.filter((item) => item.id !== goneId)])
       setVideo({ step: 'uploading', fraction: 0 })
-      await uploadVideoFile(started, file, (fraction) =>
-        setVideo({ step: 'uploading', fraction })
+      onMediaChange(
+        await api.uploadVideo(
+          serviceId,
+          {
+            video: checked.prepared.video,
+            poster: checked.prepared.poster,
+            durationSecs: checked.prepared.durationSecs,
+            ...(replacing ? { replaces: replacing.id } : {}),
+          },
+          (fraction) => setVideo({ step: 'uploading', fraction })
+        )
       )
       setVideo({ step: 'idle' })
     } catch (err) {
       setVideo({ step: 'idle' })
-      // An upload that never arrived leaves a row Stream will never finish:
-      // take it away so the slot is free again. A video it was replacing is
-      // still there and comes back into the slot.
-      if (started) {
-        try {
-          onMediaChange(await api.remove(serviceId, started.media.id))
-        } catch {
-          // Left as processing; the server gives up on it after two hours.
-        }
-      }
       fail(err, msg('The video did not upload. Try again.'))
     }
   }
@@ -358,7 +288,7 @@ export function ServiceMediaEditor({
       {videoOn && (
         <VideoStatusLine
           video={currentVideo}
-          keepsEarlier={pendingVideo !== undefined && liveVideo !== undefined}
+          keepsEarlier={video.step === 'uploading' && liveVideo !== undefined}
           work={video}
           busy={busy !== null || videoBusy}
           canReplace={consent}
@@ -391,7 +321,7 @@ export function ServiceMediaEditor({
         <input
           ref={videoInput}
           type="file"
-          accept="video/*"
+          accept="video/mp4,.mp4"
           hidden
           aria-label={t('Video file for {service}', { service: serviceName })}
           onChange={(e) => pickVideo(e.target.files)}
@@ -488,7 +418,7 @@ function VideoSlot({
   if (video.videoStatus === 'ready' && video.posterUrl) {
     return (
       <div className={cn(TILE, 'bg-surface-elevated')}>
-        {/* Stream serves its own sized poster; nothing to optimise. */}
+        {/* The poster is a JPEG we uploaded; the tile is 96px. */}
         <Image
           src={video.posterUrl}
           alt={t('Video of {service}', { service: serviceName })}
@@ -512,7 +442,7 @@ function VideoSlot({
     )
   }
 
-  // Processing: Stream has the file and is encoding it.
+  // A row left over from an upload that never finished.
   return (
     <div
       role="status"
@@ -585,11 +515,18 @@ function VideoStatusLine({
   }
   if (work.step === 'uploading') {
     return (
-      <p className="flex items-center gap-2 text-[13px] text-text-secondary">
-        <IconVideo size={16} aria-hidden="true" />
-        <span className="font-semibold text-text-primary">{t('Uploading…')}</span>
-        <span className="font-numeric">{Math.round(work.fraction * 100)}%</span>
-      </p>
+      <div className="flex flex-col gap-1">
+        <p className="flex items-center gap-2 text-[13px] text-text-secondary">
+          <IconVideo size={16} aria-hidden="true" />
+          <span className="font-semibold text-text-primary">{t('Uploading…')}</span>
+          <span className="font-numeric">{Math.round(work.fraction * 100)}%</span>
+        </p>
+        {keepsEarlier ? (
+          <p className="text-[12px] leading-snug text-text-muted">
+            {t('Customers see the earlier video until the new one is ready.')}
+          </p>
+        ) : null}
+      </div>
     )
   }
   if (!video) return null

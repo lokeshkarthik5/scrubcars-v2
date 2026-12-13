@@ -20,7 +20,7 @@ export const DEFAULT_MAX_PHOTOS = 3;
 export const NOT_A_PHOTO = msg('Use a JPEG, PNG or WebP photo.');
 export const PHOTO_TOO_BIG = msg('That photo is over 5 MB. Pick a smaller one.');
 export const NOT_A_VIDEO = msg('That file is not a video.');
-export const VIDEO_TOO_BIG = msg('That file is over 2 GB.');
+export const VIDEO_TOO_BIG = msg('That video is over 40 MB. Save a smaller MP4 and upload it again.');
 
 /**
  * What the library may give for a photo. The web accepts JPEG, PNG and WebP; a phone's
@@ -70,24 +70,26 @@ export type VideoCheck =
   | { ok: false; message: string; durationSecs: number | null };
 
 /**
- * The checks the web runs before anything is uploaded: a video, at most 2 GB, at most
- * 60 seconds (60.4 counts as 60). `sizeBytes` is the file's real size, read by the
- * caller when the picker does not give it.
+ * The checks before a video is re-encoded: it is a video, and at most 60 seconds
+ * (60.4 counts as 60). The original can be large; the 40 MB cap is on the MP4
+ * the phone makes (`encodedVideoTooBig`).
  */
-export function checkVideoPick(video: PickedVideo, sizeBytes: number | null): VideoCheck {
+export function checkVideoPick(video: PickedVideo): VideoCheck {
   const durationSecs =
     typeof video.duration === 'number' && Number.isFinite(video.duration) && video.duration > 0
       ? video.duration / 1000
       : null;
   const isVideo = video.type ? video.type === 'video' : Boolean(video.mimeType?.startsWith('video/'));
   if (!isVideo) return { ok: false, message: t(NOT_A_VIDEO), durationSecs: null };
-  const size = typeof video.fileSize === 'number' && video.fileSize > 0 ? video.fileSize : sizeBytes;
-  if (size === null || size <= 0) return { ok: false, message: t(NOT_A_VIDEO), durationSecs: null };
-  if (size > MAX_VIDEO_BYTES) return { ok: false, message: t(VIDEO_TOO_BIG), durationSecs: null };
   if (durationSecs !== null && isClipTooLong(durationSecs)) {
     return { ok: false, message: t(VIDEO_TOO_LONG_MESSAGE), durationSecs };
   }
-  return { ok: true, sizeBytes: size, durationSecs };
+  return { ok: true, sizeBytes: 0, durationSecs };
+}
+
+/** The MP4 about to be uploaded, after the phone has re-encoded it. */
+export function encodedVideoTooBig(sizeBytes: number): string | null {
+  return sizeBytes > MAX_VIDEO_BYTES ? t(VIDEO_TOO_BIG) : null;
 }
 
 /** A video's moment-to-moment state on this screen, beyond what the row says. */

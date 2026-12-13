@@ -1,5 +1,5 @@
 import { fill, useT } from '@repo/core/i18n';
-import { customerMedia, formatClipLength } from '@repo/core/service-media';
+import { customerMedia } from '@repo/core/service-media';
 import type { Service, ServiceMedia } from '@repo/core/types';
 import { IconBuildingStore, IconX } from '@repo/native-ui/icons';
 import { T } from '@repo/native-ui/text';
@@ -30,47 +30,28 @@ function MediaTag({ garageName }: { garageName: string }) {
   );
 }
 
-/** ServiceVideo: the poster, then the phone's own player (play, seek, mute, full screen) on tap. */
-function ServiceVideo({ video, serviceName, garageName }: { video: ServiceMedia; serviceName: string; garageName: string }) {
+/** ServiceVideo: starts when the details open. The phone's player has play, seek, mute and full screen. */
+function ServiceVideo({ video, garageName }: { video: ServiceMedia; garageName: string }) {
   const t = useT();
   const colors = useColors();
   const styles = useStyles();
-  const [started, setStarted] = useState(false);
-  // Nothing loads until the tap, as on the web.
-  const player = useVideoPlayer(null);
+  const player = useVideoPlayer(video.url, (p) => {
+    p.play();
+  });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
-  const start = () => {
-    setStarted(true);
-    player.replace(video.url);
-    player.play();
-  };
+  const ready = status === 'readyToPlay';
   return (
     <View style={styles.hero}>
-      {started ? (
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls fullscreenOptions={{ enable: true }} />
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Play the video of {name}', { name: serviceName })} onPress={start} style={StyleSheet.absoluteFill}>
-          {video.posterUrl ? <Image source={{ uri: video.posterUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.fill]} /> : null}
-          <View style={styles.play}>
-            <T size={18} lh={22} color="#FFFFFF">
-              ▶
-            </T>
-          </View>
-          {video.durationSecs !== null ? (
-            <View style={styles.clip}>
-              <T num size={11} weight={500} lh={14} color="#FFFFFF">
-                {formatClipLength(video.durationSecs)}
-              </T>
-            </View>
-          ) : null}
-        </Pressable>
-      )}
-      {!started ? (
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls fullscreenOptions={{ enable: true }} />
+      {!ready && video.posterUrl ? (
+        <Image source={{ uri: video.posterUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.fill]} />
+      ) : null}
+      {!ready ? (
         <View pointerEvents="none" style={styles.tagAt}>
           <MediaTag garageName={garageName} />
         </View>
       ) : null}
-      {started && status === 'error' ? (
+      {status === 'error' ? (
         <View style={styles.failed}>
           <T accessibilityRole="alert" size={13} lh={18} align="center" color={colors.white}>
             {t('The video did not load. Check the connection and try again.')}
@@ -131,7 +112,7 @@ export function ServiceMediaArea({ service, garageName }: { service: Pick<Servic
   return (
     <View style={styles.area}>
       {video ? (
-        <ServiceVideo video={video} serviceName={service.name} garageName={garageName} />
+        <ServiceVideo video={video} garageName={garageName} />
       ) : hero ? (
         <Pressable accessibilityRole="button" accessibilityLabel={t('Open photo {number} of {name}', { number: 1, name: service.name })} onPress={() => setViewing(0)} style={styles.hero}>
           <Image source={{ uri: hero.url }} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.fill]} />

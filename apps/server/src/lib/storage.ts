@@ -136,6 +136,37 @@ export async function createPresignedUpload(
   }
 }
 
+const SERVICE_FILE_EXT = {
+  'image/jpeg': 'jpg',
+  'video/mp4': 'mp4',
+} as const
+
+/**
+ * A presigned PUT for one service video or its poster, in that service's
+ * folder beside its photos. The exact size is signed in, so R2 refuses any
+ * other file. Photo uploads stay on createPresignedUpload.
+ */
+export async function createPresignedServiceFile(
+  vendorId: string,
+  serviceId: string,
+  contentType: keyof typeof SERVICE_FILE_EXT,
+  sizeBytes: number
+): Promise<PresignedUpload> {
+  const client = getClient()
+  const key = `vendors/${vendorId}/services/${serviceId}/${randomUUID()}.${SERVICE_FILE_EXT[contentType]}`
+  const uploadUrl = await getSignedUrl(
+    client,
+    new PutObjectCommand({
+      Bucket: env.r2Bucket,
+      Key: key,
+      ContentType: contentType,
+      ContentLength: sizeBytes,
+    }),
+    { expiresIn: env.r2UploadUrlTtlSeconds }
+  )
+  return { uploadUrl, key, publicUrl: `${env.r2PublicBaseUrl}/${key}` }
+}
+
 /**
  * Create a short-lived presigned PUT URL scoped to a single user's prefix,
  * used for the optional customer profile picture (avatar).

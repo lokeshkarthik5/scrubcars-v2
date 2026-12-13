@@ -11,18 +11,29 @@ import { msg } from './i18n/translate'
 /** Mirrors R2_MAX_IMAGES_PER_SERVICE on the server, which is the real cap. */
 export const MAX_SERVICE_PHOTOS = 3
 
-/** Mirrors MAX_VIDEO_SECONDS on the server; Stream enforces it on the file. */
+/** Mirrors MAX_VIDEO_SECONDS on the server. */
 export const MAX_VIDEO_SECONDS = 60
 
 /** Photos are the same 5 MB JPEG/PNG/WebP as every other upload. */
 export const PHOTO_TYPES = 'image/jpeg,image/png,image/webp'
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
-/** The largest video file the server takes (2 GB). */
-export const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
+/** The largest MP4 the server takes. A minute at 720p fits under this. */
+export const MAX_VIDEO_BYTES = 40 * 1024 * 1024
+
+/** The JPEG poster, the same cap the server signs into its upload. */
+export const MAX_POSTER_BYTES = 2 * 1024 * 1024
 
 export const VIDEO_TOO_LONG_MESSAGE = msg(
   'Longer than 60 seconds — trim it on the phone and upload again'
+)
+
+export const VIDEO_TOO_BIG_MESSAGE = msg(
+  'That video is over 40 MB. Save a smaller MP4 and upload it again.'
+)
+
+export const VIDEO_NOT_MP4_MESSAGE = msg(
+  "This video is in a format this browser can't play. Save it as an MP4 and upload it again."
 )
 
 /** The privacy tick, as both upload blocks print it after "Before adding:". */
@@ -143,9 +154,26 @@ export function defaultAiSubject(
 }
 
 /**
+ * Why a file cannot be saved as a service video, checked before any upload.
+ * A clip over 60 seconds is named first, even when it is not an MP4, so the
+ * person is told to trim it. A browser that cannot read the length is treated
+ * as a file it cannot play.
+ */
+export function serviceVideoProblem(file: {
+  type: string
+  size: number
+  durationSecs: number | null
+}): string | null {
+  if (file.durationSecs !== null && isClipTooLong(file.durationSecs)) return VIDEO_TOO_LONG_MESSAGE
+  if (file.type !== 'video/mp4') return VIDEO_NOT_MP4_MESSAGE
+  if (file.durationSecs === null) return VIDEO_NOT_MP4_MESSAGE
+  if (file.size > MAX_VIDEO_BYTES) return VIDEO_TOO_BIG_MESSAGE
+  return null
+}
+
+/**
  * The length of a video file, read from its metadata in the browser without
- * uploading anything. Null when the browser cannot tell (an unusual codec);
- * the server and Stream still enforce the limit then.
+ * uploading anything. Null when the browser cannot tell (an unusual codec).
  */
 export function readVideoDuration(file: File): Promise<number | null> {
   return new Promise((resolve) => {
@@ -165,6 +193,79 @@ export function readVideoDuration(file: File): Promise<number | null> {
     video.onloadedmetadata = () =>
       done(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null)
     video.onerror = () => done(null)
+    video.src = url
+  })
+}
+
+export interface PreparedServiceVideo {
+  video: File
+  poster: Blob
+  durationSecs: number
+}
+
+/**
+ * The file the website and admin may upload: an MP4 the browser can play,
+ * at most 60 seconds and 40 MB, plus a JPEG frame from one second in.
+ * Null duration or a failed frame means the browser cannot play it.
+ */
+export async function prepareServiceVideo(
+  file: File
+): Promise<
+  { ok: true; prepared: PreparedServiceVideo } | { ok: false; message: string; durationSecs: number | null }
+> {
+  const durationSecs = await readVideoDuration(file)
+  const problem = serviceVideoProblem({ type: file.type, size: file.size, durationSecs })
+  if (problem) return { ok: false, message: problem, durationSecs }
+  const poster = await capturePoster(file, Math.min(1, durationSecs ?? 0))
+  if (!poster || poster.size > MAX_POSTER_BYTES || poster.size === 0) {
+    return { ok: false, message: VIDEO_NOT_MP4_MESSAGE, durationSecs }
+  }
+  return { ok: true, prepared: { video: file, poster, durationSecs: durationSecs as number } }
+}
+
+/** A JPEG frame. Null when the browser cannot draw the file. */
+function capturePoster(file: File, atSec: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') {
+      resolve(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    const finish = (blob: Blob | null) => {
+      URL.revokeObjectURL(url)
+      video.removeAttribute('src')
+      video.load()
+      resolve(blob)
+    }
+    const draw = () => {
+      const width = video.videoWidth
+      const height = video.videoHeight
+      if (!width || !height) return finish(null)
+      const max = 1280
+      const scale = Math.min(1, max / Math.max(width, height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(width * scale))
+      canvas.height = Math.max(1, Math.round(height * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return finish(null)
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      canvas.toBlob((blob) => finish(blob), 'image/jpeg', 0.8)
+    }
+    video.onerror = () => finish(null)
+    video.onloadeddata = () => {
+      const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : 0
+      const at = Math.min(Math.max(atSec, 0), end)
+      if (at <= 0.05) {
+        draw()
+        return
+      }
+      video.onseeked = () => draw()
+      video.currentTime = at
+    }
     video.src = url
   })
 }

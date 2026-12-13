@@ -10,41 +10,38 @@ import {
   consentGiven,
   hasRealMedia,
   isAiTempKeyFor,
+  isClipTooLong,
   isServicePhotoKey,
-  isStreamUid,
+  isServicePosterKey,
+  isServiceVideoKey,
   MAX_VIDEO_SECONDS,
   MAX_VIDEOS_PER_SERVICE,
   photosCountingAgainstLimit,
-  removedOnVideoStart,
-  removedWhenVideoReady,
+  removedOnVideoAdd,
   toManagedMedia,
-  uploadAbandoned,
-  VIDEO_ABANDONED_MESSAGE,
   VIDEO_TOO_LONG_MESSAGE,
-  videoCountsOnStart,
-  videoUpdateFrom,
-  verifyStreamSignature,
+  videoCountsOnAdd,
   type ManagedServiceMedia,
-  type StreamVideo,
-  type VideoUpdate,
 } from '../../lib/service-media.js'
 import {
   copyObject,
+  createPresignedServiceFile,
   createPresignedUpload,
   deleteObject,
+  isStorageConfigured,
   keyFromPublicUrl,
   putObject,
 } from '../../lib/storage.js'
-import { createVideoUpload, deleteVideo, getVideo, isStreamEnabled, videoUrls } from '../../lib/stream.js'
 import { createKeyedLimit } from '../../lib/throttle.js'
 import { vendorInBin } from '../../lib/vendor-bin.js'
 import { isInBin } from '../vendors/vendors.predicates.js'
 import { serviceMediaRepository, type ServiceMediaRecord } from './service-media.repository.js'
 import type {
   AddPhotoInput,
+  AddVideoInput,
   PhotoUploadUrlInput,
-  StartVideoInput,
   UseAiPictureInput,
+  VideoUploadUrlInput,
 } from './service-media.validation.js'
 import { adminSubjectName } from '../admin-logins/admin-logins.service.js'
 
@@ -116,22 +113,24 @@ async function uploaderName(actor: MediaActor): Promise<string> {
 }
 
 /**
- * Remove the files behind rows that are gone: an R2 object for a photo, a
- * Stream video for a video. After the commit and best effort, so a storage
- * hiccup never undoes a change the garage already sees.
+ * Remove the files behind rows that are gone: a photo's object, or a video's
+ * MP4 and its poster. After the commit and best effort, so a storage hiccup
+ * never undoes a change the garage already sees.
  */
 export function removeMediaFiles(
-  rows: ReadonlyArray<Pick<ServiceMediaRecord, 'kind' | 'videoUid' | 'storageKey' | 'url'>>
+  rows: ReadonlyArray<Pick<ServiceMediaRecord, 'kind' | 'storageKey' | 'url' | 'posterUrl'>>
 ) {
   if (rows.length === 0) return
   runInBackground('service-media:remove-files', async () => {
     for (const row of rows) {
-      if (row.kind === 'video') {
-        if (row.videoUid) await deleteVideo(row.videoUid)
-        continue
+      const keys = new Set<string>()
+      const own = row.storageKey ?? keyFromPublicUrl(row.url)
+      if (own) keys.add(own)
+      if (row.kind === 'video' && row.posterUrl) {
+        const poster = keyFromPublicUrl(row.posterUrl)
+        if (poster) keys.add(poster)
       }
-      const key = row.storageKey ?? keyFromPublicUrl(row.url)
-      if (key) await deleteObject(key)
+      for (const key of keys) await deleteObject(key)
     }
   })
 }
@@ -140,44 +139,11 @@ async function listManaged(serviceId: string): Promise<ManagedServiceMedia[]> {
   return toManagedMedia(await serviceMediaRepository.listMedia(serviceId))
 }
 
-/**
- * Write what Stream said onto a processing video. A video that is now ready
- * takes the place of the one it replaced, and of any AI samples, in the same
- * transaction; a failed one changes nothing else, so the earlier video (if
- * any) stays on the garage page.
- */
-async function applyVideoUpdate(row: ServiceMediaRecord, update: VideoUpdate) {
-  const patch =
-    update.videoStatus === 'ready'
-      ? {
-          videoStatus: 'ready' as const,
-          durationSecs: update.durationSecs,
-          posterUrl: videoUrls(row.videoUid ?? '').posterUrl,
-          videoError: null,
-        }
-      : { videoStatus: 'error' as const, videoError: update.videoError }
-
-  const { settled, removed } = await serviceMediaRepository.settleVideo({
-    serviceId: row.serviceId,
-    id: row.id,
-    patch,
-    remove: (other) => update.videoStatus === 'ready' && removedWhenVideoReady(other, row.id),
-  })
-  if (settled) {
-    removeMediaFiles(removed)
-    log.info(
-      { serviceId: row.serviceId, mediaId: row.id, status: settled.videoStatus, removed: removed.length },
-      'service-media:video-settled'
-    )
-  }
-  return settled
-}
-
 export const serviceMediaService = {
-  /** What the upload block may offer. Video is off unless Stream is set up. */
+  /** What the upload block may offer. Video is on whenever photo storage is. */
   config() {
     return {
-      video: isStreamEnabled(),
+      video: isStorageConfigured(),
       maxPhotos: env.r2MaxImagesPerService,
       maxVideoSecs: MAX_VIDEO_SECONDS,
     }
@@ -246,92 +212,87 @@ export const serviceMediaService = {
   // ─── Video ─────────────────────────────────────────────────────────────────
 
   /**
-   * Start a video upload: a one-time Stream link for the phone, and a row in
-   * 'processing' that the webhook (or the status poll) settles. A new video
-   * replaces the old one only when `replaces` names it, and a ready old one
-   * stays until the new one is ready (see videoCountsOnStart): an upload that
-   * never arrives must not cost the garage the video it had.
+   * Two upload links: the MP4 and its JPEG poster. The privacy tick is
+   * required here, before either file can be written. Nothing is saved yet,
+   * so an upload that never finishes leaves the video the service already
+   * has. The exact sizes are signed into the PUTs. Both links start their
+   * clock together; the clients upload the poster first so a long MP4 cannot
+   * run the poster's link out before it is used.
    */
-  async startVideo(actor: MediaActor, serviceId: string, input: StartVideoInput) {
-    if (!isStreamEnabled()) throw notFound()
+  async createVideoUploadUrls(actor: MediaActor, serviceId: string, input: VideoUploadUrlInput) {
+    if (!isStorageConfigured()) throw notFound()
+    requireConsent(input.consent)
+    const service = await resolveService(actor, serviceId)
+    const [video, poster] = await Promise.all([
+      createPresignedServiceFile(service.vendorId, service.id, 'video/mp4', input.videoSizeBytes),
+      createPresignedServiceFile(service.vendorId, service.id, 'image/jpeg', input.posterSizeBytes),
+    ])
+    return {
+      video: { uploadUrl: video.uploadUrl, publicUrl: video.publicUrl },
+      poster: { uploadUrl: poster.uploadUrl, publicUrl: poster.publicUrl },
+    }
+  },
+
+  /**
+   * Register a video the app has uploaded. The row is ready at once. When
+   * `replaces` names the current video, that row and any AI samples go in
+   * the same transaction; their files are deleted after the commit.
+   */
+  async addVideo(actor: MediaActor, serviceId: string, input: AddVideoInput) {
+    if (!isStorageConfigured()) throw notFound()
     requireConsent(input.consent)
     const service = await resolveService(actor, serviceId)
 
-    if (input.durationSecs !== undefined && input.durationSecs > MAX_VIDEO_SECONDS + 0.5) {
+    if (isClipTooLong(input.durationSecs)) {
       throw new AppError(400, VIDEO_TOO_LONG_MESSAGE, 'VIDEO_TOO_LONG')
     }
 
+    const videoKey = keyFromPublicUrl(input.url)
+    const posterKey = keyFromPublicUrl(input.posterUrl)
+    if (!videoKey || !isServiceVideoKey(videoKey, service.vendorId, service.id)) {
+      throw new AppError(400, 'Invalid video URL', 'INVALID_SERVICE_VIDEO_URL')
+    }
+    if (!posterKey || !isServicePosterKey(posterKey, service.vendorId, service.id) || posterKey === videoKey) {
+      throw new AppError(400, 'Invalid poster URL', 'INVALID_SERVICE_POSTER_URL')
+    }
+
     const rows = await serviceMediaRepository.listMedia(service.id)
-    const counts = (row: ServiceMediaRecord) => videoCountsOnStart(row, input.replaces)
     if (input.replaces && !rows.some((row) => row.id === input.replaces && row.kind === 'video')) {
       throw mediaNotFound()
     }
-    // Checked before asking Stream for a link, so a full service costs no
-    // Stream call. The insert below checks again under the lock.
-    if (rows.filter(counts).length >= MAX_VIDEOS_PER_SERVICE) {
-      throw videoLimitReached()
-    }
-
-    const uploadedBy = await uploaderName(actor)
-    const upload = await createVideoUpload({
-      serviceId: service.id,
-      creator: actor.kind === 'garage' ? `garage:${service.vendorId}` : `admin:${uploadedBy}`,
-      sizeBytes: input.sizeBytes,
-    })
-    const { hlsUrl } = videoUrls(upload.uid)
 
     const result = await serviceMediaRepository.insertMediaUnderLimit({
       serviceId: service.id,
       values: {
         kind: 'video',
         source: 'upload',
-        url: hlsUrl,
-        storageKey: null,
+        url: input.url,
+        storageKey: videoKey,
+        posterUrl: input.posterUrl,
         consentConfirmedAt: new Date(),
-        uploadedBy,
-        videoUid: upload.uid,
-        videoStatus: 'processing',
+        uploadedBy: await uploaderName(actor),
+        videoStatus: 'ready',
+        durationSecs: Math.round(input.durationSecs),
       },
-      counts,
+      counts: (row) => videoCountsOnAdd(row, input.replaces),
       max: MAX_VIDEOS_PER_SERVICE,
-      remove: (row) => removedOnVideoStart(row, input.replaces),
+      remove: (row) => removedOnVideoAdd(row, input.replaces),
     })
-
-    if (!result.created) {
-      // Another upload took the place in the meantime; the link is unused.
-      await deleteVideo(upload.uid)
-      throw videoLimitReached()
-    }
+    if (!result.created) throw videoLimitReached()
 
     removeMediaFiles(result.removed)
     log.info(
-      { vendorId: service.vendorId, serviceId: service.id, mediaId: result.created.id, mode: upload.mode },
-      'service-media:video-started'
+      { vendorId: service.vendorId, serviceId: service.id, mediaId: result.created.id, by: actor.kind },
+      'service-media:video-added'
     )
-
-    return {
-      mode: upload.mode,
-      uploadUrl: upload.uploadUrl,
-      media: toManagedMedia([result.created])[0],
-    }
+    return listManaged(service.id)
   },
 
-  /**
-   * One photo or video, as the upload block polls it. A video still
-   * processing is checked with Stream here, so a missed webhook only delays
-   * "Ready" by one poll.
-   */
+  /** One photo or video. */
   async getMedia(actor: MediaActor, serviceId: string, mediaId: string) {
-    // A read: an upload block polling a video keeps working on a garage
-    // just moved to the Bin.
     const service = await resolveService(actor, serviceId, false)
     const row = await serviceMediaRepository.findMedia(service.id, mediaId)
     if (!row) throw mediaNotFound()
-
-    if (row.kind === 'video' && row.videoStatus === 'processing' && row.videoUid && isStreamEnabled()) {
-      const settled = await refreshFromStream(row)
-      if (settled) return toManagedMedia([settled])[0]
-    }
     return toManagedMedia([row])[0]
   },
 
@@ -347,45 +308,6 @@ export const serviceMediaService = {
       'service-media:removed'
     )
     return service
-  },
-
-  /**
-   * Stream's webhook. Believed only with a valid, fresh signature; an
-   * unknown or malformed video is acknowledged and ignored, so Stream does
-   * not retry something we will never act on.
-   */
-  async handleStreamWebhook(rawBody: string, signature: string | undefined) {
-    if (!isStreamEnabled()) throw notFound()
-
-    const valid = verifyStreamSignature({
-      header: signature,
-      rawBody,
-      secret: env.cloudflareStreamWebhookSecret ?? '',
-      nowSecs: Math.floor(Date.now() / 1000),
-    })
-    if (!valid) {
-      log.warn('service-media:webhook-bad-signature')
-      throw new AppError(401, 'Invalid signature', 'INVALID_SIGNATURE')
-    }
-
-    let video: StreamVideo
-    try {
-      video = JSON.parse(rawBody) as StreamVideo
-    } catch {
-      return { handled: false }
-    }
-    if (!isStreamUid(video.uid)) return { handled: false }
-
-    const row = await serviceMediaRepository.findMediaByVideoUid(video.uid)
-    if (!row) {
-      log.info({ uid: video.uid }, 'service-media:webhook-unknown-video')
-      return { handled: false }
-    }
-
-    const update = videoUpdateFrom(video)
-    if (!update) return { handled: false }
-    await applyVideoUpdate(row, update)
-    return { handled: true }
   },
 
   // ─── AI sample pictures (admin) ────────────────────────────────────────────
@@ -496,34 +418,4 @@ function videoLimitReached() {
     'A service can have one video. Replace or remove the one it has.',
     'SERVICE_VIDEO_LIMIT_REACHED'
   )
-}
-
-/**
- * Ask Stream about a processing video and settle it if Stream has an
- * answer. A link never used for 2 hours is given up on, so the slot frees.
- */
-async function refreshFromStream(row: ServiceMediaRecord) {
-  let video: StreamVideo | null
-  try {
-    video = await getVideo(row.videoUid ?? '')
-  } catch {
-    // Stream did not answer; the poll will ask again.
-    return null
-  }
-
-  if (!video) {
-    // Under the fake, videos change only by webhook.
-    if (env.streamFake) return null
-    if (Date.now() - row.createdAt.getTime() > 30 * 60 * 1000) {
-      return applyVideoUpdate(row, { videoStatus: 'error', videoError: VIDEO_ABANDONED_MESSAGE })
-    }
-    return null
-  }
-
-  if (uploadAbandoned(video.status?.state, row.createdAt, Date.now())) {
-    return applyVideoUpdate(row, { videoStatus: 'error', videoError: VIDEO_ABANDONED_MESSAGE })
-  }
-
-  const update = videoUpdateFrom(video)
-  return update ? applyVideoUpdate(row, update) : null
 }

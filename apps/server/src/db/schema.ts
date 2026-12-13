@@ -1012,7 +1012,8 @@ export const services = pgTable(
 // Photos and videos of the work a service produces, shown on the garage page
 // (a thumbnail on the service card, the media area in its details sheet).
 // Named for what it first held; since 0033 a row is a photo (`kind = 'image'`,
-// an R2 object) or a video (`kind = 'video'`, a Cloudflare Stream upload).
+// an R2 object) or a video (`kind = 'video'`, an H.264 MP4 and a JPEG poster
+// in the same public bucket).
 // At most R2_MAX_IMAGES_PER_SERVICE photos and one video per service, checked
 // in the service layer under a row lock on the service (lib/service-media.ts,
 // modules/service-media) rather than by a constraint, so the limits can move
@@ -1038,7 +1039,7 @@ export const serviceImages = pgTable(
     serviceId: uuid('service_id')
       .notNull()
       .references(() => services.id, { onDelete: 'cascade' }),
-    // A photo's public R2 URL; a video's HLS manifest on Stream.
+    // A photo's public R2 URL, or a video's MP4 on the same bucket.
     url: varchar('url', { length: 2048 }).notNull(),
     storageKey: varchar('storage_key', { length: 1024 }),
     sortOrder: integer('sort_order').notNull(),

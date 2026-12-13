@@ -193,7 +193,7 @@ export interface ServiceImage {
 export interface ServiceMedia {
   id: string
   kind: 'image' | 'video'
-  /** A photo's URL, or a video's HLS manifest. */
+  /** A photo's URL, or a video's MP4. */
   url: string
   /** A video's poster frame; null for a photo. */
   posterUrl: string | null

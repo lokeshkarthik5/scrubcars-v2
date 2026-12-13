@@ -15,6 +15,8 @@ reconstructing every change in them.
 
 ## [Unreleased]
 
+- A service video in the details sheet starts on its own. If the browser blocks sound, it starts muted and the sound button turns it on.
+
 - **Back keeps the At garage / Doorstep / Pickup tab.** Choosing Doorstep or
   Pickup on the garage list now writes `?mode=` into the URL in place (no new
   history step), as the garage page already did, so Back from a garage lands

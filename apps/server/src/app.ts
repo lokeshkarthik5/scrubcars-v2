@@ -44,7 +44,6 @@ import { publicGarageBookRoutes } from './modules/garage-book/garage-book.routes
 import { healthRoutes } from './modules/health/health.routes.js'
 import { appConfigRoutes } from './modules/app-config/app-config.routes.js'
 import { accountRoutes } from './modules/account/account.routes.js'
-import { fakeStreamRoutes, webhookRoutes } from './modules/service-media/service-media.routes.js'
 import { fakeMetaRoutes } from './modules/enquiry-channels/enquiry-channels.fake.js'
 import { metaPublicRoutes, metaWebhookRoutes } from './modules/enquiry-channels/enquiry-channels.routes.js'
 
@@ -254,14 +253,10 @@ app.route('/api/v1/health', healthRoutes)
 app.route('/api/v1/app-config', appConfigRoutes)
 // The customer app's usage events (first-party, no third party).
 app.route(EVENTS_PATH, analyticsRoutes)
-// Cloudflare Stream says here when a service video is ready or has failed.
 app.route(META_WEBHOOK_PATH, metaWebhookRoutes)
-app.route('/api/v1/webhooks', webhookRoutes)
 // Enquiries' Instagram login callback, WhatsApp handoff and Meta's
 // deauthorize / data-deletion callbacks (0089).
 app.route('/api/v1/meta', metaPublicRoutes)
-// STREAM_FAKE only (E2E): a 404 everywhere else.
-app.route('/api/v1/fake-stream', fakeStreamRoutes)
 // META_FAKE (E2E): the fake Graph API Enquiries talks to; a 404 otherwise.
 app.route('/api/v1/fake-meta', fakeMetaRoutes)
 

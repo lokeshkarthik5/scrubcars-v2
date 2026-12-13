@@ -121,8 +121,8 @@ export interface MetaCapiConfig {
  * tested on its own; reportPurchase feeds it the env. All of these must hold:
  * - META_CAPI_TOKEN set (unset, the default, is off);
  * - a Pixel id that is all digits;
- * - none of the E2E fakes on (E2E_FAKE_PAYMENTS, PUSH_FAKE, STREAM_FAKE,
- *   AI_FAKE, ANALYTICS_ALLOW_HEADLESS);
+ * - none of the E2E fakes on (E2E_FAKE_PAYMENTS, PUSH_FAKE, AI_FAKE,
+ *   ANALYTICS_ALLOW_HEADLESS);
  * - the Production deployment on Vercel. A preview, a laptop or `vercel env
  *   pull` holding the token stays silent, so no test booking reaches Meta.
  *   There is no override: test with META_CAPI_TEST_CODE on Production.
@@ -155,7 +155,6 @@ function configFromEnv(): MetaCapiConfig | null {
     testFakes:
       env.e2eFakePayments ||
       env.pushFake ||
-      env.streamFake ||
       env.metaFake ||
       env.aiFake ||
       env.analyticsAllowHeadless,

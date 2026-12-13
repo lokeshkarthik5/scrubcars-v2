@@ -33,12 +33,6 @@ export const serviceMediaRepository = {
     })
   },
 
-  findMediaByVideoUid(uid: string) {
-    return db.query.serviceImages.findFirst({
-      where: eq(serviceImages.videoUid, uid),
-    })
-  },
-
   /**
    * Insert one photo or video if the service has room for it, under a lock
    * on the service's media so two uploads at the same moment cannot both
@@ -111,64 +105,6 @@ export const serviceMediaRepository = {
         .returning()
 
       return { created, removed }
-    })
-  },
-
-  /**
-   * Record what Stream said about a video, only while it is still
-   * processing: the webhook and the status poll can both arrive, and a
-   * video already ready or failed is not moved again by a late answer.
-   *
-   * If it moved, `remove` rows of the same service are deleted in the same
-   * transaction and returned (a ready video takes the place of the one it
-   * replaced), under the same per-service lock as insertMediaUnderLimit, so
-   * an upload starting at that moment sees either the old video or the new
-   * one, never both or neither.
-   */
-  settleVideo(input: {
-    serviceId: string
-    id: string
-    patch: Pick<ServiceMediaInsert, 'videoStatus' | 'videoError' | 'durationSecs' | 'posterUrl'>
-    /** Other rows to delete once this one has moved. */
-    remove: (row: ServiceMediaRecord) => boolean
-  }): Promise<{ settled: ServiceMediaRecord | null; removed: ServiceMediaRecord[] }> {
-    return db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`service-media:${input.serviceId}`})::bigint)`
-      )
-
-      const [settled] = await tx
-        .update(serviceImages)
-        .set(input.patch)
-        .where(
-          and(
-            eq(serviceImages.id, input.id),
-            eq(serviceImages.serviceId, input.serviceId),
-            eq(serviceImages.videoStatus, 'processing')
-          )
-        )
-        .returning()
-      if (!settled) return { settled: null, removed: [] }
-
-      const rows = await tx
-        .select()
-        .from(serviceImages)
-        .where(eq(serviceImages.serviceId, input.serviceId))
-      const removeIds = rows.filter(input.remove).map((row) => row.id)
-      const removed =
-        removeIds.length > 0
-          ? await tx
-              .delete(serviceImages)
-              .where(
-                and(
-                  eq(serviceImages.serviceId, input.serviceId),
-                  inArray(serviceImages.id, removeIds)
-                )
-              )
-              .returning()
-          : []
-
-      return { settled, removed }
     })
   },
 
