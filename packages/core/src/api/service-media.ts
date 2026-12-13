@@ -3,56 +3,102 @@ import { stripImageMetadata } from '@repo/core/image-upload'
 import type { ServiceMedia } from '@repo/core/types'
 
 /**
- * A service's photos and video, from the garage's app and from admin.
+ * A service's photos and video, from the garage's website and from admin.
  *
  * Photos: strip location metadata (image-upload.ts) → presign → PUT straight
- * to R2 → register the URL with the privacy tick. Video: ask the API for a
- * one-time Cloudflare Stream link → upload the file straight to Stream (a
- * POST up to 200 MB, a resumable tus upload above) → poll the row until
- * Stream's webhook has marked it ready or failed. Videos are sent as they are.
+ * to R2 → register the URL with the privacy tick. Video: the same, for an
+ * H.264 MP4 and a JPEG poster the browser already made (prepareServiceVideo).
+ * The row is ready when the register call returns. The phone app has its own
+ * copy of these requests (apps/vendors-app/lib/service-media-api.ts).
  *
  * The garage's app and admin reach the same rules through different routes
- * (and admin answers with the media list, the garage with the whole service),
- * so the upload block takes a MediaApi and never knows which it has.
+ * (and admin answers with the media list, the garage with the whole service
+ * for photos). Video register answers with the media list on both.
  */
 
 export interface MediaConfig {
-  /** False until Stream is set up on the server: the video slot is hidden. */
+  /** False until photo storage is set up: the video slot is hidden. */
   video: boolean
   maxPhotos: number
   maxVideoSecs: number
 }
 
-export interface VideoStart {
-  mode: 'basic' | 'tus'
-  uploadUrl: string
-  media: ServiceMedia
+export interface VideoUploadUrls {
+  video: { uploadUrl: string; publicUrl: string }
+  poster: { uploadUrl: string; publicUrl: string }
 }
 
 export interface MediaApi {
   config(): Promise<MediaConfig>
   /** Upload and register one photo, with the privacy tick. */
   uploadPhoto(serviceId: string, file: File): Promise<ServiceMedia[]>
-  /** Start a video: the row (processing) and where to send the file. */
-  startVideo(
+  /**
+   * Upload an MP4 and its poster, then register the video as ready.
+   * Progress is the MP4's upload, a fraction from 0 to 1.
+   */
+  uploadVideo(
     serviceId: string,
-    input: { sizeBytes: number; durationSecs?: number; replaces?: string }
-  ): Promise<VideoStart>
-  /** One row, as the status poll reads it. */
-  getMedia(serviceId: string, mediaId: string): Promise<ServiceMedia>
+    input: { video: Blob; poster: Blob; durationSecs: number; replaces?: string },
+    onProgress: (fraction: number) => void
+  ): Promise<ServiceMedia[]>
   /** Remove a photo or the video. */
   remove(serviceId: string, mediaId: string): Promise<ServiceMedia[]>
 }
 
 type PhotoType = 'image/jpeg' | 'image/png' | 'image/webp'
 
-async function putToR2(uploadUrl: string, file: Blob) {
+async function putToR2(uploadUrl: string, file: Blob, contentType: string) {
   const put = await fetch(uploadUrl, {
     method: 'PUT',
     body: file,
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': contentType },
   })
   if (!put.ok) throw new Error('Upload failed. Please try again.')
+}
+
+function putWithProgress(uploadUrl: string, file: Blob, contentType: string, onProgress: (fraction: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', uploadUrl)
+    xhr.setRequestHeader('Content-Type', contentType)
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total)
+    }
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(new Error('The video did not finish uploading. Try again.'))
+    xhr.onerror = () => reject(new Error('The video did not finish uploading. Try again.'))
+    xhr.send(file)
+  })
+}
+
+async function uploadVideo(
+  base: 'garage' | 'admin',
+  serviceId: string,
+  input: { video: Blob; poster: Blob; durationSecs: number; replaces?: string },
+  onProgress: (fraction: number) => void
+): Promise<ServiceMedia[]> {
+  const root = base === 'garage' ? `/vendors/me/services/${serviceId}` : `/admin/services/${serviceId}`
+  const urls = await apiClient<VideoUploadUrls>(`${root}/videos/upload-url`, {
+    method: 'POST',
+    body: JSON.stringify({
+      videoSizeBytes: input.video.size,
+      posterSizeBytes: input.poster.size,
+    }),
+  })
+  await putWithProgress(urls.video.uploadUrl, input.video, 'video/mp4', onProgress)
+  await putToR2(urls.poster.uploadUrl, input.poster, 'image/jpeg')
+  return apiClient<ServiceMedia[]>(`${root}/videos`, {
+    method: 'POST',
+    body: JSON.stringify({
+      url: urls.video.publicUrl,
+      posterUrl: urls.poster.publicUrl,
+      durationSecs: input.durationSecs,
+      consent: true,
+      ...(input.replaces ? { replaces: input.replaces } : {}),
+    }),
+  })
 }
 
 /** The garage's own app: routes under /vendors/me, scoped by resolveTenant. */
@@ -65,7 +111,7 @@ export const garageMediaApi: MediaApi = {
       `/vendors/me/services/${serviceId}/images/upload-url`,
       { method: 'POST', body: JSON.stringify({ contentType: clean.type as PhotoType }) }
     )
-    await putToR2(uploadUrl, clean)
+    await putToR2(uploadUrl, clean, clean.type)
     // The answer is the whole service (or package); the block needs its media.
     const service = await apiClient<{ media?: ServiceMedia[] }>(
       `/vendors/me/services/${serviceId}/images`,
@@ -74,14 +120,7 @@ export const garageMediaApi: MediaApi = {
     return service.media ?? []
   },
 
-  startVideo: (serviceId, input) =>
-    apiClient<VideoStart>(`/vendors/me/services/${serviceId}/videos`, {
-      method: 'POST',
-      body: JSON.stringify({ ...input, consent: true }),
-    }),
-
-  getMedia: (serviceId, mediaId) =>
-    apiClient<ServiceMedia>(`/vendors/me/services/${serviceId}/media/${mediaId}`),
+  uploadVideo: (serviceId, input, onProgress) => uploadVideo('garage', serviceId, input, onProgress),
 
   async remove(serviceId, mediaId) {
     const service = await apiClient<{ media?: ServiceMedia[] }>(
@@ -102,74 +141,19 @@ export const adminMediaApi: MediaApi = {
       `/admin/services/${serviceId}/images/upload-url`,
       { method: 'POST', body: JSON.stringify({ contentType: clean.type as PhotoType }) }
     )
-    await putToR2(uploadUrl, clean)
+    await putToR2(uploadUrl, clean, clean.type)
     return apiClient<ServiceMedia[]>(`/admin/services/${serviceId}/images`, {
       method: 'POST',
       body: JSON.stringify({ url: publicUrl, consent: true }),
     })
   },
 
-  startVideo: (serviceId, input) =>
-    apiClient<VideoStart>(`/admin/services/${serviceId}/videos`, {
-      method: 'POST',
-      body: JSON.stringify({ ...input, consent: true }),
-    }),
-
-  getMedia: (serviceId, mediaId) =>
-    apiClient<ServiceMedia>(`/admin/services/${serviceId}/media/${mediaId}`),
+  uploadVideo: (serviceId, input, onProgress) => uploadVideo('admin', serviceId, input, onProgress),
 
   remove: (serviceId, mediaId) =>
     apiClient<ServiceMedia[]>(`/admin/services/${serviceId}/images/${mediaId}`, {
       method: 'DELETE',
     }),
-}
-
-/** Stream asks for resumable uploads in chunks of 5 MiB+, multiples of 256 KiB. */
-const TUS_CHUNK_BYTES = 50 * 1024 * 1024
-
-/**
- * Send the file to Stream through the link startVideo returned. Progress is
- * a fraction from 0 to 1. The tus client is loaded only for a file big enough
- * to need it, so nobody downloads it to upload a photo.
- */
-export async function uploadVideoFile(
-  start: Pick<VideoStart, 'mode' | 'uploadUrl'>,
-  file: File,
-  onProgress: (fraction: number) => void
-): Promise<void> {
-  if (start.mode === 'tus') {
-    const { Upload } = await import('tus-js-client')
-    await new Promise<void>((resolve, reject) => {
-      const upload = new Upload(file, {
-        uploadUrl: start.uploadUrl,
-        chunkSize: TUS_CHUNK_BYTES,
-        retryDelays: [0, 3000, 10000, 20000],
-        storeFingerprintForResuming: false,
-        onProgress: (sent, total) => onProgress(total > 0 ? sent / total : 0),
-        onSuccess: () => resolve(),
-        onError: () => reject(new Error('The video did not finish uploading. Try again.')),
-      })
-      upload.start()
-    })
-    return
-  }
-
-  // A plain multipart POST, through XMLHttpRequest for its upload progress.
-  await new Promise<void>((resolve, reject) => {
-    const form = new FormData()
-    form.append('file', file)
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', start.uploadUrl)
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(event.loaded / event.total)
-    }
-    xhr.onload = () =>
-      xhr.status >= 200 && xhr.status < 300
-        ? resolve()
-        : reject(new Error('The video did not finish uploading. Try again.'))
-    xhr.onerror = () => reject(new Error('The video did not finish uploading. Try again.'))
-    xhr.send(form)
-  })
 }
 
 // ─── AI sample pictures (admin) ──────────────────────────────────────────────

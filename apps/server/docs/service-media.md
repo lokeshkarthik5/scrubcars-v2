@@ -5,53 +5,37 @@ most 60 seconds to each service. Customers see them on the garage page. Admin
 can also make a sample picture with AI for a service that has no real photo;
 it shows only in the admin and garage editors, never to customers.
 
-Photos already work: they use R2, like every other upload. **Video** and **AI
-pictures** stay switched off until the settings below are in the Vercel
-environment of the API (`api.detlio.com`). Off means the apps show no video
-slot and no AI button, and their routes answer 404. Keys go in Vercel only,
-never in git or a chat.
+Photos already work: they use R2, like every other upload. **Video uses that
+same public bucket.** It is on whenever `R2_BUCKET` is set, and off (no slot,
+video routes 404) when photo storage is off. **AI pictures** stay switched off
+until `OPENAI_API_KEY` is in the Vercel environment of the API
+(`api.detlio.com`). Keys go in Vercel only, never in git or a chat.
 
 Migration `0033_service_media` (new columns only) is applied by CI on merge.
+This change adds no migration.
 
-## 1. Video: Cloudflare Stream
+## 1. Video: an MP4 and a poster in R2
 
-Stream stores each video, makes the adaptive versions (up to Full HD when the
-phone recorded at that size), serves the poster, and tells the API when a
-video is ready. It is billed per minute stored and per minute watched; the
-first bill shows the real figure for our numbers.
+Each service video is two files next to that service's photos:
 
-1. **Turn on Stream.** Cloudflare dashboard → *Stream* → subscribe (the same
-   account that holds R2).
-2. **Account id.** Shown on the right of the dashboard's account home, or in
-   the URL (`dash.cloudflare.com/<account id>/…`). Set it as
-   `CLOUDFLARE_ACCOUNT_ID`.
-3. **API token.** My Profile → *API Tokens* → *Create Token* → *Create Custom
-   Token*. Permissions: **Account → Stream → Edit**, and nothing else. Account
-   resources: only the Detlio account. Set it as `CLOUDFLARE_STREAM_API_TOKEN`.
-4. **Customer code.** Stream → upload any short test video → open it → the
-   embed or HLS link looks like
-   `https://customer-<code>.cloudflarestream.com/…`. Set `<code>` as
-   `CLOUDFLARE_STREAM_CUSTOMER_CODE`. Delete the test video afterwards.
-5. **Webhook.** Stream has one webhook per account, set through the API. With
-   the token from step 3 (in your terminal, not in a file):
+- `vendors/<vendorId>/services/<serviceId>/<uuid>.mp4` — H.264, at most 60
+  seconds and 40 MB
+- `vendors/<vendorId>/services/<serviceId>/<uuid>.jpg` — a poster, at most 2 MB
 
-   ```sh
-   curl -X PUT \
-     "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/stream/webhook" \
-     -H "Authorization: Bearer $CLOUDFLARE_STREAM_API_TOKEN" \
-     -H "Content-Type: application/json" \
-     --data '{"notificationUrl":"https://api.detlio.com/api/v1/webhooks/cloudflare-stream"}'
-   ```
+The website and admin accept only an MP4 the browser can already play, and
+they grab the poster themselves. The garage app re-encodes the phone's video
+to H.264 and grabs the poster before the upload. That re-encode is a native
+module, so the garage app needs a new store build before a phone can upload a
+video. Playback in the customer app does not.
 
-   The answer contains `"secret": "…"`. Set it as
-   `CLOUDFLARE_STREAM_WEBHOOK_SECRET`. Running the command again issues a new
-   secret, so update the variable if you ever do.
-6. **Redeploy the API** so it reads the four variables. Then, in the garage
-   app, open Services: each service shows "Add video · up to 60 sec".
+There is nothing to turn on in Cloudflare Stream, and no webhook. Leave the
+old `CLOUDFLARE_STREAM_*` and `CLOUDFLARE_ACCOUNT_ID` variables empty if they
+are still on the API project. The bucket's existing CORS rule for photo
+uploads covers these PUTs (content types `video/mp4` and `image/jpeg`).
 
-If the webhook is ever missing, nothing is lost: while a video shows
-"Processing…", the upload block asks the API every few seconds, and the API
-asks Stream directly.
+Customers play the MP4 on tap. The file is public, the same way a service
+photo is. Repair-quote clips stay in the private docs bucket; this does not
+move them.
 
 ## 2. AI sample pictures: OpenAI
 
@@ -86,6 +70,6 @@ tagged "Sample", in its editor.
 
 ## Tests
 
-The E2E suite never reaches Cloudflare or OpenAI: `STREAM_FAKE=1` and
-`AI_FAKE=1` in `apps/e2e/.env.e2e`. The API refuses to start with either set
-in production.
+The E2E suite never reaches OpenAI: `AI_FAKE=1` in `apps/e2e/.env.e2e`. The
+API refuses to start with it set in production. Service videos in that suite
+go to its own bucket.

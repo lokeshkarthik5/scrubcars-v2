@@ -1,8 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
-import { env } from '../../lib/env.js'
 import { isAiPicturesEnabled } from '../../lib/ai-images.js'
-import { isStreamEnabled } from '../../lib/stream.js'
+import { isStorageConfigured } from '../../lib/storage.js'
 import {
   authMiddleware,
   requireSuperAdmin,
@@ -16,18 +15,19 @@ import {
 } from '../../middleware/tenant.middleware.js'
 import * as serviceMediaController from './service-media.controller.js'
 import {
+  addVideoSchema,
   adminMediaParamSchema,
   adminServiceParamSchema,
   aiPicturesSchema,
   garageMediaParamSchema,
   garageServiceParamSchema,
-  startVideoSchema,
   useAiPictureSchema,
+  videoUploadUrlSchema,
 } from './service-media.validation.js'
 
 // Photos keep their routes in the vendors and admin modules
 // (/services/:id/images…), which call into this module; what is new lives
-// here: video, the upload block's config, AI pictures and Stream's webhook.
+// here: video, the upload block's config and AI pictures.
 
 // ─── Garage app: mounted at /vendors/me ─────────────────────────────────────
 //
@@ -39,15 +39,28 @@ const garageMiddleware = [authMiddleware, resolveTenant, requireVendorRole('vend
 
 garageMediaRoutes.get('/media-config', ...garageMiddleware, serviceMediaController.getGarageConfig)
 
-// Video routes do not exist while Stream is not set up.
+// Video routes do not exist while photo storage is not set up.
 garageMediaRoutes.post(
-  '/services/:id/videos',
-  notFoundUnless(isStreamEnabled),
+  '/services/:id/videos/upload-url',
+  notFoundUnless(isStorageConfigured),
   ...garageMiddleware,
   zValidator('param', garageServiceParamSchema),
-  zValidator('json', startVideoSchema),
+  zValidator('json', videoUploadUrlSchema),
   (c) =>
-    serviceMediaController.startGarageVideo(c, c.req.valid('param').id, c.req.valid('json'))
+    serviceMediaController.createGarageVideoUploadUrl(
+      c,
+      c.req.valid('param').id,
+      c.req.valid('json')
+    )
+)
+garageMediaRoutes.post(
+  '/services/:id/videos',
+  notFoundUnless(isStorageConfigured),
+  ...garageMiddleware,
+  zValidator('param', garageServiceParamSchema),
+  zValidator('json', addVideoSchema),
+  (c) =>
+    serviceMediaController.addGarageVideo(c, c.req.valid('param').id, c.req.valid('json'))
 )
 garageMediaRoutes.get(
   '/services/:id/media/:mediaId',
@@ -73,13 +86,26 @@ adminMediaRoutes.get('/media-config', ...adminMiddleware, serviceMediaController
 // `pictures` (modules/ai), one config for every AI helper.
 
 adminMediaRoutes.post(
-  '/services/:serviceId/videos',
-  notFoundUnless(isStreamEnabled),
+  '/services/:serviceId/videos/upload-url',
+  notFoundUnless(isStorageConfigured),
   ...adminMiddleware,
   zValidator('param', adminServiceParamSchema),
-  zValidator('json', startVideoSchema),
+  zValidator('json', videoUploadUrlSchema),
   (c) =>
-    serviceMediaController.startAdminVideo(
+    serviceMediaController.createAdminVideoUploadUrl(
+      c,
+      c.req.valid('param').serviceId,
+      c.req.valid('json')
+    )
+)
+adminMediaRoutes.post(
+  '/services/:serviceId/videos',
+  notFoundUnless(isStorageConfigured),
+  ...adminMiddleware,
+  zValidator('param', adminServiceParamSchema),
+  zValidator('json', addVideoSchema),
+  (c) =>
+    serviceMediaController.addAdminVideo(
       c,
       c.req.valid('param').serviceId,
       c.req.valid('json')
@@ -124,24 +150,3 @@ adminMediaRoutes.post(
       c.req.valid('json')
     )
 )
-
-// ─── Webhooks: mounted at /api/v1/webhooks ──────────────────────────────────
-//
-// No session: Stream proves itself with the Webhook-Signature header.
-export const webhookRoutes = new Hono()
-
-webhookRoutes.post(
-  '/cloudflare-stream',
-  notFoundUnless(isStreamEnabled),
-  serviceMediaController.handleStreamWebhook
-)
-
-// ─── STREAM_FAKE: mounted at /api/v1/fake-stream ────────────────────────────
-//
-// Stands in for Stream's upload and poster hosts in E2E. A 404 everywhere
-// else; the server refuses to boot with STREAM_FAKE in production.
-export const fakeStreamRoutes = new Hono()
-
-fakeStreamRoutes.use('*', notFoundUnless(() => env.streamFake))
-fakeStreamRoutes.post('/upload/:uid', serviceMediaController.fakeStreamUpload)
-fakeStreamRoutes.get('/:uid/thumbnail.png', serviceMediaController.fakeStreamThumbnail)

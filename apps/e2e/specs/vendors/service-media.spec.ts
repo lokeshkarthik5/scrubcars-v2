@@ -3,9 +3,8 @@
  *
  * Every upload needs the privacy tick ("no number plates or faces can be
  * read, or the owner agreed"), and a video is at most 60 seconds. Photos go
- * to MinIO standing in for R2, as in photos.spec.ts. Videos go to the API's
- * fake Stream endpoint (STREAM_FAKE): nothing reaches Cloudflare, and the
- * spec plays Stream's part by firing its signed webhook (support/stream.ts).
+ * to MinIO standing in for R2, as in photos.spec.ts. A video is an H.264 MP4
+ * and a JPEG poster, uploaded the same way and ready as soon as it is saved.
  *
  * Each test owns one service on VENDORS.media, which nobody else reads.
  */
@@ -14,12 +13,11 @@ import { fileURLToPath } from 'node:url'
 import { test, expect, asRole } from '../../support/fixtures'
 import { loginViaApi, setActiveVendor } from '../../support/auth'
 import { sql } from '../../support/db'
-import { fireStreamWebhook, signStreamBody, videoUidFor } from '../../support/stream'
 import { SERVICES, STAFF, VENDORS } from '../../support/seed-ids'
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures')
 const PIXEL = path.join(FIXTURES, 'pixel.png')
-const CLIP_45 = path.join(FIXTURES, 'clip-45s.webm')
+const CLIP_45 = path.join(FIXTURES, 'clip-45s.mp4')
 const CLIP_72 = path.join(FIXTURES, 'clip-72s.webm')
 const GARAGE_PAGE = `http://localhost:3000/garage/${VENDORS.media.id}`
 
@@ -31,6 +29,13 @@ test.beforeEach(async ({ context }) => {
 
 const block = (page: import('@playwright/test').Page, serviceName: string) =>
   page.getByRole('group', { name: `Photos and video of ${serviceName}` })
+
+/** The register call, not the presign. Ready stays on screen across a replace, so this is the signal the new file landed. */
+const videoRegistered = (page: import('@playwright/test').Page) =>
+  page.waitForResponse((res) => {
+    const path = new URL(res.url()).pathname
+    return res.request().method() === 'POST' && path.endsWith('/videos') && res.ok()
+  })
 
 test.describe('service photos and video', () => {
   test('a photo needs the privacy tick, then customers see it as the garage’s @p0', async ({
@@ -83,40 +88,22 @@ test.describe('service photos and video', () => {
     )
   })
 
-  test('a video uploads, processes, and reaches customers once Stream says ready @p0', async ({
-    page,
-    context,
-  }) => {
+  test('a video uploads and reaches customers at once @p0', async ({ page, context }) => {
     const name = SERVICES.mediaVideo.name
     await page.goto('/services')
-    // The photo-and-video block lives in the service's edit view: tap its card.
     await page.getByRole('button', { name: `Edit ${name}` }).click()
     const media = block(page, name)
 
-    // The tick is a styled box over a visually hidden input: tap its label, as a person does.
     await media.getByText('Before adding:', { exact: true }).click()
     await expect(media.getByRole('checkbox', { name: /Before adding/ })).toBeChecked()
+    const saved = videoRegistered(page)
     await media.getByLabel(`Video file for ${name}`).setInputFiles(CLIP_45)
-    await expect(media.getByText('Processing…')).toBeVisible()
-
-    // Not on the garage page while processing.
-    const uid = await videoUidFor(SERVICES.mediaVideo.id)
-    const customer = await context.newPage()
-    await customer.goto(GARAGE_PAGE)
-    await customer.getByRole('button', { name: `View details for ${name}` }).click()
-    await expect(customer.getByRole('button', { name: `Play video of ${name}` })).toHaveCount(0)
-    await customer.close()
-
-    // Stream finishes encoding.
-    expect(await fireStreamWebhook({ uid, readyToStream: true, duration: 45 })).toBe(200)
-
-    // The block's poll picks it up.
-    await expect(media.getByText('Ready', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await saved
+    await expect(media.getByText('Ready', { exact: true })).toBeVisible()
     await expect(media.getByRole('button', { name: 'Replace' })).toBeVisible()
 
     const again = await context.newPage()
     await again.goto(GARAGE_PAGE)
-    // The card's thumbnail is the poster with its length.
     await expect(again.getByText('0:45').first()).toBeVisible()
     await again.getByRole('button', { name: `View details for ${name}` }).click()
     const sheet = again.getByRole('dialog', { name: `${name} details` })
@@ -124,73 +111,29 @@ test.describe('service photos and video', () => {
     await expect(sheet.getByText('0:45')).toBeVisible()
     await again.close()
 
-    // Replacing keeps the ready video on the garage page until the new one is
-    // ready, and for good if the new one fails: a bad upload never costs the
-    // garage the video it had.
+    // Replacing swaps in the new file and leaves one ready video.
+    const replaced = videoRegistered(page)
     await media.getByLabel(`Video file for ${name}`).setInputFiles(CLIP_45)
-    await expect(media.getByText('Processing…')).toBeVisible()
+    await replaced
+    await expect(media.getByText('Ready', { exact: true })).toBeVisible()
+
+    // A clip that is too long never replaces the one customers already see.
+    await media.getByLabel(`Video file for ${name}`).setInputFiles(CLIP_72)
     await expect(
-      media.getByText('Customers see the earlier video until the new one is ready.')
+      media.getByText('Longer than 60 seconds — trim it on the phone and upload again')
     ).toBeVisible()
-    const failedUid = await videoUidFor(SERVICES.mediaVideo.id)
-    expect(failedUid).not.toBe(uid)
-    expect(
-      await fireStreamWebhook({
-        uid: failedUid,
-        readyToStream: false,
-        state: 'error',
-        errorReasonCode: 'ERR_MALFORMED_VIDEO',
-      })
-    ).toBe(200)
-    await expect(
-      media.getByText('Customers still see the earlier video. Remove this one to go back to it.')
-    ).toBeVisible({ timeout: 15_000 })
 
-    const kept = await context.newPage()
-    await kept.goto(GARAGE_PAGE)
-    await kept.getByRole('button', { name: `View details for ${name}` }).click()
-    await expect(
-      kept
-        .getByRole('dialog', { name: `${name} details` })
-        .getByRole('button', { name: `Play video of ${name}` })
-    ).toBeVisible()
-    await kept.close()
-
-    // Replacing the failed one; once ready, the new video takes the earlier
-    // one's place and the service holds one video again.
-    await media.getByLabel(`Video file for ${name}`).setInputFiles(CLIP_45)
-    await expect(media.getByText('Processing…')).toBeVisible()
-    const nextUid = await videoUidFor(SERVICES.mediaVideo.id)
-    expect([uid, failedUid]).not.toContain(nextUid)
-    expect(await fireStreamWebhook({ uid: nextUid, readyToStream: true, duration: 45 })).toBe(200)
-    await expect(media.getByText('Ready', { exact: true })).toBeVisible({ timeout: 15_000 })
-
-    const videos = await sql<{ video_uid: string; video_status: string }[]>`
-      select video_uid, video_status from service_images
+    const videos = await sql<{ video_status: string; storage_key: string; poster_url: string | null }[]>`
+      select video_status, storage_key, poster_url from service_images
        where service_id = ${SERVICES.mediaVideo.id} and kind = 'video'
     `
-    expect(videos).toEqual([{ video_uid: nextUid, video_status: 'ready' }])
+    expect(videos).toHaveLength(1)
+    expect(videos[0]?.video_status).toBe('ready')
+    expect(videos[0]?.storage_key.endsWith('.mp4')).toBe(true)
+    expect(videos[0]?.poster_url).toBeTruthy()
   })
 
-  test('a webhook without a valid signature is refused @p0', async () => {
-    const uid = 'f'.repeat(32)
-    expect(
-      await fireStreamWebhook(
-        { uid, readyToStream: true, duration: 30 },
-        { signature: signStreamBody('{"uid":"something else"}') }
-      )
-    ).toBe(401)
-    // A signature from ten minutes ago is a replay.
-    const body = JSON.stringify({ uid, readyToStream: true, duration: 30, status: { state: 'ready' } })
-    expect(
-      await fireStreamWebhook(
-        { uid, readyToStream: true, duration: 30 },
-        { signature: signStreamBody(body, Math.floor(Date.now() / 1000) - 600) }
-      )
-    ).toBe(401)
-  })
-
-  test('a clip over 60 seconds is refused on the phone, before any upload @p0', async ({
+  test('a clip over 60 seconds is refused before any upload @p0', async ({
     page,
   }) => {
     const name = SERVICES.mediaRefused.name
@@ -219,7 +162,14 @@ test.describe('service photos and video', () => {
     try {
       const video = await owner.post(
         `/api/v1/vendors/me/services/${SERVICES.mediaRefused.id}/videos`,
-        { headers, data: { sizeBytes: 1000, durationSecs: 20 } }
+        {
+          headers,
+          data: {
+            url: `${process.env.R2_PUBLIC_BASE_URL}/vendors/${VENDORS.media.id}/services/${SERVICES.mediaRefused.id}/00000000-0000-4000-8000-000000000001.mp4`,
+            posterUrl: `${process.env.R2_PUBLIC_BASE_URL}/vendors/${VENDORS.media.id}/services/${SERVICES.mediaRefused.id}/00000000-0000-4000-8000-000000000001.jpg`,
+            durationSecs: 20,
+          },
+        }
       )
       expect(video.status()).toBe(400)
       expect(await video.json()).toMatchObject({ success: false, code: 'MEDIA_CONSENT_REQUIRED' })

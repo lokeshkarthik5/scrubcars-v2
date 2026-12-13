@@ -196,7 +196,7 @@ export const BACKUP_TABLES = [
       col('photo_id', 'Photo ID', 'The picture’s Detlio ID (a logo uses the garage’s).'),
       col('kind', 'Kind', 'Logo, Garage photo, Service photo or Service video.'),
       col('service_name', 'Service', 'The service it shows, for a service photo or video.'),
-      col('link', 'Link', 'Where the picture is (a video’s link is its stream).'),
+      col('link', 'Link', 'Where the picture is (a video’s link is the video file).'),
       col('poster_link', 'Video poster link', 'A still from the video.'),
       col('made_with_ai', 'Made with AI', 'Yes for a sample picture admin made with AI (never shown to customers).'),
       col('sort_order', 'Order', 'Its place in the garage’s or service’s pictures.'),

@@ -12,8 +12,8 @@ import { t } from './i18n/translate'
  *
  * Every image upload in packages/core/src/api goes through
  * `stripImageMetadata` (job photos through the vendor portal's
- * `resizeForUpload`, which re-encodes with the same decoder). Videos go to
- * Cloudflare Stream untouched.
+ * `resizeForUpload`, which re-encodes with the same decoder). A service video
+ * is an MP4 the browser can already play; this file does not re-encode it.
  */
 
 export type UploadImageType = 'image/jpeg' | 'image/png' | 'image/webp'

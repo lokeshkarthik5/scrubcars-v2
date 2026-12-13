@@ -7,6 +7,7 @@ import {
   checkPhotoPick,
   checkVideoPick,
   emptyPhotoSlots,
+  encodedVideoTooBig,
   mediaSlots,
   NOT_A_PHOTO,
   NOT_A_VIDEO,
@@ -63,38 +64,35 @@ test('with no mime type the extension decides; with neither the phone is trusted
   expect(checkPhotoPick({ uri: 'content://media/42' })).toBeNull();
 });
 
-test('a video: at most 2 GB and 60 seconds (60.4 counts as 60), with the web messages', () => {
-  const ok = checkVideoPick({ type: 'video', fileSize: 80 * MB, duration: 45_000 }, null);
-  expect(ok).toEqual({ ok: true, sizeBytes: 80 * MB, durationSecs: 45 });
-
-  expect(checkVideoPick({ type: 'video', fileSize: 80 * MB, duration: 60_400 }, null).ok).toBe(true);
-  expect(checkVideoPick({ type: 'video', fileSize: 80 * MB, duration: 61_000 }, null)).toEqual({
+test('a video is at most 60 seconds (60.4 counts as 60); the original size is not the cap', () => {
+  expect(checkVideoPick({ type: 'video', fileSize: 400 * MB, duration: 45_000 })).toEqual({
+    ok: true,
+    sizeBytes: 0,
+    durationSecs: 45,
+  });
+  expect(checkVideoPick({ type: 'video', duration: 60_400 }).ok).toBe(true);
+  expect(checkVideoPick({ type: 'video', duration: 61_000 })).toEqual({
     ok: false,
     message: 'Longer than 60 seconds — trim it on the phone and upload again',
     durationSecs: 61,
   });
-  expect(checkVideoPick({ type: 'video', fileSize: 2 * 1024 * MB + 1, duration: 10_000 }, null)).toEqual({
-    ok: false,
-    message: VIDEO_TOO_BIG,
-    durationSecs: null,
-  });
-  expect(VIDEO_TOO_BIG).toBe('That file is over 2 GB.');
-  expect(checkVideoPick({ type: 'video', fileSize: 2 * 1024 * MB, duration: 10_000 }, null).ok).toBe(true);
 });
 
-test('a file that is not a video is refused; an unknown length is left to the server and Stream', () => {
-  expect(checkVideoPick({ type: 'image', fileSize: MB }, null)).toEqual({ ok: false, message: NOT_A_VIDEO, durationSecs: null });
-  expect(checkVideoPick({ mimeType: 'video/mp4', fileSize: MB, duration: null }, null)).toEqual({
+test('the MP4 the phone made is at most 40 MB', () => {
+  expect(encodedVideoTooBig(20 * MB)).toBeNull();
+  expect(encodedVideoTooBig(40 * MB)).toBeNull();
+  expect(encodedVideoTooBig(40 * MB + 1)).toBe(VIDEO_TOO_BIG);
+  expect(VIDEO_TOO_BIG).toBe('That video is over 40 MB. Save a smaller MP4 and upload it again.');
+});
+
+test('a file that is not a video is refused; an unknown length is left until the file is read', () => {
+  expect(checkVideoPick({ type: 'image' })).toEqual({ ok: false, message: NOT_A_VIDEO, durationSecs: null });
+  expect(checkVideoPick({ mimeType: 'video/mp4', duration: null })).toEqual({
     ok: true,
-    sizeBytes: MB,
+    sizeBytes: 0,
     durationSecs: null,
   });
-  expect(checkVideoPick({ mimeType: 'application/zip', fileSize: MB }, null).ok).toBe(false);
-});
-
-test('when the picker gives no size, the size read from the file is used', () => {
-  expect(checkVideoPick({ type: 'video', duration: 5000 }, 10 * MB)).toMatchObject({ ok: true, sizeBytes: 10 * MB });
-  expect(checkVideoPick({ type: 'video', duration: 5000 }, null).ok).toBe(false);
+  expect(checkVideoPick({ mimeType: 'application/zip' }).ok).toBe(false);
 });
 
 test('the video slot shows the unfinished video, else the ready one; a ready one stays while its replacement is on its way', () => {

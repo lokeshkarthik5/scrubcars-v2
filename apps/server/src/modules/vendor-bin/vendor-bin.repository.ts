@@ -49,7 +49,7 @@ export type VendorRecord = typeof vendors.$inferSelect
 /** A service's photo or video file, as service-media's removeMediaFiles takes it. */
 export type GarageMediaFile = Pick<
   typeof serviceImages.$inferSelect,
-  'id' | 'kind' | 'url' | 'storageKey' | 'videoUid'
+  'id' | 'kind' | 'url' | 'storageKey' | 'posterUrl' | 'videoUid'
 >
 
 /** The garage's own services, packages included. */
@@ -272,6 +272,7 @@ function writes(tx: Tx) {
           kind: serviceImages.kind,
           url: serviceImages.url,
           storageKey: serviceImages.storageKey,
+          posterUrl: serviceImages.posterUrl,
           videoUid: serviceImages.videoUid,
         })
         .from(serviceImages)

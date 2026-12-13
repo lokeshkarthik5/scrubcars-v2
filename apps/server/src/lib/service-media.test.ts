@@ -1,37 +1,27 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  ABANDONED_UPLOAD_MS,
   AI_PICTURE_STYLE,
   buildAiPicturePrompt,
   consentGiven,
   formatClipLength,
   hasRealMedia,
   isAiTempKeyFor,
+  isClipTooLong,
   isServicePhotoKey,
-  isStreamUid,
+  isServicePosterKey,
+  isServiceVideoKey,
   photosCountingAgainstLimit,
-  removedOnVideoStart,
-  removedWhenVideoReady,
-  signStreamWebhook,
-  streamErrorMessage,
-  streamUrls,
+  removedOnVideoAdd,
   toManagedMedia,
   toPublicMedia,
-  uploadAbandoned,
-  verifyStreamSignature,
-  videoCountsOnStart,
-  VIDEO_TOO_LONG_MESSAGE,
-  videoUpdateFrom,
+  videoCountsOnAdd,
   type MediaRow,
 } from './service-media.js'
 
 const NOW = new Date('2026-10-16T10:00:00Z')
-const NOW_SECS = Math.floor(NOW.getTime() / 1000)
 const VENDOR = '11111111-1111-4111-8111-111111111111'
 const SERVICE = '22222222-2222-4222-8222-222222222222'
 const FILE = '33333333-3333-4333-8333-333333333333'
-const UID = '0123456789abcdef0123456789abcdef'
-const SECRET = 'whsec-test'
 
 let next = 0
 const row = (overrides: Partial<MediaRow> = {}): MediaRow => ({
@@ -54,11 +44,10 @@ const row = (overrides: Partial<MediaRow> = {}): MediaRow => ({
 const video = (status: MediaRow['videoStatus'], overrides: Partial<MediaRow> = {}) =>
   row({
     kind: 'video',
-    url: 'https://customer-x.cloudflarestream.com/uid/manifest/video.m3u8',
-    videoUid: UID,
+    url: 'https://cdn.example/clip.mp4',
     videoStatus: status,
     durationSecs: status === 'ready' ? 45 : null,
-    posterUrl: status === 'ready' ? 'https://customer-x.cloudflarestream.com/uid/thumbnails/thumbnail.jpg?time=1s' : null,
+    posterUrl: status === 'ready' ? 'https://cdn.example/clip.jpg' : null,
     ...overrides,
   })
 
@@ -130,44 +119,37 @@ describe('limits', () => {
 
 describe('replacing a video', () => {
   test('without replaces, any video leaves no room', () => {
-    expect(videoCountsOnStart(video('ready'), undefined)).toBe(true)
-    expect(videoCountsOnStart(video('error'), undefined)).toBe(true)
-    expect(videoCountsOnStart(row(), undefined)).toBe(false)
+    expect(videoCountsOnAdd(video('ready'), undefined)).toBe(true)
+    expect(videoCountsOnAdd(video('error'), undefined)).toBe(true)
+    expect(videoCountsOnAdd(row(), undefined)).toBe(false)
   })
 
-  test('replacing the ready video: it stays, and does not count', () => {
+  test('the video being replaced does not count, and it goes when the new one is saved', () => {
     const live = video('ready')
-    expect(videoCountsOnStart(live, live.id)).toBe(false)
-    expect(removedOnVideoStart(live, live.id)).toBe(false)
+    expect(videoCountsOnAdd(live, live.id)).toBe(false)
+    expect(removedOnVideoAdd(live, live.id)).toBe(true)
   })
 
-  test('a failed replacement can itself be replaced, and goes when the next starts', () => {
+  test('a second video still leaves no room', () => {
     const live = video('ready')
-    const failed = video('error')
-    expect([live, failed].filter((r) => videoCountsOnStart(r, failed.id))).toEqual([])
-    expect(removedOnVideoStart(failed, failed.id)).toBe(true)
-    expect(removedOnVideoStart(live, failed.id)).toBe(false)
+    const other = video('ready')
+    expect([live, other].filter((item) => videoCountsOnAdd(item, live.id))).toEqual([other])
   })
 
-  test('a second upload cannot start while one is still on its way', () => {
-    const live = video('ready')
-    const pending = video('processing')
-    expect([live, pending].filter((r) => videoCountsOnStart(r, live.id))).toEqual([pending])
-  })
-
-  test('AI samples are not removed when an upload starts, only when it is ready', () => {
+  test('AI samples go when a real video is saved, and photos stay', () => {
     const sample = row({ source: 'ai' })
-    expect(removedOnVideoStart(sample, undefined)).toBe(false)
-    const ready = video('ready')
-    expect(removedWhenVideoReady(sample, ready.id)).toBe(true)
-  })
-
-  test('a ready video takes the earlier one’s place, and keeps the photos', () => {
-    const earlier = video('ready')
-    const fresh = video('ready')
     const photo = row()
-    const rows = [earlier, fresh, photo]
-    expect(rows.filter((r) => removedWhenVideoReady(r, fresh.id))).toEqual([earlier])
+    const live = video('ready')
+    expect(removedOnVideoAdd(sample, live.id)).toBe(true)
+    expect(removedOnVideoAdd(photo, live.id)).toBe(false)
+    expect(removedOnVideoAdd(live, live.id)).toBe(true)
+  })
+})
+
+describe('isClipTooLong', () => {
+  test('60.4 seconds counts as 60', () => {
+    expect(isClipTooLong(60.4)).toBe(false)
+    expect(isClipTooLong(61)).toBe(true)
   })
 })
 
@@ -185,98 +167,6 @@ describe('formatClipLength', () => {
     expect(formatClipLength(45)).toBe('0:45')
     expect(formatClipLength(72)).toBe('1:12')
     expect(formatClipLength(59.6)).toBe('1:00')
-  })
-})
-
-describe('videoUpdateFrom', () => {
-  test('ready once Stream can play it, with whole seconds', () => {
-    expect(
-      videoUpdateFrom({ readyToStream: true, duration: 44.6, status: { state: 'ready' } })
-    ).toEqual({ videoStatus: 'ready', durationSecs: 45 })
-  })
-
-  test('still encoding is no change', () => {
-    expect(videoUpdateFrom({ readyToStream: false, status: { state: 'inprogress' } })).toBeNull()
-    expect(videoUpdateFrom({ status: { state: 'pendingupload' } })).toBeNull()
-  })
-
-  test('too long is a plain error for the garage', () => {
-    expect(
-      videoUpdateFrom({
-        readyToStream: false,
-        status: { state: 'error', errorReasonCode: 'ERR_DURATION_EXCEED_CONSTRAINT' },
-      })
-    ).toEqual({ videoStatus: 'error', videoError: VIDEO_TOO_LONG_MESSAGE })
-  })
-
-  test('a ready video over the limit is refused too', () => {
-    expect(videoUpdateFrom({ readyToStream: true, duration: 72 })).toEqual({
-      videoStatus: 'error',
-      videoError: VIDEO_TOO_LONG_MESSAGE,
-    })
-  })
-
-  test("Stream's own error text is never passed on", () => {
-    expect(streamErrorMessage('ERR_SOMETHING_NEW')).not.toContain('ERR_')
-    expect(streamErrorMessage('ERR_MALFORMED_VIDEO')).toContain('could not be read')
-  })
-})
-
-describe('uploadAbandoned', () => {
-  test('only an upload that never arrived, after two hours', () => {
-    const old = new Date(NOW.getTime() - ABANDONED_UPLOAD_MS - 1)
-    expect(uploadAbandoned('pendingupload', old, NOW.getTime())).toBe(true)
-    expect(uploadAbandoned('pendingupload', NOW, NOW.getTime())).toBe(false)
-    expect(uploadAbandoned('inprogress', old, NOW.getTime())).toBe(false)
-  })
-})
-
-describe('streamUrls', () => {
-  test('poster at one second, and the HLS manifest', () => {
-    expect(streamUrls('abc123', UID)).toEqual({
-      posterUrl: `https://customer-abc123.cloudflarestream.com/${UID}/thumbnails/thumbnail.jpg?time=1s`,
-      hlsUrl: `https://customer-abc123.cloudflarestream.com/${UID}/manifest/video.m3u8`,
-    })
-  })
-
-  test('a uid is 32 hex characters', () => {
-    expect(isStreamUid(UID)).toBe(true)
-    expect(isStreamUid('../etc')).toBe(false)
-    expect(isStreamUid(42)).toBe(false)
-  })
-})
-
-describe('verifyStreamSignature', () => {
-  const body = JSON.stringify({ uid: UID, readyToStream: true })
-
-  test('accepts what Stream signs', () => {
-    const header = signStreamWebhook(body, SECRET, NOW_SECS)
-    expect(verifyStreamSignature({ header, rawBody: body, secret: SECRET, nowSecs: NOW_SECS })).toBe(true)
-  })
-
-  test('refuses another body, another secret, or no header', () => {
-    const header = signStreamWebhook(body, SECRET, NOW_SECS)
-    expect(
-      verifyStreamSignature({ header, rawBody: `${body} `, secret: SECRET, nowSecs: NOW_SECS })
-    ).toBe(false)
-    expect(
-      verifyStreamSignature({ header, rawBody: body, secret: 'other', nowSecs: NOW_SECS })
-    ).toBe(false)
-    expect(
-      verifyStreamSignature({ header: undefined, rawBody: body, secret: SECRET, nowSecs: NOW_SECS })
-    ).toBe(false)
-    expect(
-      verifyStreamSignature({ header: 'time=1,sig1=zz', rawBody: body, secret: SECRET, nowSecs: NOW_SECS })
-    ).toBe(false)
-  })
-
-  test('refuses a signature older than five minutes (a replay)', () => {
-    const header = signStreamWebhook(body, SECRET, NOW_SECS - 301)
-    expect(verifyStreamSignature({ header, rawBody: body, secret: SECRET, nowSecs: NOW_SECS })).toBe(false)
-    const fresh = signStreamWebhook(body, SECRET, NOW_SECS - 299)
-    expect(
-      verifyStreamSignature({ header: fresh, rawBody: body, secret: SECRET, nowSecs: NOW_SECS })
-    ).toBe(true)
   })
 })
 
@@ -309,5 +199,13 @@ describe('keys', () => {
     expect(isServicePhotoKey(`vendors/${VENDOR}/services/${SERVICE}/${FILE}.jpg`, VENDOR, SERVICE)).toBe(true)
     expect(isServicePhotoKey(`vendors/${VENDOR}/${FILE}.jpg`, VENDOR, SERVICE)).toBe(false)
     expect(isServicePhotoKey(`vendors/${SERVICE}/services/${SERVICE}/${FILE}.jpg`, VENDOR, SERVICE)).toBe(false)
+  })
+
+  test('a video is an mp4 in that folder, and its poster a jpeg', () => {
+    expect(isServiceVideoKey(`vendors/${VENDOR}/services/${SERVICE}/${FILE}.mp4`, VENDOR, SERVICE)).toBe(true)
+    expect(isServiceVideoKey(`vendors/${VENDOR}/services/${SERVICE}/${FILE}.mov`, VENDOR, SERVICE)).toBe(false)
+    expect(isServicePosterKey(`vendors/${VENDOR}/services/${SERVICE}/${FILE}.jpg`, VENDOR, SERVICE)).toBe(true)
+    expect(isServicePosterKey(`vendors/${VENDOR}/services/${SERVICE}/${FILE}.png`, VENDOR, SERVICE)).toBe(false)
+    expect(isServiceVideoKey(`vendors/${VENDOR}/services/${SERVICE}/../${FILE}.mp4`, VENDOR, SERVICE)).toBe(false)
   })
 })

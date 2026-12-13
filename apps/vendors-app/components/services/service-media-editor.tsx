@@ -1,10 +1,10 @@
-import type { MediaConfig, VideoStart } from '@repo/core/api/service-media';
+import type { MediaConfig } from '@repo/core/api/service-media';
 import { CONSENT_TEXT } from '@repo/core/service-media';
 import type { ServiceMedia } from '@repo/core/types';
 import * as Device from 'expo-device';
-import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { clearCache } from 'react-native-compressor';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { ScButton } from '@repo/native-ui/button';
@@ -14,26 +14,17 @@ import { T } from '@repo/native-ui/text';
 import { errorText } from '@/lib/error-text';
 import { prepareForUpload } from '@/lib/photo-prepare';
 import { discardCached } from '@/lib/private-cache';
-import {
-  getServiceMedia,
-  removeServiceMedia,
-  startServiceVideo,
-  uploadServicePhoto,
-  uploadVideoFile,
-} from '@/lib/service-media-api';
+import { removeServiceMedia, uploadServicePhoto, uploadServiceVideo } from '@/lib/service-media-api';
 import {
   checkPhotoPick,
   checkVideoPick,
   DEFAULT_MAX_PHOTOS,
   emptyPhotoSlots,
   mediaSlots,
-  POLL_MS,
-  processingIdOf,
   replacingVideo,
-  settledList,
-  startedList,
   type VideoWork,
 } from '@/lib/service-media-rules';
+import { prepareServiceVideo } from '@/lib/video-prepare';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
 import { Num } from './figures';
@@ -48,10 +39,9 @@ type Source = 'camera' | 'library';
  *
  * The privacy tick comes first and every add stays disabled until it is ticked; the
  * server refuses an upload without it too. Up to the configured number of photos and,
- * when Stream is set up, one video of at most 60 seconds, checked on the phone before
- * anything is uploaded. A video then shows its progress, "Processing…" while Stream
- * encodes it (polled every few seconds as a backstop to the webhook), and either Ready
- * with Replace / Remove or a plain error.
+ * when video is on, one video of at most 60 seconds. The phone re-encodes it to an
+ * MP4 and a poster, then uploads both. Customers see the earlier video until the
+ * new one is registered.
  *
  * Photos are re-encoded by photo-prepare.ts before they leave the phone (that is what
  * drops the location), never core's stripImageMetadata.
@@ -80,38 +70,13 @@ export function ServiceMediaEditor({
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
 
-  // The latest list and callback, for the poll and the upload, which outlive a render.
-  // Kept in refs so the poll is not restarted by every parent update: a screen
-  // re-rendering faster than POLL_MS (someone typing in a form) would never let it fire.
+  // The list at the moment of an upload, which outlives the render that started it.
   const mediaRef = useRef(media);
-  useEffect(() => {
-    mediaRef.current = media;
-  }, [media]);
-  const onMediaChangeRef = useRef(onMediaChange);
-  useEffect(() => {
-    onMediaChangeRef.current = onMediaChange;
-  }, [onMediaChange]);
+  mediaRef.current = media;
 
   const maxPhotos = config?.maxPhotos ?? DEFAULT_MAX_PHOTOS;
   const videoOn = config?.video === true;
   const { photos, liveVideo, pendingVideo, currentVideo } = mediaSlots(media);
-  const processingId = processingIdOf(currentVideo, video.step === 'uploading');
-
-  // Poll a processing video until Stream has an answer.
-  useEffect(() => {
-    if (!processingId) return;
-    const timer = setInterval(async () => {
-      try {
-        const fresh = await getServiceMedia(serviceId, processingId);
-        if (fresh.videoStatus !== 'processing') {
-          onMediaChangeRef.current(settledList(mediaRef.current, fresh));
-        }
-      } catch {
-        // A missed poll is retried on the next tick.
-      }
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [serviceId, processingId]);
 
   const fail = (err: unknown, fallback: string) => setError(errorText(err, fallback));
 
@@ -167,50 +132,40 @@ export function ServiceMediaEditor({
   const sendVideo = async (asset: ImagePicker.ImagePickerAsset) => {
     setError(null);
     setVideo({ step: 'checking' });
-
-    let measured: number | null = null;
-    if (!asset.fileSize) {
-      try {
-        measured = new File(asset.uri).size;
-      } catch {
-        measured = null;
-      }
-    }
-    const check = checkVideoPick(asset, measured);
+    const check = checkVideoPick(asset);
     if (!check.ok) {
+      discardCached([asset.uri]);
       setVideo({ step: 'refused', message: check.message, durationSecs: check.durationSecs });
       return;
     }
 
     const replacing = replacingVideo(mediaRef.current);
-    let started: VideoStart | null = null;
+    let preparedUri: string | null = null;
+    let posterUri: string | null = null;
     try {
-      started = await startServiceVideo(serviceId, {
-        sizeBytes: check.sizeBytes,
-        ...(check.durationSecs !== null ? { durationSecs: check.durationSecs } : {}),
-        ...(replacing ? { replaces: replacing.id } : {}),
-      });
-      onMediaChange(startedList(mediaRef.current, started.media, replacing));
+      const prepared = await prepareServiceVideo(asset.uri, asset.duration ?? null);
+      preparedUri = prepared.videoUri;
+      posterUri = prepared.posterUri;
       setVideo({ step: 'uploading', fraction: 0 });
-      await uploadVideoFile(
-        started,
-        { uri: asset.uri, mimeType: asset.mimeType, size: check.sizeBytes },
-        (fraction) => setVideo({ step: 'uploading', fraction })
+      onMediaChange(
+        await uploadServiceVideo(
+          serviceId,
+          { uri: prepared.videoUri, size: prepared.videoBytes },
+          prepared.posterBytes,
+          {
+            durationSecs: prepared.durationSecs,
+            ...(replacing ? { replaces: replacing.id } : {}),
+          },
+          (fraction) => setVideo({ step: 'uploading', fraction })
+        )
       );
       setVideo({ step: 'idle' });
     } catch (err) {
       setVideo({ step: 'idle' });
-      // An upload that never arrived leaves a row Stream will never finish: take it
-      // away so the slot is free again. A video it was replacing is still there and
-      // comes back into the slot.
-      if (started) {
-        try {
-          onMediaChange(await removeServiceMedia(serviceId, started.media.id));
-        } catch {
-          // Left as processing; the server gives up on it after two hours.
-        }
-      }
       fail(err, t('The video did not upload. Try again.'));
+    } finally {
+      discardCached([asset.uri, preparedUri, posterUri]);
+      void clearCache().catch(() => undefined);
     }
   };
 
@@ -363,7 +318,10 @@ export function ServiceMediaEditor({
       {videoOn ? (
         <VideoStatusLine
           video={currentVideo}
-          keepsEarlier={pendingVideo !== undefined && liveVideo !== undefined}
+          keepsEarlier={
+            (video.step === 'uploading' && liveVideo !== undefined) ||
+            (pendingVideo !== undefined && liveVideo !== undefined)
+          }
           work={video}
           busy={busy !== null || videoBusy}
           canReplace={consent}

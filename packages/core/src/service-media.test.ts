@@ -5,6 +5,10 @@ import {
   defaultAiSubject,
   formatClipLength,
   isClipTooLong,
+  MAX_VIDEO_BYTES,
+  serviceVideoProblem,
+  VIDEO_NOT_MP4_MESSAGE,
+  VIDEO_TOO_BIG_MESSAGE,
   sampleArtFor,
   serviceIconFor,
 } from './service-media'
@@ -23,8 +27,8 @@ const photo = (overrides: Partial<ServiceMedia> = {}): ServiceMedia => ({
 const video: ServiceMedia = {
   id: 'v1',
   kind: 'video',
-  url: 'https://customer-x.cloudflarestream.com/uid/manifest/video.m3u8',
-  posterUrl: 'https://customer-x.cloudflarestream.com/uid/thumbnails/thumbnail.jpg?time=1s',
+  url: 'https://cdn.example/clip.mp4',
+  posterUrl: 'https://cdn.example/clip.jpg',
   durationSecs: 45,
   source: 'upload',
 }
@@ -80,6 +84,27 @@ describe('clip length', () => {
   test('over 60 seconds is refused, rounding aside', () => {
     expect(isClipTooLong(60.4)).toBe(false)
     expect(isClipTooLong(61)).toBe(true)
+  })
+})
+
+describe('serviceVideoProblem', () => {
+  const mp4 = { type: 'video/mp4', size: 8 * 1024 * 1024, durationSecs: 45 }
+
+  test('an MP4 within the caps is accepted', () => {
+    expect(serviceVideoProblem(mp4)).toBeNull()
+  })
+
+  test('a long clip is named before the format', () => {
+    expect(serviceVideoProblem({ type: 'video/webm', size: 1, durationSecs: 72 })).toContain('60 seconds')
+  })
+
+  test('anything the browser cannot play as MP4 is refused', () => {
+    expect(serviceVideoProblem({ type: 'video/quicktime', size: 1, durationSecs: 20 })).toBe(VIDEO_NOT_MP4_MESSAGE)
+    expect(serviceVideoProblem({ ...mp4, durationSecs: null })).toBe(VIDEO_NOT_MP4_MESSAGE)
+  })
+
+  test('over 40 MB is refused', () => {
+    expect(serviceVideoProblem({ ...mp4, size: MAX_VIDEO_BYTES + 1 })).toBe(VIDEO_TOO_BIG_MESSAGE)
   })
 })
 

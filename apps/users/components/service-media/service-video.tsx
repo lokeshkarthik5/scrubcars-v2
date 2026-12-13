@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import {
   IconMaximize,
@@ -13,18 +13,14 @@ import { formatClipLength } from '@repo/core/service-media'
 import type { ServiceMedia } from '@repo/core/types'
 import { useT } from '@repo/core/i18n'
 
-type HlsInstance = { destroy(): void }
-
 /**
  * A garage's service video in the details sheet: the poster first, and
  * nothing downloaded until the customer taps Play (no autoplay,
  * preload="none") — on a phone plan, a minute of video is not something to
  * spend for them.
  *
- * Stream serves it as HLS, which adapts to the connection up to Full HD.
- * Safari plays HLS itself; elsewhere hls.js is loaded on the first Play and
- * not before. Controls per the approved design: progress, pause, sound,
- * full screen.
+ * The file is an H.264 MP4 on R2. Controls per the approved design:
+ * progress, pause, sound, full screen.
  */
 export function ServiceVideo({
   video,
@@ -38,7 +34,6 @@ export function ServiceVideo({
 }) {
   const t = useT()
   const ref = useRef<HTMLVideoElement>(null)
-  const hlsRef = useRef<HlsInstance | null>(null)
   const [started, setStarted] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -46,29 +41,12 @@ export function ServiceVideo({
   const [failed, setFailed] = useState(false)
   const duration = video.durationSecs ?? 0
 
-  // Let go of hls.js (and its buffers) when the sheet closes.
-  useEffect(() => () => hlsRef.current?.destroy(), [])
-
   const start = async () => {
     const el = ref.current
     if (!el) return
     setStarted(true)
     try {
-      if (!el.src && !hlsRef.current) {
-        if (el.canPlayType('application/vnd.apple.mpegurl')) {
-          el.src = video.url
-        } else {
-          const { default: Hls } = await import('hls.js')
-          if (Hls.isSupported()) {
-            const hls = new Hls({ capLevelToPlayerSize: true })
-            hls.loadSource(video.url)
-            hls.attachMedia(el)
-            hlsRef.current = hls
-          } else {
-            el.src = video.url
-          }
-        }
-      }
+      if (!el.src) el.src = video.url
       await el.play()
     } catch {
       setFailed(true)
