@@ -195,6 +195,11 @@ const MapVendorCard = memo(function MapVendorCard({
                   ),
                 })}
               </T>
+            ) : vendor.priceOnInspection ? (
+              // No price to show because it prices on inspection (1.0.1, D-14).
+              <T variant="t4" weight={600} style={styles.cardPrice}>
+                {t('Price on inspection')}
+              </T>
             ) : null}
           </View>
         </Glass>
@@ -372,6 +377,10 @@ function MapListRow({ vendor, selected, onChoose }: { vendor: Vendor; selected: 
         {vendor.startingPrice > 0 ? (
           <T num variant="t4" weight={600}>
             ₹{vendor.startingPrice}
+          </T>
+        ) : vendor.priceOnInspection ? (
+          <T variant="t5" weight={600}>
+            {t('On inspection')}
           </T>
         ) : null}
       </View>
