@@ -229,7 +229,9 @@ export function Pearl({
   return (
     <View
       style={[
-        { width: w, height: h, borderRadius: r, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+        // The gradient's middle colour underneath: a pearl sized by its words (the NEW tag) can
+        // keep the drawing from its first, narrower layout, which cut "NEW" in half (D-27).
+        { width: w, height: h, borderRadius: r, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: fx.pearl[1] },
         styles.pearlShadow,
         style,
       ]}

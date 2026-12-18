@@ -277,8 +277,9 @@ export const ShowroomCard = memo(function ShowroomCard({
               ) : null}
               {!stars ? (
                 <Pearl radius={6} style={styles.newTag}>
-                  <T size={9.5} weight={600} lh={12} tracking={0.08} uppercase color={ink}>
-                    {t('New')}
+                  {/* Capitals written out, not `uppercase`: iOS sized the box for "New" and cut "NEW" (D-27). */}
+                  <T size={9.5} weight={600} lh={12} tracking={0.08} color={ink}>
+                    {t('New').toLocaleUpperCase()}
                   </T>
                 </Pearl>
               ) : null}

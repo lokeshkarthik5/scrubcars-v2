@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   PanResponder,
+  type PanResponderGestureState,
   Platform,
   Pressable,
   ScrollView,
@@ -31,6 +32,9 @@ export const AFTER_SHEET_MS = DURATION + 120;
  * ScSheet (packages/ui/src/sc/modal.tsx): slides up from the edge over a dimmed,
  * lightly blurred page. Stays mounted through its exit, as the web's does.
  */
+/** How far past its top (px) the list is pulled before letting go closes the sheet. */
+const PULL_TO_CLOSE = 64;
+
 export function ScSheet({
   open,
   onClose,
@@ -65,17 +69,24 @@ export function ScSheet({
   closeRef.current = onClose;
   const canDrag = useRef(dismissible);
   canDrag.current = dismissible;
-  const pan = useRef(
+  const handlers = {
+    onPanResponderMove: (_e: unknown, g: PanResponderGestureState) => drag.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_e: unknown, g: PanResponderGestureState) => {
+      if (g.dy > 80 || g.vy > 0.8) closeRef.current();
+      else Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start();
+    },
+    onPanResponderTerminate: () =>
+      Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start(),
+  };
+  // The handle row claims its touch outright. iOS hands a touch inside the list to the
+  // native scroller first, so there the list's own pull past its top closes instead (below).
+  const handlePan = useRef(PanResponder.create({ onStartShouldSetPanResponder: () => canDrag.current, ...handlers })).current;
+  // Android: a downward drag anywhere on the panel while the list sits at its top.
+  const panelPan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_e, g) =>
         canDrag.current && scrollTop.current <= 0 && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.5,
-      onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
-      onPanResponderRelease: (_e, g) => {
-        if (g.dy > 80 || g.vy > 0.8) closeRef.current();
-        else Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start();
-      },
-      onPanResponderTerminate: () =>
-        Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start(),
+      ...handlers,
     })
   ).current;
 
@@ -107,7 +118,7 @@ export function ScSheet({
         </Animated.View>
         <View style={styles.end} pointerEvents="box-none">
           <Animated.View
-            {...pan.panHandlers}
+            {...(Platform.OS === 'android' ? panelPan.panHandlers : {})}
             accessibilityViewIsModal
             accessibilityLabel={accessibilityLabel}
             style={[
@@ -131,15 +142,20 @@ export function ScSheet({
                 <LinearGradient pointerEvents="none" colors={[...fx.glassWash] as [string, string]} style={StyleSheet.absoluteFill} />
               </>
             ) : null}
-            <View style={styles.handleRow}>
+            <View {...handlePan.panHandlers} style={styles.handleRow}>
               <View style={styles.handle} />
             </View>
             <ScrollView
               keyboardShouldPersistTaps="handled"
-              bounces={false}
+              // iOS: the list stretches past its top, and let go far enough down it closes.
+              bounces={Platform.OS === 'ios' && dismissible}
+              alwaysBounceVertical={Platform.OS === 'ios' && dismissible}
               scrollEventThrottle={32}
               onScroll={(e) => {
                 scrollTop.current = e.nativeEvent.contentOffset.y;
+              }}
+              onScrollEndDrag={(e) => {
+                if (canDrag.current && e.nativeEvent.contentOffset.y < -PULL_TO_CLOSE) closeRef.current();
               }}
               contentContainerStyle={{ paddingHorizontal: horizontalPadding, paddingBottom: Math.max(24, insets.bottom + 8) }}
             >
@@ -334,7 +350,7 @@ const useStyles = createStyles((c) => ({
     borderTopWidth: 1,
     backgroundColor: 'transparent',
   },
-  handleRow: { alignItems: 'center', paddingVertical: 10 },
+  handleRow: { alignItems: 'center', paddingVertical: 14 },
   handle: { width: 36, height: 4, borderRadius: 999, backgroundColor: c.border },
   confirm: { paddingHorizontal: 20, paddingTop: 4 },
   confirmBody: { marginTop: 8 },
