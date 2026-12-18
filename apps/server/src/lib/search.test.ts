@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { containsPattern, escapeLike, matchedServiceName } from './search.js'
+import { containsPattern, escapeLike, matchedServiceName, nameMatchPatterns, nameMatchRank } from './search.js'
 
 describe('containsPattern', () => {
   test("makes the searcher's own wildcards literal", () => {
@@ -69,5 +69,17 @@ describe('matchedServiceName', () => {
 
   test('a garage with no city still works', () => {
     expect(matchedServiceName('foam', { ...garage, city: null })).toBe('Foam Wash')
+  })
+})
+
+describe('nameMatchRank', () => {
+  test('"Labs" lists Labs44 before AutoLabs', () => {
+    const names = ['AutoLabs', 'Labs44', 'Car Labs Studio', 'Shivaz Car Care', 'labs']
+    const sorted = [...names].sort((a, b) => nameMatchRank('Labs', a) - nameMatchRank('Labs', b) || a.localeCompare(b))
+    expect(sorted).toEqual(['labs', 'Labs44', 'Car Labs Studio', 'AutoLabs', 'Shivaz Car Care'])
+  })
+
+  test('the SQL patterns keep the searcher\'s wildcards literal', () => {
+    expect(nameMatchPatterns('50%')).toEqual({ whole: '50\\%', start: '50\\%%', word: '% 50\\%%', inside: '%50\\%%' })
   })
 })

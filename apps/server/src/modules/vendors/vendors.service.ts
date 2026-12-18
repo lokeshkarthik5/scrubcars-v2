@@ -22,6 +22,7 @@ import {
 } from '../../lib/storage.js'
 import {
   computeStartingPrice,
+  isPriceOnInspection,
   resolveServicePricing,
   pricingUpdateColumns,
   sumAmounts,
@@ -290,6 +291,8 @@ export type VendorListItemResponse = {
   pickupWholeCity: boolean
   reachCity: PublicVendorFields['reachCity']
   startingPrice: number | null
+  /** No price to show because it prices on inspection (lib/pricing.ts isPriceOnInspection). */
+  priceOnInspection: boolean
   // The counted reviews' score (0065, lib/ratings.ts): null for a new garage
   // (fewer than 3 counted reviews), which shows "New on Detlio" instead.
   rating: number | null
@@ -1045,6 +1048,7 @@ export async function vendorCardsFor(
       pickupFee: feeSettings ? pickupFeesService.livePlanFor(vendor, feeSettings) : null,
       ...publicWholeCity(vendor, storedWholeCity(vendor, cityRules.cities)),
       startingPrice: computeStartingPrice(vendor.services),
+      priceOnInspection: isPriceOnInspection(vendor.services),
       rating: rating?.rating ?? null,
       reviewCount: rating?.reviewCount ?? 0,
       isNew: rating?.isNew ?? true,

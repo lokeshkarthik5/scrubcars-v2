@@ -18,6 +18,29 @@ export function containsPattern(text: string): string {
   return `%${escapeLike(text)}%`
 }
 
+/**
+ * How well a garage's name matches a search, for sorting: 0 the whole name,
+ * 1 the name starts with it, 2 a later word starts with it, 3 it is inside a
+ * word, 4 the garage was found by its city or a service. "Labs" puts Labs44
+ * (1) ahead of AutoLabs (3). SQL patterns for vendorsRepository's ORDER BY,
+ * kept here beside the rule they encode.
+ */
+export function nameMatchPatterns(text: string) {
+  const literal = escapeLike(text)
+  return { whole: literal, start: `${literal}%`, word: `% ${literal}%`, inside: `%${literal}%` }
+}
+
+/** The same ranking in JavaScript, for tests and any in-memory list. */
+export function nameMatchRank(q: string, name: string): number {
+  const needle = q.trim().toLowerCase()
+  const hay = name.toLowerCase()
+  if (hay === needle) return 0
+  if (hay.startsWith(needle)) return 1
+  if (hay.includes(` ${needle}`)) return 2
+  if (hay.includes(needle)) return 3
+  return 4
+}
+
 /** `text` with LIKE's wildcards and escape character made literal. */
 export function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (ch) => `\\${ch}`)

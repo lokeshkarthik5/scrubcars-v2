@@ -20,7 +20,7 @@ import {
   vendorServiceAreas,
   vendorWorkingHours,
 } from '../../db/schema.js'
-import { containsPattern } from '../../lib/search.js'
+import { containsPattern, nameMatchPatterns } from '../../lib/search.js'
 import { NEW_GARAGE_SORT_RATING, RATING_RULES } from '../../lib/ratings.js'
 import { COUNTED_REVIEW } from '../reviews/reviews.predicates.js'
 import type { BookingType } from '../../lib/booking-types.js'
@@ -414,8 +414,20 @@ export const vendorsRepository = {
           return sql`${startingPrice} ASC NULLS LAST, v.business_name ASC`
         case 'price_desc':
           return sql`${startingPrice} DESC NULLS LAST, v.business_name ASC`
-        default:
-          return sql`v.business_name ASC`
+        // Relevance. With a search, the best name match first (lib/search.ts
+        // nameMatchRank): "Labs" lists Labs44 before AutoLabs. Ties, and the
+        // list without a search, stay alphabetical.
+        default: {
+          if (!q) return sql`v.business_name ASC`
+          const match = nameMatchPatterns(q)
+          return sql`CASE
+              WHEN v.business_name ILIKE ${match.whole} THEN 0
+              WHEN v.business_name ILIKE ${match.start} THEN 1
+              WHEN v.business_name ILIKE ${match.word} THEN 2
+              WHEN v.business_name ILIKE ${match.inside} THEN 3
+              ELSE 4
+            END, v.business_name ASC`
+        }
       }
     })()
 
