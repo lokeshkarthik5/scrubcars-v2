@@ -12,6 +12,8 @@ import {
   framingBounds,
   groupPins,
   isInFrame,
+  mapMarks,
+  QUIET_BELOW_ZOOM,
   nextInBubble,
   pinLabel,
   worldPixel,
@@ -235,3 +237,31 @@ describe('the phone map', () => {
     expect(hasMovedMeaningfully({ ...box, minLng: 79.9, maxLng: 80.5 }, box)).toBe(true);
   });
 });
+
+describe('mapMarks (quiet dots)', () => {
+  // About 200 m apart, east-west, and one about 11 km north.
+  const a = { id: 'a', lat: 13.0827, lng: 80.2707 }
+  const b = { id: 'b', lat: 13.0827, lng: 80.2725 }
+  const c = { id: 'c', lat: 13.1827, lng: 80.2707 }
+  const kinds = (marks: ReturnType<typeof mapMarks>) => marks.map((m) => `${m.item.id}:${m.kind}`)
+
+  test('zoomed out, every garage is a dot and none is a count', () => {
+    expect(kinds(mapMarks([a, b, c], 11, null))).toEqual(['a:dot', 'b:dot', 'c:dot'])
+  })
+
+  test('the chosen garage is left out: it has its own marker', () => {
+    expect(kinds(mapMarks([a, b, c], 11, 'b'))).toEqual(['a:dot', 'c:dot'])
+  })
+
+  test('zoomed in, the nearest of an overlapping pair gets the label and the other a dot', () => {
+    expect(kinds(mapMarks([a, b, c], QUIET_BELOW_ZOOM, null))).toEqual(['a:pin', 'b:dot', 'c:pin'])
+  })
+
+  test('choosing a garage leaves the others as they were', () => {
+    expect(kinds(mapMarks([a, b, c], QUIET_BELOW_ZOOM, 'a'))).toEqual(['b:dot', 'c:pin'])
+  })
+
+  test('close enough, every garage has its label', () => {
+    expect(kinds(mapMarks([a, b, c], 17, null))).toEqual(['a:pin', 'b:pin', 'c:pin'])
+  })
+})
