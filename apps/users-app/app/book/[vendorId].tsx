@@ -162,6 +162,7 @@ export default function BookScreen() {
   const serviceIdsParam = params.service ?? null;
   const addOnIdsParam = params.addons ?? null;
   const modeParam = params.mode ?? null;
+  const slotParam = params.slot ?? null;
   const addressParam = params.address ?? null;
   const codeParam = params.code?.trim().toUpperCase() || null;
   const dateParam = params.date ?? null;
@@ -314,8 +315,20 @@ export default function BookScreen() {
           router.replace(`/garage/${vendorId}?${next.toString()}` as Href);
           return;
         }
+        // Nothing named at all (an old link, a time tapped before a service): never a service
+        // picked for the customer. The garage, with the time held, where they choose (D-02).
+        if (requested.length === 0) {
+          const next = new URLSearchParams();
+          const mode = parseBookingType(modeParam);
+          const modeQuery = mode ? bookingTypeParam(mode) : null;
+          if (modeQuery) next.set('mode', modeQuery);
+          if (slotParam) next.set('slot', slotParam);
+          const query = next.toString();
+          router.replace(`/garage/${vendorId}${query ? `?${query}` : ''}` as Href);
+          return;
+        }
         setServicesDropped(picked.length < requested.length);
-        setSelectedServices(picked.length > 0 ? picked : garage.services.slice(0, 1));
+        setSelectedServices(picked);
       },
       (error: unknown) => {
         if (cancelled) return;
@@ -325,7 +338,7 @@ export default function BookScreen() {
     return () => {
       cancelled = true;
     };
-  }, [vendorId, serviceIdsParam, modeParam, loadAttempt, queryClient]);
+  }, [vendorId, serviceIdsParam, modeParam, slotParam, loadAttempt, queryClient]);
 
   const signedIn = !isGuest;
   useEffect(() => {

@@ -138,7 +138,10 @@ function Body({ view, extras, focusBadge, focusChallenge, garage, birthdayPerkFr
 
   const shineCard = (
     <ThemeScope scheme="dark">
-      <ShineCard view={view} />
+      {/* Dark cards in both themes: their words stay light on them (D-25). */}
+      <ThemeScope scheme="dark">
+        <ShineCard view={view} />
+      </ThemeScope>
     </ThemeScope>
   );
 
@@ -227,7 +230,9 @@ function Body({ view, extras, focusBadge, focusChallenge, garage, birthdayPerkFr
           </View>
         ) : null}
         <ThemeScope scheme="dark">
-          <LevelCard view={view} progress={progress} tint={tint} ladderOpen={ladderOpen} toggle={() => setLadderOpen((o) => !o)} level={level} streak={streak} />
+          <ThemeScope scheme="dark">
+            <LevelCard view={view} progress={progress} tint={tint} ladderOpen={ladderOpen} toggle={() => setLadderOpen((o) => !o)} level={level} streak={streak} />
+          </ThemeScope>
         </ThemeScope>
       </View>
 

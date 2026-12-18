@@ -420,7 +420,7 @@ export default function BookingsScreen() {
             <T size={15} lh={22} color={colors.textSecondary} align="center">
               {t('Book a car wash or detailing at a garage near you.')}
             </T>
-            <ScButton variant="main" fullWidth={false} onPress={() => router.push('/search' as Href)} style={styles.find}>
+            <ScButton variant="main" fullWidth={false} onPress={() => router.navigate('/garages' as Href)} style={styles.find}>
               <Label color={colors.white}>{t('Find garages')}</Label>
               <IconArrowUpRight size={17} stroke={1.5} color={colors.white} />
             </ScButton>

@@ -16,10 +16,10 @@ import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, router } from 'expo-router';
+import { Image } from 'expo-image';
 import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Animated,
-  Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -30,7 +30,7 @@ import {
 } from 'react-native';
 
 import { RoadLine } from '@/components/moments/road';
-import { buzz, useCountUp } from '@/lib/motion';
+import { buzz } from '@/lib/motion';
 import { isApproximate, useLocationStore } from '@/lib/location';
 import { useGarageTownTag } from '@/lib/customer-place';
 
@@ -43,8 +43,6 @@ import { OutsideCityChip, TierMark } from './tier';
 /** How long a press must be held for the quick look (the web's HOLD_MS). */
 const HOLD_MS = 450;
 const PHOTO_HEIGHT = 196;
-/** How far the photos drift with the scroll at the screen's edges. */
-const DRIFT = 16;
 
 /** The minute it is now, so a card left on screen turns "Closed" at closing time. */
 function useMinute(): Date {
@@ -68,11 +66,12 @@ const PREFETCH_AFTER_MS = 120;
  * between photo and facts, along which a small car drives to the garage; the chips; and
  * the Next free row.
  *
- * The photos drift with the scroll, and a press held for 450ms opens the quick look
- * (`onQuickLook`) with a tap of the phone's haptics instead of the garage. Under Reduce
- * Motion none of it moves. The figures that count are hidden from screen readers, which
- * read one plain line instead. The heart, the photo dots and the times are controls of
- * their own beside the card's press, never inside it.
+ * The photos swipe sideways (their own strip, beside the card's press, so the press can't
+ * take the swipe; D-10), are cached on the phone, and the next one is fetched ahead (D-05,
+ * D-11). A press held for 450ms opens the quick look (`onQuickLook`) with a tap of the
+ * phone's haptics instead of the garage. The figures are plain: counting them up on every
+ * card kept the list busy (D-01). Screen readers read one plain line. The heart, the photo
+ * dots and the times are controls of their own beside the card's press, never inside it.
  */
 export const ShowroomCard = memo(function ShowroomCard({
   vendor,
@@ -80,8 +79,6 @@ export const ShowroomCard = memo(function ShowroomCard({
   chips,
   approxDistance,
   onQuickLook,
-  scrollY,
-  top,
   width,
 }: {
   vendor: Vendor;
@@ -89,9 +86,6 @@ export const ShowroomCard = memo(function ShowroomCard({
   chips?: ReactNode;
   approxDistance?: boolean;
   onQuickLook?: (vendor: Vendor) => void;
-  /** The list's scroll and where on it this card sits, for the photos' drift. */
-  scrollY?: Animated.Value;
-  top?: number;
   /** The card's width when it is not the list's full width (the specialists' sideways row). */
   width?: number;
 }) {
@@ -105,7 +99,7 @@ export const ShowroomCard = memo(function ShowroomCard({
   // A garage in another town than the customer's city (0070); null in it.
   const townTag = useGarageTownTag(vendor);
   const reduce = useReduceMotion();
-  const { width: screen, height: screenHeight } = useWindowDimensions();
+  const { width: screen } = useWindowDimensions();
   const ref = useRef<ViewRef>(null);
   const seen = useSeenOnce(ref);
   const location = useLocationStore((s) => s.location);
@@ -135,25 +129,60 @@ export const ShowroomCard = memo(function ShowroomCard({
   const what = knownFor ? t('Known for {what}', { what: knownFor.toLowerCase() }) : vendor.serviceTags.slice(0, 2).join(', ');
   const subline = [vendor.area, what].filter(Boolean).join(' · ');
 
-  const rating = useCountUp(vendor.rating, 1, seen);
-  const distanceValue = km === null ? null : km < 1 ? Math.round(km * 1000) : km;
-  const distance = useCountUp(distanceValue ?? 0, km !== null && km < 1 ? 0 : 1, seen);
-  const price = useCountUp(vendor.startingPrice, 0, seen);
+  const rating = vendor.rating.toFixed(1);
+  const distance = km === null ? '' : km < 1 ? String(Math.round(km * 1000)) : km.toFixed(1);
+  const price = String(vendor.startingPrice);
+  // A garage that prices after seeing the car (0073) says so, never a blank (D-14).
+  const onInspection = vendor.startingPrice <= 0 && vendor.priceOnInspection === true;
 
   const cardWidth = width ?? screen - 32;
-  const drift =
-    scrollY && top !== undefined && !reduce
-      ? scrollY.interpolate({
-          // The card's middle at the screen's middle is no drift; ±16 at its edges.
-          inputRange: [top + PHOTO_HEIGHT / 2 - screenHeight, top + PHOTO_HEIGHT / 2],
-          outputRange: [DRIFT, -DRIFT],
-          extrapolate: 'clamp',
-        })
-      : 0;
 
+  // Mid-swipe, so the next photo is already asked for before the finger lifts.
   const onPhotos = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / cardWidth);
-    if (index !== photo) setPhoto(Math.max(0, Math.min(photos.length - 1, index)));
+    const index = Math.max(0, Math.min(photos.length - 1, Math.round(event.nativeEvent.contentOffset.x / cardWidth)));
+    if (index !== photo) setPhoto(index);
+  };
+  // The one after the next, fetched ahead into the phone's cache.
+  useEffect(() => {
+    const ahead = photos[photo + 2];
+    if (ahead) void Image.prefetch(ahead, 'memory-disk');
+  }, [photo, photos]);
+
+  // The card dips while a finger rests on it (photo or facts).
+  const dip = useRef(new Animated.Value(1)).current;
+  const dipTo = (value: number) => {
+    if (reduce) return;
+    Animated.spring(dip, { toValue: value, useNativeDriver: true, speed: 40, bounciness: value === 1 ? 6 : 0 }).start();
+  };
+  const press = {
+    // The garage page starts loading once a finger rests on the card. Not the instant
+    // it lands: a flick that starts on a card cancels the press within a few frames,
+    // and used to send three garage requests per flick into the list's own loading.
+    onPressIn: () => {
+      held.current = false;
+      dipTo(0.98);
+      if (prefetchTimer.current) clearTimeout(prefetchTimer.current);
+      prefetchTimer.current = setTimeout(() => void prefetchGarage(queryClient, vendor.id), PREFETCH_AFTER_MS);
+    },
+    onPressOut: () => {
+      dipTo(1);
+      if (prefetchTimer.current) clearTimeout(prefetchTimer.current);
+      prefetchTimer.current = null;
+    },
+    delayLongPress: HOLD_MS,
+    onLongPress: onQuickLook
+      ? () => {
+          held.current = true;
+          buzz();
+          onQuickLook(vendor);
+        }
+      : undefined,
+    onPress: () => {
+      if (held.current) return;
+      // A quick tap ends before the timer: load it now, alongside the push.
+      void prefetchGarage(queryClient, vendor.id);
+      router.push(href as Href);
+    },
   };
 
   // One plain line for screen readers, in place of the figures that count.
@@ -164,7 +193,7 @@ export const ShowroomCard = memo(function ShowroomCard({
         ? t('{rating} stars, {count} reviews.', { rating: vendor.rating.toFixed(1), count: vendor.reviewCount })
         : `${t(NEW_GARAGE_LABEL)}.`,
     km !== null ? `${distanceLabel(km, approx)} · ${driveTimeLabel(km)}.` : null,
-    vendor.startingPrice > 0 ? t('From ₹{price}.', { price: vendor.startingPrice }) : null,
+    vendor.startingPrice > 0 ? t('From ₹{price}.', { price: vendor.startingPrice }) : onInspection ? `${t('Price on inspection')}.` : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -173,119 +202,103 @@ export const ShowroomCard = memo(function ShowroomCard({
     : null;
 
   return (
+    <Animated.View style={{ transform: [{ scale: dip }] }}>
     <Edge ref={ref} radius={22} innerStyle={styles.clip}>
+      <View style={styles.photo}>
+        {photos.length > 0 ? (
+          <ScrollView
+            ref={photosRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={onPhotos}
+            scrollEventThrottle={64}
+            scrollEnabled={photos.length > 1}
+          >
+            {photos.map((src, i) => (
+              <Pressable key={src} accessible={false} {...press} style={[styles.slide, { width: cardWidth }]}>
+                {/* Only the photo showing and the next one are drawn; the one after is fetched ahead. */}
+                {i <= photo + 1 ? (
+                  <Image
+                    source={{ uri: src }}
+                    recyclingKey={src}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    transition={120}
+                    accessibilityIgnoresInvertColors
+                    accessibilityLabel={i === 0 ? vendor.name : undefined}
+                    style={[styles.photoImage, { width: cardWidth }]}
+                  />
+                ) : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          // No photo on file: the garage's own designed cover, never stock imagery.
+          <Pressable accessible={false} {...press} style={StyleSheet.absoluteFill}>
+            <GarageCover vendor={vendor} showMeta={false} />
+          </Pressable>
+        )}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[fx.photoShade[0], fx.photoShade[1], fx.photoShade[1], 'rgba(10,10,12,0.55)', fx.photoShade[2]]}
+          locations={[0, 0.3, 0.46, 0.7, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {status ? (
+          <Glass pointerEvents="none" radius={999} base="rgba(18,18,22,0.55)" style={styles.status}>
+            <HoursRing share={status.isOpen ? hoursLeft : null} play={seen} />
+            <T variant="t4" numberOfLines={1} color="#FFFFFF" style={styles.shrink}>
+              {status.isOpen ? t('Open') : status.closedToday ? t('Closed today') : t('Closed')}
+              {status.detail ? <T variant="t4" color="rgba(255,255,255,0.75)">{` · ${status.detail}`}</T> : null}
+            </T>
+          </Glass>
+        ) : null}
+
+        <View pointerEvents="none" style={styles.nameBlock}>
+          {vendor.logoUrl ? (
+            <View style={styles.logo}>
+              <Image source={{ uri: vendor.logoUrl }} cachePolicy="memory-disk" contentFit="cover" style={styles.fill} />
+            </View>
+          ) : (
+            <GarageMonogram vendor={vendor} size={42} radius={12} fontSize={14} />
+          )}
+          <View style={styles.flex}>
+            <View style={styles.nameRow}>
+              <T variant="t2" numberOfLines={1} color="#FFFFFF" style={styles.shrink}>
+                {vendor.name}
+              </T>
+              {/* The marks keep their size; a long name is cut short instead (D-27). */}
+              {vendor.tier ? (
+                <View style={styles.keep}>
+                  <TierMark tier={vendor.tier} />
+                </View>
+              ) : null}
+              {!stars ? (
+                <Pearl radius={6} style={styles.newTag}>
+                  {/* Capitals written out, not `uppercase`: iOS sized the box for "New" and cut "NEW" (D-27). */}
+                  <T size={9.5} weight={600} lh={12} tracking={0.08} color={ink}>
+                    {t('New').toLocaleUpperCase()}
+                  </T>
+                </Pearl>
+              ) : null}
+            </View>
+            {subline ? (
+              <T variant="t4" numberOfLines={1} color="rgba(255,255,255,0.72)">
+                {subline}
+              </T>
+            ) : null}
+          </View>
+        </View>
+      </View>
+
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={[vendor.name, subline, statusWords, spoken].filter(Boolean).join('. ')}
         accessibilityHint={onQuickLook ? t('Press and hold for a quick look') : undefined}
-        // The garage page starts loading once a finger rests on the card. Not the instant
-        // it lands: a flick that starts on a card cancels the press within a few frames,
-        // and used to send three garage requests per flick into the list's own loading.
-        onPressIn={() => {
-          held.current = false;
-          if (prefetchTimer.current) clearTimeout(prefetchTimer.current);
-          prefetchTimer.current = setTimeout(() => void prefetchGarage(queryClient, vendor.id), PREFETCH_AFTER_MS);
-        }}
-        onPressOut={() => {
-          if (prefetchTimer.current) clearTimeout(prefetchTimer.current);
-          prefetchTimer.current = null;
-        }}
-        delayLongPress={HOLD_MS}
-        onLongPress={
-          onQuickLook
-            ? () => {
-                held.current = true;
-                buzz();
-                onQuickLook(vendor);
-              }
-            : undefined
-        }
-        onPress={() => {
-          if (held.current) return;
-          // A quick tap ends before the timer: load it now, alongside the push.
-          void prefetchGarage(queryClient, vendor.id);
-          router.push(href as Href);
-        }}
-        style={({ pressed }) => [pressed && !reduce && styles.holding]}
+        {...press}
       >
-        <View style={styles.photo}>
-          {photos.length > 0 ? (
-            <ScrollView
-              ref={photosRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={onPhotos}
-              scrollEnabled={photos.length > 1}
-            >
-              {photos.map((src, i) => (
-                <View key={src} style={[styles.slide, { width: cardWidth }]}>
-                  {/* Only the photo showing and the next one are loaded: a card with eight
-                      photos used to decode all eight as the list went by. */}
-                  {i <= photo + 1 ? (
-                  <Animated.Image
-                    source={{ uri: src }}
-                    accessibilityIgnoresInvertColors
-                    accessibilityLabel={i === 0 ? vendor.name : undefined}
-                    resizeMode="cover"
-                    style={[styles.photoImage, { width: cardWidth, transform: [{ translateY: drift }] }]}
-                  />
-                  ) : null}
-                </View>
-              ))}
-            </ScrollView>
-          ) : (
-            // No photo on file: the garage's own designed cover, never stock imagery.
-            <GarageCover vendor={vendor} showMeta={false} />
-          )}
-          <LinearGradient
-            pointerEvents="none"
-            colors={[fx.photoShade[0], fx.photoShade[1], fx.photoShade[1], 'rgba(10,10,12,0.55)', fx.photoShade[2]]}
-            locations={[0, 0.3, 0.46, 0.7, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-
-          {status ? (
-            <Glass pointerEvents="none" radius={999} base="rgba(18,18,22,0.55)" style={styles.status}>
-              <HoursRing share={status.isOpen ? hoursLeft : null} play={seen} />
-              <T variant="t4" numberOfLines={1} color="#FFFFFF" style={styles.shrink}>
-                {status.isOpen ? t('Open') : status.closedToday ? t('Closed today') : t('Closed')}
-                {status.detail ? <T variant="t4" color="rgba(255,255,255,0.75)">{` · ${status.detail}`}</T> : null}
-              </T>
-            </Glass>
-          ) : null}
-
-          <View pointerEvents="none" style={styles.nameBlock}>
-            {vendor.logoUrl ? (
-              <View style={styles.logo}>
-                <Image source={{ uri: vendor.logoUrl }} resizeMode="cover" style={styles.fill} />
-              </View>
-            ) : (
-              <GarageMonogram vendor={vendor} size={42} radius={12} fontSize={14} />
-            )}
-            <View style={styles.flex}>
-              <View style={styles.nameRow}>
-                <T variant="t2" numberOfLines={1} color="#FFFFFF" style={styles.shrink}>
-                  {vendor.name}
-                </T>
-                {vendor.tier ? <TierMark tier={vendor.tier} /> : null}
-                {!stars ? (
-                  <Pearl radius={6} style={styles.newTag}>
-                    <T size={9.5} weight={600} lh={10} tracking={0.08} uppercase color={ink}>
-                      {t('New')}
-                    </T>
-                  </Pearl>
-                ) : null}
-              </View>
-              {subline ? (
-                <T variant="t4" numberOfLines={1} color="rgba(255,255,255,0.72)">
-                  {subline}
-                </T>
-              ) : null}
-            </View>
-          </View>
-        </View>
-
         <View style={styles.facts}>
           {km !== null ? <RoadLine play={seen} delay={0} style={styles.road} /> : null}
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.factRow}>
@@ -331,6 +344,15 @@ export const ShowroomCard = memo(function ShowroomCard({
                 </T>
                 <T variant="t5" numberOfLines={1} color={fx.quiet}>
                   {t('starting price')}
+                </T>
+              </Fact>
+            ) : onInspection ? (
+              <Fact first={!stars && !google && km === null}>
+                <T size={15} weight={600} lh={20} numberOfLines={1}>
+                  {t('Price on inspection')}
+                </T>
+                <T variant="t5" numberOfLines={1} color={fx.quiet}>
+                  {t('The garage quotes after seeing your car')}
                 </T>
               </Fact>
             ) : null}
@@ -414,6 +436,7 @@ export const ShowroomCard = memo(function ShowroomCard({
 
       <NextFreeRow vendor={vendor} mode={mode} visible={seen} known={vendor.nextFree} />
     </Edge>
+    </Animated.View>
   );
 },
 // The list builds its chips element afresh on every render; whether there is one is
@@ -423,8 +446,6 @@ export const ShowroomCard = memo(function ShowroomCard({
   prev.mode === next.mode &&
   prev.approxDistance === next.approxDistance &&
   prev.onQuickLook === next.onQuickLook &&
-  prev.scrollY === next.scrollY &&
-  prev.top === next.top &&
   prev.width === next.width &&
   !!prev.chips === !!next.chips
 );
@@ -453,11 +474,9 @@ const useStyles = createStyles((c) => ({
   flex: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   fill: { width: '100%', height: '100%' },
-  holding: { transform: [{ scale: 0.97 }] },
   photo: { height: PHOTO_HEIGHT, overflow: 'hidden', backgroundColor: c.surfaceElevated },
   slide: { height: PHOTO_HEIGHT, overflow: 'hidden' },
-  // Taller than the frame, so its drift never shows an edge.
-  photoImage: { position: 'absolute', top: -12, height: PHOTO_HEIGHT + 24 },
+  photoImage: { height: PHOTO_HEIGHT },
   status: {
     position: 'absolute',
     left: 12,
@@ -488,7 +507,8 @@ const useStyles = createStyles((c) => ({
     backgroundColor: c.surface,
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  newTag: { paddingHorizontal: 6, paddingVertical: 4 },
+  newTag: { flexShrink: 0, paddingHorizontal: 6, paddingVertical: 3 },
+  keep: { flexShrink: 0 },
   facts: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 },
   road: { position: 'absolute', left: 14, right: 14, top: 0 },
   factRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'stretch' },

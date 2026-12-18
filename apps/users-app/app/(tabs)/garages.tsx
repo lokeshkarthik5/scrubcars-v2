@@ -76,12 +76,9 @@ export default function GaragesScreen() {
 
   const header = (
     <>
-      {/* The logo with its red dot lit, and the city chip (0070): the area picked, or the whole city (§3). */}
+      {/* The logo, its red dot flat as the brand draws it, and the city chip (0070): the area picked, or the whole city (§3). */}
       <View style={styles.brand}>
-        <View>
-          <BrandMark height={28} />
-          <View pointerEvents="none" style={styles.brandGlow} />
-        </View>
+        <BrandMark height={28} />
         <View style={styles.place}>
           <PressScale
             accessibilityRole="button"
@@ -129,20 +126,6 @@ export default function GaragesScreen() {
 const useStyles = createStyles((c) => ({
   page: { flex: 1, backgroundColor: c.canvas },
   brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  // A soft red light under the wordmark's full stop, at its bottom right.
-  brandGlow: {
-    position: 'absolute',
-    right: -2,
-    bottom: 2,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: 'rgba(228,0,43,0.35)',
-    shadowColor: '#E4002B',
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 8,
-    shadowOpacity: 0.9,
-  },
   place: { flexShrink: 1, minWidth: 0, alignItems: 'flex-end', gap: 4 },
   pill: { height: 40, maxWidth: '100%' },
   pillInner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 10, paddingRight: 12 },

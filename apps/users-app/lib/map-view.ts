@@ -201,6 +201,44 @@ export function groupPins<T extends { id: string; lat: number; lng: number }>(
   }))
 }
 
+/**
+ * Below this zoom the map is "quiet": every garage is a small red dot and only
+ * the chosen one has a label (look 4, owner's pick, 18 Dec 2026). At 390 px
+ * wide, zoom 13 shows about 7 km of ground, a neighbourhood.
+ */
+export const QUIET_BELOW_ZOOM = 13
+
+export interface MapMark<T> {
+  /** A price label, or a small dot. */
+  kind: 'pin' | 'dot'
+  item: T
+}
+
+/**
+ * What each garage is drawn as. Zoomed out, all dots. Zoomed in, each group of
+ * garages that would overlap (groupPins) shows its first, nearest garage as a
+ * price label and the rest as dots at their own spots, so every garage stays
+ * visible and tappable and no "3 garages" count is ever needed. The chosen
+ * garage is left out: it has its own marker. Grouping ignores the choice, so
+ * choosing a garage never reshuffles the other markers.
+ */
+export function mapMarks<T extends { id: string; lat: number; lng: number }>(
+  pins: T[],
+  zoom: number,
+  chosenId: string | null
+): MapMark<T>[] {
+  if (zoom < QUIET_BELOW_ZOOM) {
+    return pins.filter((pin) => pin.id !== chosenId).map((item) => ({ kind: 'dot', item }))
+  }
+  const marks: MapMark<T>[] = []
+  for (const group of groupPins(pins, zoom)) {
+    group.members.forEach((item, index) => {
+      if (item.id !== chosenId) marks.push({ kind: index === 0 ? 'pin' : 'dot', item })
+    })
+  }
+  return marks
+}
+
 /** The least zoom-in worth animating; below it the camera barely moves. */
 const MIN_ZOOM_STEP = 0.1
 

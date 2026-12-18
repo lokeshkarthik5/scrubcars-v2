@@ -120,6 +120,7 @@ export function mapVendorListItem(item: ApiVendorListItem): Vendor {
     bookingsPaused: false,
     bookingsPausedReason: null,
     startingPrice: item.startingPrice ?? 0,
+    ...(item.priceOnInspection ? { priceOnInspection: true } : {}),
     dropinEnabled: item.dropinEnabled,
     doorstepEnabled: item.doorstepEnabled,
     pickupEnabled: item.pickupEnabled ?? false,

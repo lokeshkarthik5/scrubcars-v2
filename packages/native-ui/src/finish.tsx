@@ -73,8 +73,12 @@ function Rimmed({
   radius: number;
   shadow: ViewStyle;
 }) {
+  // A caller's row layout (flexDirection, alignItems, gap…) belongs to the children, which sit in
+  // the inner view; left on the outer view it laid out the gradients instead and the children
+  // stacked as a column (the Home Nearby card's arrow landed on its text).
+  const split = innerStyle === undefined ? splitLayout(style) : { outer: style, inner: undefined };
   return (
-    <View style={[{ borderRadius: radius }, shadow, style]} {...props}>
+    <View style={[{ borderRadius: radius }, shadow, split.outer]} {...props}>
       <LinearGradient
         pointerEvents="none"
         colors={[...rim] as [string, string, ...string[]]}
@@ -86,9 +90,28 @@ function Rimmed({
         colors={[...fill] as [string, string, ...string[]]}
         style={[styles.inset, { borderRadius: Math.max(0, radius - 1) }]}
       />
-      <View style={[styles.grow, innerStyle]}>{children}</View>
+      <View style={[styles.grow, innerStyle ?? split.inner]}>{children}</View>
     </View>
   );
+}
+
+const LAYOUT_KEYS = ['flexDirection', 'alignItems', 'justifyContent', 'gap', 'rowGap', 'columnGap', 'flexWrap', 'alignContent'] as const;
+
+/** Splits the children's layout out of a surface's style, so it reaches the inner view. */
+export function splitLayout(style: StyleProp<ViewStyle>): { outer: StyleProp<ViewStyle>; inner: ViewStyle | undefined } {
+  const flat = StyleSheet.flatten(style);
+  if (!flat) return { outer: style, inner: undefined };
+  const outer: ViewStyle = { ...flat };
+  const inner: ViewStyle = {};
+  let moved = false;
+  for (const key of LAYOUT_KEYS) {
+    if (flat[key] !== undefined) {
+      (inner as Record<string, unknown>)[key] = flat[key];
+      delete (outer as Record<string, unknown>)[key];
+      moved = true;
+    }
+  }
+  return moved ? { outer, inner } : { outer: style, inner: undefined };
 }
 
 /** fx-edge: a big surface (a card, the map card), its edge lit from above. */
@@ -206,7 +229,9 @@ export function Pearl({
   return (
     <View
       style={[
-        { width: w, height: h, borderRadius: r, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+        // The gradient's middle colour underneath: a pearl sized by its words (the NEW tag) can
+        // keep the drawing from its first, narrower layout, which cut "NEW" in half (D-27).
+        { width: w, height: h, borderRadius: r, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: fx.pearl[1] },
         styles.pearlShadow,
         style,
       ]}

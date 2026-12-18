@@ -56,6 +56,21 @@ export function splitByMorning(times: readonly string[]): { morning: string[]; l
   return { morning, later };
 }
 
+export type PartOfDay = 'morning' | 'afternoon' | 'evening';
+
+/**
+ * A day's times under Morning (before 12), Afternoon (12 to 5 pm) and Evening (5 pm on), IST,
+ * in order, leaving out a part with no time (D-36: every time shown, no "Show afternoon" fold).
+ */
+export function groupByPartOfDay(times: readonly string[]): { part: PartOfDay; times: string[] }[] {
+  const groups: Record<PartOfDay, string[]> = { morning: [], afternoon: [], evening: [] };
+  for (const time of times) {
+    const hour = new Date(new Date(time).getTime() + IST_OFFSET_MS).getUTCHours();
+    groups[hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'].push(time);
+  }
+  return (['morning', 'afternoon', 'evening'] as const).filter((part) => groups[part].length > 0).map((part) => ({ part, times: groups[part] }));
+}
+
 /** Today in IST, as a key, from an instant (toLocaleDateString('en-CA') isn't on every Hermes). */
 export const istToday = (now: number): string => new Date(now + IST_OFFSET_MS).toISOString().slice(0, 10);
 export const istDay = (iso: string): string => istToday(new Date(iso).getTime());

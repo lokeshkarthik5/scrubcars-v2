@@ -41,10 +41,10 @@ export function ProfileStats({ items }: { items: { value: number; label: string 
     <View style={styles.stats}>
       {items.map((item, i) => (
         <View key={item.label} style={[styles.stat, i > 0 && styles.statLine]}>
-          <T num size={26} weight={300} lh={30} tracking={-0.02}>
+          <T num size={26} weight={300} lh={30} tracking={-0.02} align="center">
             {String(item.value)}
           </T>
-          <T size={12} lh={16} color={colors.dim}>
+          <T size={12} lh={16} color={colors.dim} align="center" numberOfLines={1}>
             {item.label}
           </T>
         </View>
@@ -431,10 +431,11 @@ export function BringGarageHubCard({ onPress }: { onPress: () => void }) {
           <T size={13} lh={18} color="#FDA4B4">
             {t('Bring your garage')}
           </T>
-          <T size={22} lh={28} tracking={-0.01} style={styles.bringTitle}>
+          {/* White on the red-black card in both themes: theme text turned dark on it in light (D-25). */}
+          <T size={22} lh={28} tracking={-0.01} color="#FFFFFF" style={styles.bringTitle}>
             {t('Get {amount} credit', { amount })}
           </T>
-          <T size={13} lh={18} color={colors.dim}>
+          <T size={13} lh={18} color="rgba(255,255,255,0.72)">
             {t('Know a good garage? Bring it to Detlio. You get it when they join and you book them.')}
           </T>
         </View>
@@ -452,8 +453,8 @@ const useStyles = createStyles((c) => ({
   shrink: { flexShrink: 1 },
   fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   dimmed: { opacity: 0.4 },
-  stats: { flexDirection: 'row', alignSelf: 'stretch', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.line },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  stats: { flexDirection: 'row', alignSelf: 'stretch', marginTop: 22, paddingTop: 18, borderTopWidth: 1, borderTopColor: c.line },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2 },
   statLine: { borderLeftWidth: 1, borderLeftColor: c.line },
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12 },
@@ -464,7 +465,7 @@ const useStyles = createStyles((c) => ({
   tileFoot: { marginTop: 'auto', paddingTop: 12 },
   tileLine: { marginTop: 6 },
   faces: { flexDirection: 'row' },
-  face: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: '#17171A' },
+  face: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: c.cardBottom },
   faceOverlap: { marginLeft: -10 },
   list: { paddingVertical: 4, overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },

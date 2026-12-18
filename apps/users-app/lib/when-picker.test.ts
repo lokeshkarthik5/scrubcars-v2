@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { addDaysToKey, dateChipOf, firstOpenDayAfter, istDay, istToday, linkedSlot, slotTaken, splitByMorning } from './when-picker';
+import { addDaysToKey, dateChipOf, firstOpenDayAfter, groupByPartOfDay, istDay, istToday, linkedSlot, slotTaken, splitByMorning } from './when-picker';
 
 test('the day is India\'s, not the phone\'s', () => {
   expect(istToday(Date.UTC(2026, 10, 2, 19, 0))).toBe('2026-11-03');
@@ -51,4 +51,15 @@ describe('a chosen time that was just taken', () => {
     expect(slotTaken('2026-11-10T07:30:00.000Z', day, times)).toBe(false);
     expect(slotTaken(null, day, times)).toBe(false);
   });
+});
+
+test('groupByPartOfDay puts IST times under morning, afternoon and evening, leaving out empty parts', () => {
+  // 06:00Z = 11:30 IST, 06:30Z = 12:00 IST, 11:29Z = 16:59 IST, 11:30Z = 17:00 IST.
+  expect(groupByPartOfDay(['2026-11-02T06:00:00Z', '2026-11-02T06:30:00Z', '2026-11-02T11:29:00Z', '2026-11-02T11:30:00Z'])).toEqual([
+    { part: 'morning', times: ['2026-11-02T06:00:00Z'] },
+    { part: 'afternoon', times: ['2026-11-02T06:30:00Z', '2026-11-02T11:29:00Z'] },
+    { part: 'evening', times: ['2026-11-02T11:30:00Z'] },
+  ]);
+  expect(groupByPartOfDay(['2026-11-02T12:00:00Z'])).toEqual([{ part: 'evening', times: ['2026-11-02T12:00:00Z'] }]);
+  expect(groupByPartOfDay([])).toEqual([]);
 });

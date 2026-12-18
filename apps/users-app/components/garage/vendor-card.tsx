@@ -173,6 +173,16 @@ export function VendorCard({
                   })}
                 </T>
               </>
+            ) : vendor.priceOnInspection ? (
+              // Priced after seeing the car (0073): said, never left blank (D-14).
+              <>
+                <T size={12} lh={18} color={colors.textSecondary}>
+                  ·
+                </T>
+                <T size={12} weight={500} lh={18}>
+                  {t('Price on inspection')}
+                </T>
+              </>
             ) : null}
           </View>
           {google ? (

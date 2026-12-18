@@ -28,7 +28,7 @@ import { ScSheet } from '@repo/native-ui/sheet';
 import { Figures, T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish, useTheme } from '@repo/native-ui/theme';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import Constants from 'expo-constants';
 import { Animated, Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
@@ -42,7 +42,7 @@ import { useNavClearance } from '@/components/hub-nav';
 import { useCustomerPlace } from '@/lib/customer-place';
 import { coarse, isApproximate, isCitywide, useLocationStore } from '@/lib/location';
 import { mapAvailable } from '@/lib/location-picker-logic';
-import { framingBounds, groupPins, hasMovedMeaningfully, pinLabel, regionToBounds, regionZoom, type LatLngBounds } from '@/lib/map-view';
+import { framingBounds, hasMovedMeaningfully, mapMarks, pinLabel, regionToBounds, regionZoom, type LatLngBounds } from '@/lib/map-view';
 
 const PAGE_LIMIT = 50;
 // Nearby mode's reach from the customer (the list's most, 50 km). City mode uses the customer's
@@ -95,7 +95,8 @@ const MapVendorCard = memo(function MapVendorCard({
       step.setValue(selected ? 1 : 0);
       return;
     }
-    Animated.timing(step, { toValue: selected ? 1 : 0, duration: 400, useNativeDriver: true }).start();
+    // Quick, so choosing feels instant (1.0.1, D-16).
+    Animated.timing(step, { toValue: selected ? 1 : 0, duration: 160, useNativeDriver: true }).start();
   }, [selected, reduce, step]);
   return (
     <Animated.View
@@ -115,6 +116,8 @@ const MapVendorCard = memo(function MapVendorCard({
         }}
       >
         <Glass radius={24} style={[styles.card, selected && { borderColor: colors.scheme === 'light' ? colors.outlineStrong : 'rgba(255,255,255,0.34)' }]}>
+          {/* The chosen card's steady red bar (1.0.1, D-31): no animation, so it never flashes. */}
+          {selected ? <View pointerEvents="none" style={styles.cardBar} /> : null}
           <View style={styles.cardPhoto}>
             {photo ? (
               <>
@@ -192,6 +195,11 @@ const MapVendorCard = memo(function MapVendorCard({
                   ),
                 })}
               </T>
+            ) : vendor.priceOnInspection ? (
+              // No price to show because it prices on inspection (1.0.1, D-14).
+              <T variant="t4" weight={600} style={styles.cardPrice}>
+                {t('Price on inspection')}
+              </T>
             ) : null}
           </View>
         </Glass>
@@ -206,7 +214,8 @@ function Pin({ vendor }: { vendor: Vendor }) {
   const light = useColors().scheme === 'light';
   const ink = light ? undefined : '#FFFFFF';
   return (
-    <View style={styles.pin}>
+    // No touch handling inside a marker's picture: the marker itself takes the tap (D-08).
+    <View pointerEvents="none" style={styles.pin}>
       <View style={[styles.pinTail, light && styles.pinTailLight]} />
       <Glass radius={12} style={styles.pinBody}>
         <T variant="t5" weight={600} numberOfLines={1} color={ink}>
@@ -220,6 +229,31 @@ function Pin({ vendor }: { vendor: Vendor }) {
       </Glass>
     </View>
   );
+}
+
+/** A garage as a small red dot ringed in white, inside a 32 px tap area. */
+function Dot() {
+  const styles = useStyles();
+  return (
+    <View pointerEvents="none" style={styles.dotHit}>
+      <View style={styles.dot} />
+    </View>
+  );
+}
+
+/**
+ * A marker that draws its picture while it settles and then stops. Google Maps on Android
+ * takes a new bitmap of a tracking marker every frame, so each marker tracks only for a
+ * moment after it appears (or the theme changes), and a new choice redraws nothing else.
+ */
+function SettledMarker({ redraw, ...props }: ComponentProps<typeof Marker> & { redraw: string }) {
+  const [tracking, setTracking] = useState(true);
+  useEffect(() => {
+    setTracking(true);
+    const timer = setTimeout(() => setTracking(false), 600);
+    return () => clearTimeout(timer);
+  }, [redraw]);
+  return <Marker {...props} tracksViewChanges={tracking} />;
 }
 
 /**
@@ -236,8 +270,9 @@ function ChosenPin({ vendor }: { vendor: Vendor }) {
     vendor.distanceKm !== null ? driveTimeLabel(vendor.distanceKm) : null,
   ].filter(Boolean);
   return (
-    <View style={styles.chosen}>
-      <Pop delay={560}>
+    <View pointerEvents="none" style={styles.chosen}>
+      {/* No waiting: the label and dot land the moment a garage is chosen (1.0.1, D-16). */}
+      <Pop>
         <Glass radius={14} style={styles.chosenLabel}>
           <T variant="t4" weight={600} numberOfLines={1} color={light ? undefined : '#FFFFFF'}>
             {pinLabel(vendor.name, 24)}
@@ -249,7 +284,7 @@ function ChosenPin({ vendor }: { vendor: Vendor }) {
           ) : null}
         </Glass>
       </Pop>
-      <Pop delay={470} style={styles.chosenDotBox}>
+      <Pop style={styles.chosenDotBox}>
         <Ripple />
         <View style={styles.chosenDot} />
       </Pop>
@@ -264,7 +299,7 @@ function Ripple() {
   const p = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduce) return;
-    const run = Animated.timing(p, { toValue: 1, duration: 620, delay: 500, useNativeDriver: true });
+    const run = Animated.timing(p, { toValue: 1, duration: 520, delay: 80, useNativeDriver: true });
     run.start();
     return () => run.stop();
   }, [reduce, p]);
@@ -343,6 +378,10 @@ function MapListRow({ vendor, selected, onChoose }: { vendor: Vendor; selected: 
           <T num variant="t4" weight={600}>
             ₹{vendor.startingPrice}
           </T>
+        ) : vendor.priceOnInspection ? (
+          <T variant="t5" weight={600}>
+            {t('On inspection')}
+          </T>
         ) : null}
       </View>
     </PressRow>
@@ -386,7 +425,7 @@ export default function MapScreen() {
   const mapRef = useRef<ComponentRef<typeof MapView>>(null);
   const cardsRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollingToCard = useRef(false);
-  // Until when a move of the map is the app's own: the opening view, a fit, a bubble zooming.
+  // Until when a move of the map is the app's own: the opening view, a fit, a glide to a garage.
   const appMovesUntil = useRef(Date.now() + 2000);
 
   const nearby = origin !== undefined && areaBounds === null;
@@ -455,28 +494,15 @@ export default function MapScreen() {
   // To the half level: a pan that ends at the same zoom keeps the same groups (and
   // markers) instead of regrouping every pin for a hundredth of a level.
   const zoom = region ? Math.round(regionZoom(region, width) * 2) / 2 : 11;
-  const groups = useMemo(() => {
-    const chosen = pins.find((p) => p.id === selectedId);
-    const groupsOf = groupPins(pins.filter((p) => p.id !== selectedId), zoom);
-    return { chosen, groups: groupsOf };
-  }, [pins, selectedId, zoom]);
-
-  // A custom marker left tracking its view is drawn again every frame (Google Maps on
-  // Android takes a new bitmap of each). The pins are still pictures, so each set is
-  // drawn while it settles and then left alone; a new set (or theme) draws again.
-  const pinSet = `${scheme}:${groups.groups.map((g) => g.key).join(',')}:${origin ? 'me' : ''}`;
-  const [pinsDrawing, setPinsDrawing] = useState(true);
-  useEffect(() => {
-    setPinsDrawing(true);
-    const timer = setTimeout(() => setPinsDrawing(false), 700);
-    return () => clearTimeout(timer);
-  }, [pinSet]);
+  // Quiet dots (lib/map-view mapMarks): dots zoomed out, labels where they fit zoomed in.
+  const chosenPin = pins.find((p) => p.id === selectedId);
+  const marks = useMemo(() => mapMarks(pins, zoom, selectedId), [pins, zoom, selectedId]);
 
   // The chosen pin redraws while its pop plays (Android draws a marker's view once).
   useEffect(() => {
     if (!selectedId) return;
     setPopping(true);
-    const timer = setTimeout(() => setPopping(false), 1300);
+    const timer = setTimeout(() => setPopping(false), 800);
     return () => clearTimeout(timer);
   }, [selectedId]);
 
@@ -502,6 +528,17 @@ export default function MapScreen() {
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
   const chooseCard = useCallback((vendor: Vendor) => chooseRef.current(vendor), []);
+
+  // A marker tap, from the map (identifier) or the marker itself; on some phones only one
+  // of the two arrives, so both are listened to and a repeat within 400 ms is dropped (D-08).
+  const lastPick = useRef({ id: '', at: 0 });
+  const pickById = (id: string | undefined) => {
+    if (!id || (lastPick.current.id === id && Date.now() - lastPick.current.at < 400)) return;
+    const vendor = vendors.find((v) => v.id === id);
+    if (!vendor) return;
+    lastPick.current = { id, at: Date.now() };
+    choose(vendor);
+  };
 
   /** The pager and the strip's edges: the next or the previous card. */
   const step = (by: 1 | -1) => {
@@ -551,6 +588,7 @@ export default function MapScreen() {
         pitchEnabled={false}
         rotateEnabled={false}
         initialRegion={{ ...center, latitudeDelta: 0.5, longitudeDelta: 0.5 }}
+        onMarkerPress={(e) => pickById(e.nativeEvent.id)}
         onRegionChangeComplete={(next) => {
           setRegion(next);
           // The app put the map here: nothing new to search from this view.
@@ -564,67 +602,45 @@ export default function MapScreen() {
           pxPerLng={region ? width / region.longitudeDelta : 0}
         />
         {origin ? (
-          <Marker
+          <SettledMarker
+            identifier="me"
+            redraw={scheme}
             coordinate={{ latitude: origin.lat, longitude: origin.lng }}
             anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={pinsDrawing}
             accessibilityLabel={t('You')}
           >
-            <View style={styles.meHalo}>
+            <View pointerEvents="none" style={styles.meHalo}>
               <View style={styles.meDot} />
             </View>
-          </Marker>
+          </SettledMarker>
         ) : null}
-        {groups.groups.map((group) =>
-          group.members.length === 1 ? (
-            <Marker
-              key={`${group.key}-${scheme}`}
-              coordinate={{ latitude: group.members[0].lat, longitude: group.members[0].lng }}
-              anchor={{ x: 0.5, y: 1 }}
-              tracksViewChanges={pinsDrawing}
-              accessibilityLabel={
-                group.members[0].startingPrice > 0
-                  ? t('{name}, from ₹{price}', { name: group.members[0].name, price: group.members[0].startingPrice })
-                  : group.members[0].name
-              }
-              onPress={() => choose(group.members[0])}
-            >
-              <Pin vendor={group.members[0]} />
-            </Marker>
-          ) : (
-            <Marker
-              key={`${group.key}-${scheme}`}
-              coordinate={{ latitude: group.lat, longitude: group.lng }}
-              anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={pinsDrawing}
-              accessibilityLabel={t('{count} garages here. Zoom in', { count: group.members.length })}
-              onPress={() => {
-                appMovesUntil.current = Date.now() + 1500;
-                mapRef.current?.fitToCoordinates(
-                  group.members.map((m) => ({ latitude: m.lat, longitude: m.lng })),
-                  { edgePadding: { top: insets.top + 110, bottom: clearance + 300, left: 73, right: 73 }, animated: true }
-                );
-              }}
-            >
-              <View style={styles.bubble}>
-                <T num size={15} weight={700} lh={20} color={colors.pinText}>
-                  {group.members.length}
-                </T>
-              </View>
-            </Marker>
-          )
-        )}
-        {groups.chosen ? (
+        {marks.map(({ kind, item }) => (
+          <SettledMarker
+            key={`${kind}-${item.id}-${scheme}`}
+            identifier={item.id}
+            redraw={scheme}
+            coordinate={{ latitude: item.lat, longitude: item.lng }}
+            anchor={kind === 'pin' ? { x: 0.5, y: 1 } : { x: 0.5, y: 0.5 }}
+            accessibilityLabel={
+              item.startingPrice > 0 ? t('{name}, from ₹{price}', { name: item.name, price: item.startingPrice }) : item.name
+            }
+            onPress={() => pickById(item.id)}
+          >
+            {kind === 'pin' ? <Pin vendor={item} /> : <Dot />}
+          </SettledMarker>
+        ))}
+        {chosenPin ? (
           <Marker
-            key={`chosen-${groups.chosen.id}-${scheme}`}
-            coordinate={{ latitude: groups.chosen.lat, longitude: groups.chosen.lng }}
+            key={`chosen-${chosenPin.id}-${scheme}`}
+            identifier={chosenPin.id}
+            coordinate={{ latitude: chosenPin.lat, longitude: chosenPin.lng }}
             // The dot's middle is the spot.
             anchor={{ x: 0.5, y: 0.95 }}
             zIndex={10}
             tracksViewChanges={popping}
-            accessibilityLabel={groups.chosen.name}
+            accessibilityLabel={chosenPin.name}
           >
-            <ChosenPin vendor={groups.chosen} />
+            <ChosenPin vendor={chosenPin} />
           </Marker>
         ) : null}
       </MapView> : (
@@ -944,7 +960,21 @@ const useStyles = createStyles((c) => ({
     shadowOpacity: 0.65,
   },
   ripple: { position: 'absolute', width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(255,110,128,0.95)' },
-  bubble: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.pinBg, borderWidth: 4, borderColor: 'rgba(255,255,255,0.25)', shadowColor: '#0A0A0B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.5, shadowRadius: 5 },
+  cardBar: { position: 'absolute', top: 0, left: 22, right: 22, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: '#E4002B', zIndex: 2 },
+  dotHit: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  dot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    backgroundColor: '#E4002B',
+    shadowColor: '#0A0A0B',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.5,
+    shadowRadius: 3,
+    elevation: 3,
+  },
   noMap: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   meHalo: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.meHalo },
   meDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.scheme === 'light' ? '#FFFFFF' : '#0A0A0B', backgroundColor: c.meDot },

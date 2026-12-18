@@ -21,7 +21,7 @@ import { ErrorState, Notice, SkeletonList } from '@repo/native-ui/primitives';
 import { Figures, font, T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { type ComponentRef, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,7 +30,6 @@ import { NextFreeRow } from '@/components/garage/next-free-row';
 import { FlyHost, useFlyTarget } from '@/components/garage/red-light-add';
 import { GarageRoad } from '@/components/moments/road';
 import { GaragePickupAsk, GaragePickupLine } from '@/components/garage/garage-pickup-fee';
-import { OpenMotion } from '@/components/open-motion';
 
 import { GarageCover, GarageMonogram } from '@/components/garage/cover';
 import { ModeSwitch } from '@/components/garage/mode-switch';
@@ -48,6 +47,9 @@ import { categoryLabel, groupByCategory, showCategoryHeadings } from '@repo/core
 import { fill, msg, useT, useTn } from '@repo/core/i18n';
 import { track } from '@/lib/shims/analytics';
 import { useBookingCar } from '@/lib/booking-car';
+import { draftSlotStillAhead, readBookingDraft, writeBookingDraft, clearBookingDraft } from '@/lib/booking-draft';
+import { formatClock, formatDay } from '@repo/core/format';
+import { Image as CachedImage } from 'expo-image';
 import { coarse, isApproximate, isCitywide, useLocationStore } from '@/lib/location';
 import { money, pricedForCar, servicePriceText } from '@/lib/price';
 import type { AddOn } from '@repo/core/api/types';
@@ -114,7 +116,7 @@ export default function GarageScreen() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const params = useLocalSearchParams<{ id: string; mode?: string; withdrawn?: string; code?: string; save?: string }>();
+  const params = useLocalSearchParams<{ id: string; mode?: string; withdrawn?: string; code?: string; save?: string; slot?: string }>();
   const id = params.id;
   const offerCode = params.code?.trim() || null;
   const user = useAuth((s) => s.user);
@@ -128,6 +130,21 @@ export default function GarageScreen() {
 
   const garage = useGarage(id);
   const vendor = garage.data?.vendor ?? null;
+  // The page slides in with its top only: the hero, the name and the times. The service and
+  // package cards, the heaviest part, are drawn once the slide has finished, so a tap on a
+  // garage card moves at once instead of waiting for every card to be built first (D-12).
+  const navigation = useNavigation();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const done = () => setSettled(true);
+    // Opened without a slide (a link, the first screen): the fallback lets it fill in anyway.
+    const fallback = setTimeout(done, 450);
+    const off = navigation.addListener('transitionEnd' as never, done);
+    return () => {
+      clearTimeout(fallback);
+      off();
+    };
+  }, [navigation]);
   // Where the garage is, said only when it is not in the customer's city (0070).
   const townLine = useGarageTownLine(vendor);
   const services = garage.data?.services ?? NO_SERVICES;
@@ -153,6 +170,13 @@ export default function GarageScreen() {
   };
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  // A time tapped on the list's card (or this page's Next free row) before any service: held
+  // here and carried into the booking, which keeps it if it is still free (D-02).
+  const [heldSlot, setHeldSlot] = useState<string | null>(() => draftSlotStillAhead(params.slot ?? null, Date.now()));
+  useEffect(() => {
+    const asked = draftSlotStillAhead(params.slot ?? null, Date.now());
+    if (asked) setHeldSlot(asked);
+  }, [params.slot]);
   const [details, setDetails] = useState<Service | ServicePackage | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -215,6 +239,31 @@ export default function GarageScreen() {
   };
 
   const mode = resolveBookingType(chosenMode, vendor);
+
+  // A service picked here is a booking started: Home's "Continue your booking" says so from
+  // now on, not only once the booking page opened (D-13). The car and address a booking page
+  // already kept for this garage stay; taking every service off forgets it.
+  const vendorName = vendor?.name ?? null;
+  useEffect(() => {
+    if (!vendorName) return;
+    const kept = readBookingDraft();
+    const same = kept?.vendorId === id ? kept : null;
+    if (selected.length === 0) {
+      if (same) clearBookingDraft();
+      return;
+    }
+    writeBookingDraft({
+      vendorId: id,
+      vendorName,
+      serviceIds: selected,
+      ...(same?.addOnIds ? { addOnIds: same.addOnIds } : {}),
+      mode,
+      slot: heldSlot ?? same?.slot ?? null,
+      car: same?.car ?? null,
+      address: same?.address ?? null,
+      savedAt: Date.now(),
+    });
+  }, [id, vendorName, selected, mode, heldSlot]);
   const { fx } = useFinish();
   const scrollY = useRef(new Animated.Value(0)).current;
   const seen = useSeenHost();
@@ -275,8 +324,9 @@ export default function GarageScreen() {
     if (selected.length === 0) return;
     track('booking_start', { vendorId: id, mode, serviceCount: Math.min(20, selected.length) });
     const modeQuery = bookingTypeParam(mode);
+    const slotQuery = heldSlot && draftSlotStillAhead(heldSlot, Date.now()) ? `&slot=${encodeURIComponent(heldSlot)}` : '';
     router.push(
-      `/book/${id}?service=${selected.join(',')}${modeQuery ? `&mode=${modeQuery}` : ''}${offerCode ? `&code=${encodeURIComponent(offerCode)}` : ''}` as Href
+      `/book/${id}?service=${selected.join(',')}${modeQuery ? `&mode=${modeQuery}` : ''}${slotQuery}${offerCode ? `&code=${encodeURIComponent(offerCode)}` : ''}` as Href
     );
   };
 
@@ -293,7 +343,7 @@ export default function GarageScreen() {
     <FlyHost>
       <SeenProvider value={seen.value}>
       <View style={styles.page}>
-        <OpenMotion style={styles.fill}>
+        <View style={styles.fill}>
           <Animated.ScrollView
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
@@ -305,7 +355,21 @@ export default function GarageScreen() {
             <GarageHero vendor={vendor} scrollY={scrollY} />
 
             <View style={styles.body}>
-              <Rise index={0} delay={160}>
+              {heldSlot && !paused ? (
+                <View accessibilityLiveRegion="polite" style={styles.held}>
+                  <T variant="t4" weight={500} color={colors.success} style={styles.flex}>
+                    {selected.length > 0
+                      ? t('{when} is held for you.', { when: `${t(formatDay(heldSlot))} ${formatClock(heldSlot)}` })
+                      : t('{when} is held for you. Add a service to continue.', { when: `${t(formatDay(heldSlot))} ${formatClock(heldSlot)}` })}
+                  </T>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('Let go of this time')} hitSlop={8} onPress={() => setHeldSlot(null)}>
+                    <T variant="t5" color={colors.textSecondary}>
+                      {t('Change')}
+                    </T>
+                  </Pressable>
+                </View>
+              ) : null}
+              <Rise index={0}>
                 <View style={styles.titleRow}>
                   {vendor.logoUrl ? (
                     <View style={styles.logo}>
@@ -404,7 +468,7 @@ export default function GarageScreen() {
               </Rise>
 
               {modes.length > 1 ? (
-                <Rise index={1} delay={160} style={styles.section}>
+                <Rise index={1} style={styles.section}>
                   <ModeSwitch modes={modes} value={mode} onChange={changeMode} />
                 </Rise>
               ) : null}
@@ -429,8 +493,16 @@ export default function GarageScreen() {
               </View>
               {/* The next free times, for the mode on the switch; a time opens the booking on it. */}
               {!paused ? (
-                <Rise index={2} delay={160} style={styles.section}>
-                  <NextFreeRow vendor={vendor} mode={mode} visible serviceIds={selected} style={styles.nextFree} />
+                <Rise index={2} style={styles.section}>
+                  <NextFreeRow
+                    vendor={vendor}
+                    mode={mode}
+                    visible
+                    serviceIds={selected}
+                    held={heldSlot}
+                    onHold={setHeldSlot}
+                    style={styles.nextFree}
+                  />
                 </Rise>
               ) : null}
             </View>
@@ -452,7 +524,7 @@ export default function GarageScreen() {
                       style={styles.searchInput}
                     />
                   </Recessed>
-                  {filteredPackages.length > 0 ? (
+                  {settled && filteredPackages.length > 0 ? (
                     <View style={styles.group}>
                       <PaneHeading title={t('Packages')} count={tn(filteredPackages.length, '{count} package', '{count} packages')} />
                       {filteredPackages.map((pkg, i) => (
@@ -471,7 +543,7 @@ export default function GarageScreen() {
                   ) : null}
                   <View style={styles.group}>
                     <PaneHeading title={t('Services')} count={tn(filtered.length, '{count} service', '{count} services')} />
-                    {garage.isPlaceholderData ? (
+                    {garage.isPlaceholderData || !settled ? (
                       <SkeletonList count={3} height={96} />
                     ) : filtered.length === 0 ? (
                       <T variant="t4" weight={400} color={colors.textSecondary} align="center" style={styles.none}>
@@ -514,15 +586,18 @@ export default function GarageScreen() {
               {tab === 'photos' ? (
                 vendor.photos.length > 0 ? (
                   <View style={styles.grid}>
+                    {/* Cached on the phone and faded in as each lands; no stagger holding the later ones back (D-21). */}
                     {vendor.photos.map((url, i) => (
-                      <Rise key={url} index={i}>
-                        <Image
-                          source={{ uri: url }}
-                          accessibilityLabel={`${vendor.name} ${i + 1}`}
-                          resizeMode="cover"
-                          style={[styles.gridPhoto, { width: (width - 40) / 2, height: (width - 40) / 2 }]}
-                        />
-                      </Rise>
+                      <CachedImage
+                        key={url}
+                        source={{ uri: url }}
+                        accessibilityLabel={`${vendor.name} ${i + 1}`}
+                        cachePolicy="memory-disk"
+                        recyclingKey={url}
+                        contentFit="cover"
+                        transition={150}
+                        style={[styles.gridPhoto, { width: (width - 40) / 2, height: (width - 40) / 2, backgroundColor: colors.surfaceElevated }]}
+                      />
                     ))}
                   </View>
                 ) : (
@@ -535,7 +610,7 @@ export default function GarageScreen() {
               {tab === 'reviews' ? <ReviewsTab vendor={vendor} reviewCount={reviewCount} /> : null}
             </Rise>
           </Animated.ScrollView>
-        </OpenMotion>
+        </View>
 
         {/* Back and the heart float on the photo, on glass; past the hero a glass bar with the
             garage's name takes over. The name there is not a heading: the page's one heading is below. */}
@@ -582,6 +657,7 @@ export default function GarageScreen() {
                 {selectedServices.length === 1
                   ? selectedServices[0].name
                   : `${t('{count} services', { count: selectedServices.length })}${selectedDuration !== null ? ` · ${formatDuration(selectedDuration)}` : ''}`}
+                {heldSlot ? ` · ${t(formatDay(heldSlot))} ${formatClock(heldSlot)}` : ''}
               </T>
               {/* The total rolls like an odometer as services come and go. */}
               {/^[₹\d]/.test(barTotal) ? (
@@ -866,6 +942,18 @@ const useStyles = createStyles((c) => ({
   notice: { marginTop: 16 },
   alerts: { marginTop: 16 },
   nextFree: { paddingHorizontal: 0, paddingBottom: 0, paddingTop: 0 },
+  held: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.success,
+    backgroundColor: c.successMuted,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
   tabsWrap: { zIndex: 3 },
   tabs: { height: 46, borderBottomWidth: 1, backgroundColor: c.canvas },
   tabRow: { flex: 1, flexDirection: 'row', gap: 4, paddingHorizontal: 12 },
