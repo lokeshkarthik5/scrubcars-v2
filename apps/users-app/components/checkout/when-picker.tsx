@@ -4,8 +4,7 @@ import { formatClock } from '@repo/core/format';
 import { useNow } from '@repo/core/hooks/use-now';
 import { useT } from '@repo/core/i18n';
 import type { BookingType } from '@repo/core/types';
-import { IconCalendar, IconChevronDown, IconChevronLeft, IconChevronRight } from '@repo/native-ui/icons';
-import { Rise } from '@repo/native-ui/motion';
+import { IconCalendar, IconChevronLeft, IconChevronRight } from '@repo/native-ui/icons';
 import { Skeleton } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -24,7 +23,8 @@ import {
   MONTHS,
   type SlotDayState,
   slotTaken,
-  splitByMorning,
+  groupByPartOfDay,
+  type PartOfDay,
   weekOf,
 } from '@/lib/when-picker';
 
@@ -71,7 +71,9 @@ export function WhenPicker({
   const [autoDate, setAutoDate] = useState<string | null>(null);
   const [autoTries, setAutoTries] = useState(0);
   const [customDate, setCustomDate] = useState<string | null>(linkedDate && linkedDate >= calendarMin ? linkedDate : null);
-  const [showLater, setShowLater] = useState(false);
+  // Three even columns, measured: a % width wrapped the third time on most iPhones (D-36).
+  const [gridWidth, setGridWidth] = useState(0);
+  const cellWidth = gridWidth > 0 ? Math.floor((gridWidth - GAP * 2) / 3) : undefined;
   const [showCalendar, setShowCalendar] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
     const [y, m] = calendarMin.split('-').map(Number);
@@ -131,13 +133,12 @@ export function WhenPicker({
 
   const selectDate = (date: string) => {
     setChosenDate(date);
-    setShowLater(false);
     onChange(null);
   };
 
-  const { morning, later } = splitByMorning(slots.map((slot) => slot.time));
-  const collapse = morning.length > 0 && later.length > 0 && !showLater && !(value && later.includes(value));
-  const shown = collapse ? morning : slots.map((slot) => slot.time);
+  // Every time shows, under Morning, Afternoon and Evening (D-36): no fold to open.
+  const parts = groupByPartOfDay(slots.map((slot) => slot.time));
+  const partName: Record<PartOfDay, string> = { morning: t('Morning'), afternoon: t('Afternoon'), evening: t('Evening') };
 
   const chip = (date: string, label: string, sub: string, accessible: string) => {
     const closed = isDayClosed(date);
@@ -212,9 +213,9 @@ export function WhenPicker({
             {noticeSentence(bookingType, { atLeast: false })}
           </T>
           {slotsLoading ? (
-            <View style={styles.grid}>
+            <View style={styles.grid} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
               {Array.from({ length: 6 }).map((_, i) => (
-                <View key={i} style={styles.cell}>
+                <View key={i} style={[styles.cell, cellWidth !== undefined && { width: cellWidth }]}>
                   <Skeleton height={48} radius={14} />
                 </View>
               ))}
@@ -236,31 +237,29 @@ export function WhenPicker({
                         : t('No times left on this day. {notice} Pick another day.', { notice: noticeSentence(bookingType) })}
             </T>
           ) : (
-            <>
-              <View style={styles.grid}>
-                {/* The times slide in, one after another, each time the day changes. */}
-                {shown.map((time, i) => {
-                  const on = value === time;
-                  return (
-                    <Rise key={`${selectedDate}-${time}`} index={i} style={styles.cell}>
-                      <PickButton on={on} accessibilityLabel={formatClock(time)} onPress={() => onChange(time)} style={styles.time}>
-                        <T num variant="t3" weight={600} color={colors.textPrimary}>
-                          {formatClock(time)}
-                        </T>
-                      </PickButton>
-                    </Rise>
-                  );
-                })}
-              </View>
-              {collapse ? (
-                <PickButton on={false} onPress={() => setShowLater(true)} style={styles.more}>
-                  <T variant="t4" weight={600}>
-                    {t('Show afternoon and evening')}
+            <View style={styles.parts} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
+              {parts.map(({ part, times }) => (
+                <View key={part} style={styles.part}>
+                  <T variant="over" color={colors.dim} accessibilityRole="header">
+                    {partName[part]}
                   </T>
-                  <IconChevronDown size={15} color={colors.textPrimary} />
-                </PickButton>
-              ) : null}
-            </>
+                  <View style={styles.grid}>
+                    {times.map((time) => {
+                      const on = value === time;
+                      return (
+                        <View key={`${selectedDate}-${time}`} style={[styles.cell, cellWidth !== undefined && { width: cellWidth }]}>
+                          <PickButton on={on} accessibilityLabel={formatClock(time)} onPress={() => onChange(time)} style={styles.time}>
+                            <T num variant="t3" weight={600} color={colors.textPrimary}>
+                              {formatClock(time)}
+                            </T>
+                          </PickButton>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+            </View>
           )}
           {!slotsLoading && slotsQuery.isSuccess
             ? renderDayExtra?.({
@@ -338,6 +337,8 @@ export function WhenPicker({
   );
 }
 
+const GAP = 8;
+
 const useStyles = createStyles((c) => ({
   title: { marginBottom: 12 },
   days: { marginHorizontal: -16, marginBottom: 12 },
@@ -348,10 +349,11 @@ const useStyles = createStyles((c) => ({
   dayOn: { borderColor: 'transparent', backgroundColor: c.chosenBg },
   dayIdle: { borderColor: c.line, backgroundColor: c.fillSoft },
   note: { marginBottom: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cell: { width: '31.8%' },
+  parts: { gap: 14 },
+  part: { gap: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  cell: { width: '31%' },
   time: { minHeight: 48 },
-  more: { alignSelf: 'center', marginTop: 8, minHeight: 44, flexDirection: 'row', gap: 4, paddingHorizontal: 14 },
   calHead: { marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   calArrow: { height: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
   calWeek: { flexDirection: 'row', flexWrap: 'wrap' },
