@@ -170,12 +170,10 @@ function SessionGate() {
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
         <Stack.Screen name="(tabs)" />
-        {/* The card grows into its garage, and Book now into the booking page (§5, §6): the
-            web's container transform. Reanimated 4.7 keeps shared element transitions behind
-            a native build flag, so here it is the fast fade the screens scale up inside
-            (lib/open-motion); none at all under Reduce Motion. */}
-        <Stack.Screen name="garage/[id]" options={{ animation: reduce ? 'none' : 'fade', animationDuration: 220 }} />
-        <Stack.Screen name="book/[vendorId]" options={{ animation: reduce ? 'none' : 'fade', animationDuration: 220 }} />
+        {/* A garage and the booking page slide in from the right, the phone's own push (D-20):
+            the fade with a separate zoom inside read as slow and odd. None under Reduce Motion. */}
+        <Stack.Screen name="garage/[id]" options={{ animation: reduce ? 'none' : 'slide_from_right' }} />
+        <Stack.Screen name="book/[vendorId]" options={{ animation: reduce ? 'none' : 'slide_from_right' }} />
       </Stack>
       {status === 'ready' ? <PaymentRecovery /> : null}
       <OfflineBanner />

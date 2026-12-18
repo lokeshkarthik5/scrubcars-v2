@@ -121,9 +121,12 @@ export function HubNav() {
               On that list it is the item you are on, so the tabs' ring of light turns round it. */}
           <PressScale
             accessibilityRole="button"
-            accessibilityLabel={t('New booking')}
+            accessibilityLabel={guest ? t('Sign in to book') : t('New booking')}
             accessibilityState={{ selected: current === 'new' }}
-            onPress={() => router.navigate(HUB_NAV_HREF.new as Href)}
+            // A guest's Home is already the garage list: their + asks them to sign in, to book (D-32).
+            onPress={() =>
+              router.navigate((guest ? `/login?for=book&next=${encodeURIComponent(HUB_NAV_HREF.new)}` : HUB_NAV_HREF.new) as Href)
+            }
           >
             {current === 'new' ? <NavHalo size={PLUS_RING} style={styles.plusRing} /> : null}
             <Pearl size={PLUS}>

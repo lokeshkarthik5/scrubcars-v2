@@ -9,6 +9,7 @@ import { VEHICLE_TIERS } from '@repo/core/vehicles';
 import { ScButton } from '@repo/native-ui/button';
 import { RedButton } from '@repo/native-ui/finish';
 import {
+  IconChevronRight,
   IconBrush,
   IconCheck,
   IconClock,
@@ -187,6 +188,7 @@ export function ServiceCard({
           </T>
           <CardLine description={service.description} size={11} clamp={2} />
           {service.durationMins != null ? <Duration mins={service.durationMins} /> : null}
+          <DetailsHint />
         </View>
       </Pressable>
       <View style={styles.serviceSide}>
@@ -256,6 +258,7 @@ export function PackageCard({
           ) : null}
         </View>
         <CardLine description={pkg.description} size={13} />
+        <DetailsHint />
         <View style={styles.pkgItems}>
           {pkg.items.map((item) => (
             <View key={item.serviceId} style={styles.pkgItem}>
@@ -287,6 +290,21 @@ export function PackageCard({
         {!paused ? <RedLightAdd name={pkg.name} added={added} onToggle={onToggle} /> : null}
       </View>
     </PickCard>
+  );
+}
+
+/** "Details ›": the card opens its details, which nothing used to say (D-22). */
+function DetailsHint() {
+  const t = useT();
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.details} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <T size={11} weight={600} lh={14} color={colors.redText}>
+        {t('Details')}
+      </T>
+      <IconChevronRight size={12} color={colors.redText} />
+    </View>
   );
 }
 
@@ -580,4 +598,5 @@ const useStyles = createStyles((c) => ({
   addOnName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   mark: { borderRadius: 6, backgroundColor: c.surfaceElevated, paddingHorizontal: 6, paddingVertical: 1 },
   addOnTime: { marginTop: 2 },
+  details: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 4 },
 }));

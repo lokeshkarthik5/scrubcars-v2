@@ -43,7 +43,7 @@ function Legal() {
   );
 }
 
-function Form() {
+function Form({ toBook = false }: { toBook?: boolean }) {
   const t = useT();
   const colors = useColors();
   const [phone, setPhone] = useState('');
@@ -85,7 +85,11 @@ function Form() {
 
   return (
     <>
-      <AuthHeading title={t('Welcome to Detlio')} subtitle={t('Log in or sign up with your mobile number.')} />
+      {/* From a guest's + (D-32): booking needs an account, browsing never does. */}
+      <AuthHeading
+        title={toBook ? t('Sign in to book') : t('Welcome to Detlio')}
+        subtitle={toBook ? t('Browsing is free. To book a garage, log in or sign up with your mobile number.') : t('Log in or sign up with your mobile number.')}
+      />
       <View style={styles.form}>
         <ScPhoneInput value={phone} onChange={changePhone} onSubmit={() => void submit()} normalise={normaliseIndianMobile} />
         {shownError ? (
@@ -125,7 +129,7 @@ function Form() {
 
 /** PhoneLogin (packages/ui/src/auth/phone-login.tsx) as apps/users words it. Always dark. */
 export default function LoginScreen() {
-  const { next } = useLocalSearchParams<{ next?: string }>();
+  const { next, for: reason } = useLocalSearchParams<{ next?: string; for?: string }>();
   useEffect(() => {
     // A link says where to come back to; the gate may have noted it already.
     const safe = safeNextPath(next);
@@ -137,7 +141,7 @@ export default function LoginScreen() {
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/garages' as Href))}
       footer={<Legal />}
     >
-      <Form />
+      <Form toBook={reason === 'book'} />
     </AuthStage>
   );
 }
