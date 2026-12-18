@@ -132,6 +132,8 @@ export interface ApiVendorListItem {
   pickupWholeCity?: boolean
   reachCity?: ReachCity | null
   startingPrice: number | null
+  /** Every service is priced after seeing the car (0073), so no starting price. Absent from an older API. */
+  priceOnInspection?: boolean
   /** The counted reviews' score (0065): null for a new garage. */
   rating: number | null
   reviewCount: number

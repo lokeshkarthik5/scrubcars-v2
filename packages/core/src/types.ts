@@ -100,6 +100,8 @@ export interface Vendor {
   bookingsPaused: boolean
   bookingsPausedReason: string | null
   startingPrice: number
+  /** No starting price because the garage prices after seeing the car (0073): "Price on inspection". */
+  priceOnInspection?: boolean
   dropinEnabled: boolean
   doorstepEnabled: boolean
   /** Offers pickup & drop. False on servers older than it. */

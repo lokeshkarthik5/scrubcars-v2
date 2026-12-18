@@ -6,7 +6,8 @@ import { useTierConfig } from '@repo/core/api/hooks/use-tiers';
 import { useVendorSearch } from '@repo/core/api/hooks/use-vendors';
 import { BOOKING_TYPE_LABELS, BOOKING_TYPES, bookingTypeParam } from '@repo/core/booking-types';
 import { CATEGORY_LABELS } from '@repo/core/categories';
-import { detlioInLine, farEmptyLine, firstFarIndex, inCityHeading, isSmallCity, nearGarageCount, mapPeekCount, mapPeekWords } from '@repo/core/customer-city';
+import { detlioInLine, farEmptyLine, firstFarIndex, inCityHeading, isNearCustomer, isSmallCity, NEAR_DRIVE_MINUTES, nearGarageCount, mapPeekCount, mapPeekWords } from '@repo/core/customer-city';
+import { driveMinutes } from '@repo/core/drive-time';
 import { cardPickupChip } from '@repo/core/pickup-fee-customer';
 import { atGarageReach, canCollectFrom, nextTabOffer, outsideLine, skipTheDriveTitle, type NextTabOffer, type SkipTheDriveRow } from '@repo/core/reach';
 import { requestActionLabel } from '@repo/core/booking-requests';
@@ -16,7 +17,7 @@ import type { BookingType, Vendor } from '@repo/core/types';
 import type { JustOutsideVendor } from '@repo/core/api/vendors';
 import { msg, t, useT } from '@repo/core/i18n';
 import { ScButton } from '@repo/native-ui/button';
-import { Glass, GraphiteSwitch, Odometer, Raised, Recessed, SilverKey, TwoLineControl } from '@repo/native-ui/finish';
+import { GraphiteSwitch, Odometer, Raised, Recessed, SilverKey, TwoLineControl } from '@repo/native-ui/finish';
 import {
   IconArrowRight,
   IconArrowsSort,
@@ -31,21 +32,22 @@ import {
   IconShieldCheck,
   type IconProps,
 } from '@repo/native-ui/icons';
-import { PressScale, Rise, SeenProvider, useReduceMotion, useSeenHost } from '@repo/native-ui/motion';
+import { PressScale, SeenProvider, useReduceMotion, useSeenHost } from '@repo/native-ui/motion';
 import { ErrorState, HubCard, PressRow, Spinner } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { type Href, router } from 'expo-router';
-import { type ComponentRef, Fragment, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useDeferredValue, useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  type FlatList,
+  type ListRenderItem,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -250,11 +252,25 @@ function offers(vendor: Vendor, filter: Exclude<ServiceFilter, 'all'>): boolean 
   return vendor.serviceTags.some((tag) => names.includes(tag.toLowerCase()));
 }
 
-/** A card where the list put it, so its photos can drift with the scroll from there. */
-function Placed({ listTop, children }: { listTop: number; children: (top: number) => ReactNode }) {
-  const [y, setY] = useState(0);
-  return <View onLayout={(event) => setY(event.nativeEvent.layout.y)}>{children(listTop + y)}</View>;
-}
+/**
+ * The list's rows: what sits above the controls, the controls (which stick), the headings and
+ * states before the garages, one row per garage, and what follows them. A FlatList, so only
+ * the cards near the screen are drawn (D-01, D-05): the whole list used to be one ScrollView
+ * that kept every card and every photo alive at once.
+ */
+type Row =
+  | { kind: 'above' }
+  | { kind: 'controls' }
+  | { kind: 'head' }
+  | { kind: 'card'; vendor: Vendor; index: number }
+  | { kind: 'tail' };
+const ABOVE: Row = { kind: 'above' };
+const CONTROLS: Row = { kind: 'controls' };
+const HEAD: Row = { kind: 'head' };
+const TAIL: Row = { kind: 'tail' };
+const rowKey = (row: Row) => (row.kind === 'card' ? row.vendor.id : row.kind);
+/** The list's own top padding, which the controls' place is measured from. */
+const LIST_TOP = 16;
 
 /**
  * GarageList (apps/users/components/garages/garage-list.tsx, customer UI round §3): the
@@ -288,6 +304,9 @@ export function GarageList({
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
   const clearance = useNavClearance();
+  // The switch moves on the tap; the list (its asks and its cards) follows a moment later,
+  // so a mode change never waits on a list re-drawing (D-06).
+  const listMode = useDeferredValue(mode);
   const [category, setCategory] = useState<ServiceFilter>('all');
   const silverFilterOffered = useTierConfig().data?.silverFilter === true;
   const [silverChosen, setSilverChosen] = useState(false);
@@ -313,9 +332,10 @@ export function GarageList({
   const [quickLook, setQuickLook] = useState<Vendor | null>(null);
   const [pinned, setPinned] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [listTop, setListTop] = useState(0);
   const controlsY = useRef<number | null>(null);
-  const scroll = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const scroll = useRef<FlatList<Row> | null>(null);
+  const scrollToControls = () =>
+    scroll.current?.scrollToOffset({ offset: Math.max(0, (controlsY.current ?? 0) - 1), animated: !reduce });
   const scrollY = useRef(new Animated.Value(0)).current;
   const seen = useSeenHost();
 
@@ -340,7 +360,7 @@ export function GarageList({
 
   const { vendors, reach, outside, hasMore, isLoading, isRefreshing, isFetchingMore, isError, retry, loadMore } = useVendorSearch(
     {
-      bookingType: mode,
+      bookingType: listMode,
       category: categoryParam,
       silverAndAbove: silverOnly || undefined,
       luxury: luxuryOn || undefined,
@@ -358,7 +378,7 @@ export function GarageList({
   // nothing; with a service chosen it is the one the list showed a moment before.
   const everyService = useVendorSearch(
     {
-      bookingType: mode,
+      bookingType: listMode,
       silverAndAbove: silverOnly || undefined,
       luxury: luxuryOn || undefined,
       luxuryMake,
@@ -423,7 +443,7 @@ export function GarageList({
   /** A tap that moves to another tab: back up to where the controls sit before they pin. */
   const switchTo = (next: BookingType) => {
     changeMode(next);
-    scroll.current?.scrollTo({ y: Math.max(0, (controlsY.current ?? 0) - 1), animated: !reduce });
+    scrollToControls();
   };
 
   // Pull to refresh (moment 6): the little car rolls in as the list is pulled, and the
@@ -466,27 +486,30 @@ export function GarageList({
   const drive = origin && !luxuryOn
     ? mapPeekCount(mode, everyService.vendors, { hasMore: everyService.hasMore, nearestFirst: effectiveSort === 'distance' })
     : null;
+  // The peek's dots are the very garages its number counts (D-26): within ~30 min's drive
+  // At garage, every one that reaches the customer for Doorstep and Pickup, else the near ones.
+  const peekVendors = small
+    ? everyService.vendors
+    : drive
+      ? drive.kind === 'drive'
+        ? everyService.vendors.filter((v) => v.distanceKm !== null && driveMinutes(v.distanceKm) <= NEAR_DRIVE_MINUTES)
+        : everyService.vendors
+      : everyService.vendors.filter((v) => isNearCustomer(v, { located: !!origin, city }));
   // "Specialists for your BMW" (0083): the specialists among the garages listed, above
   // Nearby garages, for a customer whose main car is a luxury make; not with the filter
   // on, nor with fewer than two.
   const specialists = isLoading || isError ? null : specialistRow(carMake, vendors, luxuryOn);
   const turnLuxuryOn = (make: LuxuryMake) => {
     setLuxuryFilter(make);
-    scroll.current?.scrollTo({ y: Math.max(0, (controlsY.current ?? 0) - 1), animated: !reduce });
+    scrollToControls();
   };
 
   const listCount = isLoading || small ? null : `${vendors.length}${hasMore ? '+' : ''} ${garagesWord(vendors.length, hasMore)}`;
 
   const controls = (
-    <View
-      key="controls"
-      onLayout={(event) => {
-        // Its place in the list before it pins; a pinned bar's own layout says nothing.
-        if (!pinned) controlsY.current = event.nativeEvent.layout.y;
-      }}
-      style={[styles.controls, pinned && { borderBottomColor: fx.glassEdge }]}
-    >
-      {pinned ? <Glass pointerEvents="none" radius={0} edge={false} base={fx.glassPinned} style={StyleSheet.absoluteFill} /> : null}
+    // Solid page colour at all times (D-23): it used to turn to see-through glass a beat after
+    // it pinned, so the cards scrolling under it showed through.
+    <View style={[styles.controls, pinned && { borderBottomColor: fx.glassEdge }]}>
       <GraphiteSwitch
         accessibilityLabel={t('Service mode')}
         value={mode}
@@ -559,8 +582,8 @@ export function GarageList({
       </View>
     ) : undefined;
 
-  const cards = vendors.map((vendor, i) => (
-    <Fragment key={vendor.id}>
+  const renderCard = (vendor: Vendor, i: number) => (
+    <View style={[styles.cardRow, isRefreshing && styles.refreshing]}>
       {i === firstFar ? (
         <T variant="t5" color={colors.textMuted} style={styles.unlocated}>
           {t('Further away · other towns')}
@@ -571,28 +594,20 @@ export function GarageList({
           {t('Other garages — location not set yet')}
         </T>
       ) : null}
-      <Placed listTop={listTop}>
-        {(top) => (
-          <Rise index={Math.min(i, 6)}>
-            <ShowroomCard
-              vendor={vendor}
-              mode={mode}
-              approxDistance={approximate}
-              onQuickLook={setQuickLook}
-              scrollY={scrollY}
-              top={top}
-              chips={cardChips(vendor)}
-            />
-          </Rise>
-        )}
-      </Placed>
-    </Fragment>
-  ));
+      <ShowroomCard vendor={vendor} mode={listMode} approxDistance={approximate} onQuickLook={setQuickLook} chips={cardChips(vendor)} />
+    </View>
+  );
 
   // The scroll's direct children: what is above the controls, the controls (which stick),
   // and the rest.
   const above = (
-    <View key="above" style={styles.stack}>
+    <View
+      style={styles.stack}
+      onLayout={(event) => {
+        // The controls start where this ends, under the list's top padding.
+        controlsY.current = LIST_TOP + event.nativeEvent.layout.height;
+      }}
+    >
       {header}
       <PressScale accessibilityRole="button" accessibilityLabel={t('Search garages or services')} onPress={() => router.navigate('/search' as Href)}>
         <Recessed radius={16} style={styles.search} innerStyle={styles.searchInner}>
@@ -606,7 +621,7 @@ export function GarageList({
       {/* After the list's own first answer, so it never stands between the customer and the first garage. */}
       {mapReady ? (
         <MapPeek
-          vendors={everyService.vendors}
+          vendors={peekVendors}
           origin={origin}
           centre={origin ?? city.centre}
           mode={mode}
@@ -640,8 +655,10 @@ export function GarageList({
     </View>
   );
 
-  const below = (
-    <View key="below" style={styles.stack}>
+  const showCards = !(isLoading || (isRefreshing && vendors.length === 0)) && !isError && vendors.length > 0;
+
+  const head = (
+    <View style={[styles.stack, showCards && styles.headGap]}>
       {mode === 'pickup' ? <PickupExplainer /> : null}
       {atGarage.skipTheDrive ? (
         <SkipTheDriveCard rows={atGarage.skipTheDrive} nearestKm={atGarage.nearestKm} onSwitch={switchTo} />
@@ -734,11 +751,7 @@ export function GarageList({
           </Pressable>
         ) : null}
 
-        <View
-          onLayout={(event) => setListTop(event.nativeEvent.layout.y)}
-          style={[styles.list, isRefreshing && styles.refreshing]}
-        >
-          {isLoading || (isRefreshing && vendors.length === 0) ? (
+        {showCards ? null : isLoading || (isRefreshing && vendors.length === 0) ? (
             <T variant="t4" color={colors.textSecondary} align="center" style={styles.finding}>
               {t('Finding garages…')}
             </T>
@@ -793,9 +806,13 @@ export function GarageList({
                 ) : null}
               </View>
             </View>
-          ) : (
-            cards
-          )}
+          ) : null}
+      </View>
+    </View>
+  );
+
+  const tail = (
+    <View style={styles.tail}>
           {isFetchingMore ? <Spinner /> : null}
           {listEnded && justOutside.length > 0 ? (
             <JustOutsideSection items={justOutside} mode={mode as 'doorstep' | 'pickup'} />
@@ -805,28 +822,32 @@ export function GarageList({
           {listEnded ? <BringGarageCard /> : null}
           {listEnded && mode !== 'pickup' ? <NextTabFooter offer={nextOffer} onSwitch={switchTo} /> : null}
           {listEnded && mode === 'pickup' ? <FreeWashPiece placement="bottom" /> : null}
-        </View>
-      </View>
     </View>
   );
+
+  const rows: Row[] = [ABOVE, CONTROLS, HEAD, ...(showCards ? vendors.map((vendor, index): Row => ({ kind: 'card', vendor, index })) : []), TAIL];
+  const renderRow: ListRenderItem<Row> = ({ item }) =>
+    item.kind === 'above' ? above : item.kind === 'controls' ? controls : item.kind === 'head' ? head : item.kind === 'tail' ? tail : renderCard(item.vendor, item.index);
 
   return (
     <SeenProvider value={seen.value}>
       <PullCar scrollY={scrollY} refreshing={refreshing} top={insets.top} />
-      <Animated.ScrollView
+      <Animated.FlatList
         ref={scroll}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderRow}
         style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
         stickyHeaderIndices={[1]}
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        windowSize={7}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Platform.OS === 'ios' && !reduce ? 'transparent' : undefined} />}
-        contentContainerStyle={{ paddingTop: 16, paddingBottom: clearance }}
-      >
-        {above}
-        {controls}
-        {below}
-      </Animated.ScrollView>
+        contentContainerStyle={{ paddingTop: LIST_TOP, paddingBottom: clearance }}
+      />
 
       <FilterSheet open={filterOpen} value={category} counts={counts} onChange={setCategory} onClose={() => setFilterOpen(false)} />
       <SortSheet
@@ -852,6 +873,7 @@ const useStyles = createStyles((c) => ({
   search: { height: 50 },
   searchInner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
   controls: {
+    backgroundColor: c.canvas,
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 10,
@@ -889,7 +911,9 @@ const useStyles = createStyles((c) => ({
   sortInner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14 },
   caption: { marginTop: 4 },
   atHome: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  list: { gap: 14 },
+  headGap: { paddingBottom: 12 },
+  cardRow: { paddingHorizontal: 16, paddingBottom: 14, gap: 10 },
+  tail: { gap: 14, paddingHorizontal: 16 },
   refreshing: { opacity: 0.6 },
   finding: { paddingVertical: 32 },
   none: { alignItems: 'center', gap: 12, paddingVertical: 24 },
