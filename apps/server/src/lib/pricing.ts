@@ -184,6 +184,21 @@ export function sumAmounts(amounts: string[]): string {
 }
 
 /**
+ * True when the listing card has no price to show because the garage prices
+ * on inspection: no service has a concrete price and at least one is priced
+ * on inspection. The card then says "Price on inspection" rather than
+ * nothing (customer app 1.0.1, D-14).
+ */
+export function isPriceOnInspection(
+  services: Array<{ pricingType: ServicePricingType; price: string }>
+): boolean {
+  return (
+    computeStartingPrice(services) === null &&
+    services.some((s) => s.pricingType === 'on_inspection')
+  )
+}
+
+/**
  * The lowest concrete price across a vendor's services, for the listing card.
  * Returns null if no service has a positive price.
  */
