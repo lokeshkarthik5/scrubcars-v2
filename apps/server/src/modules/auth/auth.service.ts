@@ -337,6 +337,12 @@ async function resolveUserAfterVerification(
 
   const [updated] = await authRepository.updateUser(existingUser.id, {
     phoneVerified: true,
+    // A number first added as garage staff or a garage owner has no customer
+    // flag, so every customer route answered "Customer access required".
+    // Signing in to the customer app makes them a customer.
+    ...(input.audience === 'customer' && !existingUser.isCustomer
+      ? { isCustomer: true }
+      : {}),
   })
 
   return updated

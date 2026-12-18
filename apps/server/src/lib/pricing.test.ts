@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   computeServiceAmount,
   computeStartingPrice,
+  isPriceOnInspection,
   isNoFeeInspection,
   isNoFeeInspectionCheckout,
   nothingPaidCheckoutKind,
@@ -174,5 +175,24 @@ describe('computeStartingPrice', () => {
         { pricingType: 'flat', price: '450.00' },
       ])
     ).toBe(450)
+  })
+})
+
+describe('isPriceOnInspection', () => {
+  it('a garage whose only service is priced on inspection', () => {
+    expect(isPriceOnInspection([{ pricingType: 'on_inspection', price: '0.00' }])).toBe(true)
+  })
+
+  it('not when another service has a price the card can show', () => {
+    expect(
+      isPriceOnInspection([
+        { pricingType: 'on_inspection', price: '0.00' },
+        { pricingType: 'flat', price: '499.00' },
+      ])
+    ).toBe(false)
+  })
+
+  it('not for a garage with no services at all', () => {
+    expect(isPriceOnInspection([])).toBe(false)
   })
 })
