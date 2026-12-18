@@ -168,7 +168,8 @@ function SessionGate() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
+      {/* Screens under the one in view stop redrawing until they are back on top (D-01, D-12). */}
+      <Stack screenOptions={{ headerShown: false, freezeOnBlur: true, contentStyle: { backgroundColor: colors.canvas } }}>
         <Stack.Screen name="(tabs)" />
         {/* A garage and the booking page slide in from the right, the phone's own push (D-20):
             the fade with a separate zoom inside read as slow and odd. None under Reduce Motion. */}

@@ -9,7 +9,9 @@ export default function TabsLayout() {
   return (
     <Tabs
       tabBar={() => <HubNav />}
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
+      // A tab you are not on stops redrawing until you come back to it (D-01): the list, the
+      // map and the profile used to redraw out of sight on every change, slowing the one in view.
+      screenOptions={{ headerShown: false, freezeOnBlur: true, sceneStyle: { backgroundColor: colors.canvas } }}
     >
       <Tabs.Screen name="home" />
       <Tabs.Screen name="map" />

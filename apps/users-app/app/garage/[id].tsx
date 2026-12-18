@@ -21,7 +21,7 @@ import { ErrorState, Notice, SkeletonList } from '@repo/native-ui/primitives';
 import { Figures, font, T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { type ComponentRef, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -130,6 +130,21 @@ export default function GarageScreen() {
 
   const garage = useGarage(id);
   const vendor = garage.data?.vendor ?? null;
+  // The page slides in with its top only: the hero, the name and the times. The service and
+  // package cards, the heaviest part, are drawn once the slide has finished, so a tap on a
+  // garage card moves at once instead of waiting for every card to be built first (D-12).
+  const navigation = useNavigation();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const done = () => setSettled(true);
+    // Opened without a slide (a link, the first screen): the fallback lets it fill in anyway.
+    const fallback = setTimeout(done, 450);
+    const off = navigation.addListener('transitionEnd' as never, done);
+    return () => {
+      clearTimeout(fallback);
+      off();
+    };
+  }, [navigation]);
   // Where the garage is, said only when it is not in the customer's city (0070).
   const townLine = useGarageTownLine(vendor);
   const services = garage.data?.services ?? NO_SERVICES;
@@ -509,7 +524,7 @@ export default function GarageScreen() {
                       style={styles.searchInput}
                     />
                   </Recessed>
-                  {filteredPackages.length > 0 ? (
+                  {settled && filteredPackages.length > 0 ? (
                     <View style={styles.group}>
                       <PaneHeading title={t('Packages')} count={tn(filteredPackages.length, '{count} package', '{count} packages')} />
                       {filteredPackages.map((pkg, i) => (
@@ -528,7 +543,7 @@ export default function GarageScreen() {
                   ) : null}
                   <View style={styles.group}>
                     <PaneHeading title={t('Services')} count={tn(filtered.length, '{count} service', '{count} services')} />
-                    {garage.isPlaceholderData ? (
+                    {garage.isPlaceholderData || !settled ? (
                       <SkeletonList count={3} height={96} />
                     ) : filtered.length === 0 ? (
                       <T variant="t4" weight={400} color={colors.textSecondary} align="center" style={styles.none}>
