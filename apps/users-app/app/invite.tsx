@@ -77,7 +77,10 @@ export default function InviteScreen() {
           <Skeleton height={220} />
         ) : (
           <ThemeScope scheme="dark">
-            <Card invite={invite} signedIn={!!user} claim={claim} />
+            {/* A dark card in both themes: its words stay light on it (D-25). */}
+            <ThemeScope scheme="dark">
+              <Card invite={invite} signedIn={!!user} claim={claim} />
+            </ThemeScope>
           </ThemeScope>
         )}
       </View>

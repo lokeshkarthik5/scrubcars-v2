@@ -29,7 +29,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { type ComponentRef, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppLockCard } from '@/components/profile/app-lock-card';
 import { LevelBadge } from '@/components/rewards/level-badge';
@@ -65,7 +66,10 @@ const LEGAL_LINKS = [
 ];
 
 const emptyVehicleForm = { make: '', model: '', licensePlate: '', vehicleType: 'sedan' as VehicleType };
-const emptyAddressForm = { label: '', address: '', city: '', pincode: '', pin: null as PickedLocation | null };
+// Starts as Home, picked from chips, so Save works once the address is in (D-07): an empty
+// label used to keep Save grey with nothing on screen saying why.
+const emptyAddressForm = { label: 'Home', address: '', city: '', pincode: '', pin: null as PickedLocation | null };
+const ADDRESS_LABELS = [msg('Home'), msg('Work')] as const;
 
 /** Approved addition: how the app looks on this phone. */
 function AppearanceCard() {
@@ -384,13 +388,19 @@ export default function ProfileScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel={t('Change profile photo')} disabled={avatarBusy} onPress={() => void pickAvatar()} style={styles.avatar}>
           <View style={styles.avatarRing}>
             <LinearGradient colors={[colors.avatarFrom, colors.avatarTo]} style={styles.avatarFill}>
+              {/* The initial at once, the cached photo over it as it lands (D-17). */}
+              <T size={32} weight={300}>
+                {initialOf(firstNameOf(shown.name))}
+              </T>
               {profile?.avatarUrl ? (
-                <Image source={{ uri: profile.avatarUrl }} style={styles.avatarImage} />
-              ) : (
-                <T size={32} weight={300}>
-                  {initialOf(firstNameOf(shown.name))}
-                </T>
-              )}
+                <Image
+                  source={{ uri: profile.avatarUrl }}
+                  cachePolicy="memory-disk"
+                  contentFit="cover"
+                  transition={120}
+                  style={[StyleSheet.absoluteFill, styles.avatarImage]}
+                />
+              ) : null}
             </LinearGradient>
           </View>
           <View style={styles.cameraDot}>
@@ -414,7 +424,7 @@ export default function ProfileScreen() {
           <ProfileStats
             items={[
               { value: figures.count, label: tn(figures.count, 'Booking', 'Bookings') },
-              { value: figures.garagesTried, label: t('Garages tried') },
+              { value: figures.garagesTried, label: t('Garages') },
               { value: vehicles.length, label: tn(vehicles.length, 'Car', 'Cars') },
             ]}
           />
@@ -578,7 +588,24 @@ export default function ProfileScreen() {
         ) : null}
         {showAddressForm ? (
           <HubCard style={styles.form}>
-            <ScInput label={t('Label')} placeholder={t('e.g. Home, Work')} value={addressForm.label} onChangeText={(label) => setAddressForm((f) => ({ ...f, label }))} />
+            <View style={styles.typeBlock}>
+              <T size={11} weight={500} lh={15} color={colors.textSecondary}>
+                {t('Label')}
+              </T>
+              <View style={styles.labelChips}>
+                {ADDRESS_LABELS.map((label) => (
+                  <Chip key={label} label={t(label)} selected={addressForm.label === label} onPress={() => setAddressForm((f) => ({ ...f, label }))} />
+                ))}
+                <Chip
+                  label={t('Other')}
+                  selected={!(ADDRESS_LABELS as readonly string[]).includes(addressForm.label)}
+                  onPress={() => setAddressForm((f) => ((ADDRESS_LABELS as readonly string[]).includes(f.label) ? { ...f, label: '' } : f))}
+                />
+              </View>
+              {!(ADDRESS_LABELS as readonly string[]).includes(addressForm.label) ? (
+                <ScInput placeholder={t('Name this address, e.g. Mum’s place')} value={addressForm.label} onChangeText={(label) => setAddressForm((f) => ({ ...f, label }))} />
+              ) : null}
+            </View>
             <View style={styles.typeBlock}>
               <T size={11} weight={500} lh={15} color={colors.textSecondary}>
                 {t('Pin the exact spot (optional)')}
@@ -717,15 +744,15 @@ const useStyles = createStyles((c) => ({
   appearance: { padding: 16 },
   appearanceNote: { marginTop: 4, marginBottom: 12 },
   flex: { flex: 1, minWidth: 0 },
-  head: { alignItems: 'center', paddingTop: 24, paddingBottom: 20, paddingHorizontal: 20 },
+  head: { alignItems: 'center', paddingTop: 28, paddingBottom: 22, paddingHorizontal: 20 },
   editDisc: { position: 'absolute', top: 12, right: 12, height: 44, width: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
   avatar: { height: 88, width: 88 },
   avatarRing: { height: 88, width: 88, borderRadius: 44, padding: 4, borderWidth: 1.5, borderColor: 'rgba(228,0,43,0.75)', shadowColor: '#E4002B', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } },
   avatarFill: { flex: 1, borderRadius: 40, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { height: '100%', width: '100%' },
-  cameraDot: { position: 'absolute', right: -2, bottom: -2, height: 28, width: 28, borderRadius: 14, borderWidth: 2, borderColor: '#17171A', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  name: { marginTop: 14, alignSelf: 'stretch' },
-  removePhoto: { marginTop: 4 },
+  cameraDot: { position: 'absolute', right: -2, bottom: -2, height: 28, width: 28, borderRadius: 14, borderWidth: 2, borderColor: c.cardBottom, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  name: { marginTop: 16, marginBottom: 4, alignSelf: 'stretch' },
+  removePhoto: { marginTop: 8 },
   underline: { textDecorationLine: 'underline' },
   icon: { height: 44, width: 36, alignItems: 'center', justifyContent: 'center' },
   section: { gap: 12 },
@@ -733,6 +760,7 @@ const useStyles = createStyles((c) => ({
   form: { gap: 12, padding: 20 },
   pair: { flexDirection: 'row', gap: 8 },
   typeBlock: { gap: 8 },
+  labelChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   addressCard: { padding: 20 },
   addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8 },

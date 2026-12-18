@@ -18,7 +18,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, View } from 'react-native';
 
 import {
   BillDueCard,
@@ -66,13 +67,13 @@ function HomeHeader({ firstName, avatarUrl, hasUnread, now }: { firstName: strin
       <View style={styles.headerLeft}>
         <View style={styles.avatar}>
           <LinearGradient colors={[colors.avatarFrom, colors.avatarTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatarFill}>
+            {/* The initial at once, the cached photo over it as it lands (D-17). */}
+            <T size={15} weight={500}>
+              {initialOf(firstName)}
+            </T>
             {avatarUrl ? (
-              <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
-            ) : (
-              <T size={15} weight={500}>
-                {initialOf(firstName)}
-              </T>
-            )}
+              <Image source={{ uri: avatarUrl }} cachePolicy="memory-disk" contentFit="cover" transition={120} style={[StyleSheet.absoluteFill, styles.avatarImage]} />
+            ) : null}
           </LinearGradient>
         </View>
         <View style={styles.shrink}>
