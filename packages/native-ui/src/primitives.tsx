@@ -83,6 +83,9 @@ export function HubCard({ style, children, radius = 28, ...props }: ViewProps & 
   );
 }
 
+/** Held: a dip you can see (a 3% shrink alone read as no feedback). */
+const PRESSED_ROW = { opacity: 0.72, transform: [{ scale: PRESSED_SCALE }] };
+
 /** A row that dips on tap, the web's `press` link. */
 export function PressRow({
   onPress,
@@ -110,7 +113,7 @@ export function PressRow({
       disabled={disabled}
       hitSlop={hitSlop}
       onPress={onPress}
-      style={({ pressed }) => [style, pressed && { transform: [{ scale: PRESSED_SCALE }] }]}
+      style={({ pressed }) => [style, pressed && PRESSED_ROW]}
     >
       {children}
     </Pressable>

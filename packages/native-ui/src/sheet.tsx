@@ -6,6 +6,7 @@ import {
   Dimensions,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -56,15 +57,38 @@ export function ScSheet({
 
   if (open && !visible) setVisible(true);
 
+  // Swipe down to close: from the handle, or from anywhere on the panel while its list sits at
+  // the top. Past 80 px (or a quick flick) it closes; short of that it springs back.
+  const drag = useRef(new Animated.Value(0)).current;
+  const scrollTop = useRef(0);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const canDrag = useRef(dismissible);
+  canDrag.current = dismissible;
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_e, g) =>
+        canDrag.current && scrollTop.current <= 0 && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.5,
+      onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_e, g) => {
+        if (g.dy > 80 || g.vy > 0.8) closeRef.current();
+        else Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start();
+      },
+      onPanResponderTerminate: () =>
+        Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start(),
+    })
+  ).current;
+
   useEffect(() => {
     if (open) {
+      drag.setValue(0);
       Animated.timing(progress, { toValue: 1, duration: DURATION, useNativeDriver: true }).start();
     } else if (visible) {
       Animated.timing(progress, { toValue: 0, duration: DURATION, useNativeDriver: true }).start(() =>
         setVisible(false)
       );
     }
-  }, [open, visible, progress]);
+  }, [open, visible, progress, drag]);
 
   if (!visible) return null;
 
@@ -83,6 +107,7 @@ export function ScSheet({
         </Animated.View>
         <View style={styles.end} pointerEvents="box-none">
           <Animated.View
+            {...pan.panHandlers}
             accessibilityViewIsModal
             accessibilityLabel={accessibilityLabel}
             style={[
@@ -92,6 +117,7 @@ export function ScSheet({
               {
                 transform: [
                   { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [height * 0.5, 0] }) },
+                  { translateY: drag },
                 ],
               },
             ]}
@@ -111,6 +137,10 @@ export function ScSheet({
             <ScrollView
               keyboardShouldPersistTaps="handled"
               bounces={false}
+              scrollEventThrottle={32}
+              onScroll={(e) => {
+                scrollTop.current = e.nativeEvent.contentOffset.y;
+              }}
               contentContainerStyle={{ paddingHorizontal: horizontalPadding, paddingBottom: Math.max(24, insets.bottom + 8) }}
             >
               {children}

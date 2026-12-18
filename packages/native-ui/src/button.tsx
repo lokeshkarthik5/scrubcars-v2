@@ -1,10 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { type ReactNode, useRef } from 'react';
+import { Animated, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+
+import { useReduceMotion } from './motion';
 
 import { T } from './text';
 import { createStyles, useColors, useFinish } from './theme';
-import { ctaGradient, PRESSED_SCALE, redButtonGradient } from './tokens';
+import { ctaGradient, FINISH_PRESSED_SCALE, redButtonGradient } from './tokens';
 
 export type ButtonVariant = 'cta' | 'main' | 'hero' | 'outline' | 'quiet' | 'text' | 'danger-outline';
 export type ButtonSize = 'md' | 'lg';
@@ -86,6 +88,11 @@ export function ScButton({
   const colors = useColors();
   const styles = useStyles();
   const { on: finish } = useFinish();
+  const reduce = useReduceMotion();
+  // A soft press: the pill dips and dims with a quick spring while held, and springs back.
+  const press = useRef(new Animated.Value(0)).current;
+  const pressTo = (value: number) =>
+    Animated.spring(press, { toValue: value, useNativeDriver: true, speed: 50, bounciness: value === 0 ? 6 : 0 }).start();
   const red = variant === 'main' || variant === 'hero';
   const greyed = disabled && (Boolean(disabledReason) || red || variant === 'cta');
   const gradient = red && !disabled;
@@ -130,14 +137,22 @@ export function ScButton({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        fullWidth && styles.full,
-        gradient && (finish ? styles.finishShadow : styles.mainShadow),
-        pressed && !disabled && { transform: [{ scale: PRESSED_SCALE }] },
-        style,
-      ]}
+      onPressIn={() => {
+        if (!disabled) pressTo(1);
+      }}
+      onPressOut={() => pressTo(0)}
+      style={[fullWidth && styles.full, gradient && (finish ? styles.finishShadow : styles.mainShadow), style]}
     >
-      <View style={[box, gradient && styles.clip]}>
+      <Animated.View
+        style={[
+          box,
+          gradient && styles.clip,
+          {
+            opacity: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.82] }),
+            transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, reduce ? 1 : FINISH_PRESSED_SCALE] }) }],
+          },
+        ]}
+      >
         {gradient ? (
           <>
             {finish ? (
@@ -161,7 +176,7 @@ export function ScButton({
           </>
         ) : null}
         {typeof children === 'string' ? <Label color={label}>{children}</Label> : children}
-      </View>
+      </Animated.View>
     </Pressable>
   );
 
