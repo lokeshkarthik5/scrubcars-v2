@@ -17,8 +17,10 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
  * A card's "Next free" row (§3, §9; apps/users/components/garages/next-free-row.tsx):
  * "NEXT FREE · TODAY" and the next three times as buttons. Asked for only once the card
  * is on screen, together with every other card that came into view at the same moment
- * (one request for the screen, core's useNextFree). A time opens the booking on this
- * garage with it picked (`slot`), which the booking keeps if it is still free.
+ * (one request for the screen, core's useNextFree). With a service already picked (the
+ * garage page, a service filter), a time opens the booking with both. With none, a time is
+ * only held: on a card it opens the garage with the time held (`?slot=`), and on the garage
+ * page it is handed to `onHold`; the booking never picks a service for the customer (D-02).
  *
  * Nothing at all while it loads, fails, or the garage has no time this week: a row of
  * "no times" would read as "fully booked", which it may not be.
@@ -30,6 +32,8 @@ export function NextFreeRow({
   serviceIds,
   preset,
   known,
+  onHold,
+  held,
   style,
 }: {
   /** Only its id and name are read (Shine Score's suggestions pass just those). */
@@ -51,6 +55,10 @@ export function NextFreeRow({
    * as usual. The website's NextFreeRow takes the same.
    */
   known?: SoonestFree | null;
+  /** The garage page: a time with no service picked is held here instead of opening anything. */
+  onHold?: (time: string) => void;
+  /** The time the garage page holds, lit as chosen. */
+  held?: string | null;
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useT();
@@ -85,11 +93,15 @@ export function NextFreeRow({
       </View>
       <View style={styles.times}>
         {free.times.map((time, i) => {
-          const chosen = picked === time;
+          const chosen = (held ?? picked) === time;
           const query = new URLSearchParams();
           if (services.length > 0) query.set('service', services.join(','));
           if (modeParam) query.set('mode', modeParam);
           query.set('slot', time);
+          // No service yet: the garage, with this time held, where the customer picks one.
+          const hold = new URLSearchParams();
+          if (modeParam) hold.set('mode', modeParam);
+          hold.set('slot', time);
           const face = (
             <>
               <T num variant="t4" weight={600} color={chosen ? fx.graphiteInk : fx.soft}>
@@ -102,10 +114,17 @@ export function NextFreeRow({
             <Rise key={time} index={i} play={visible} style={styles.cell}>
               <PressScale
                 accessibilityRole="button"
-                accessibilityLabel={t('Book {name}, {day} at {time}', { name: vendor.name, day, time: labels[i] })}
+                accessibilityLabel={
+                  preset || services.length > 0
+                    ? t('Book {name}, {day} at {time}', { name: vendor.name, day, time: labels[i] })
+                    : t('Hold {day} at {time} at {name}', { name: vendor.name, day, time: labels[i] })
+                }
                 onPress={() => {
                   setPicked(time);
-                  router.push((preset ? preset.hrefFor(time) : `/book/${vendor.id}?${query.toString()}`) as Href);
+                  if (preset) router.push(preset.hrefFor(time) as Href);
+                  else if (services.length > 0) router.push(`/book/${vendor.id}?${query.toString()}` as Href);
+                  else if (onHold) onHold(time);
+                  else router.push(`/garage/${vendor.id}?${hold.toString()}` as Href);
                 }}
               >
                 {chosen ? (
