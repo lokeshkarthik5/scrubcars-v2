@@ -6,6 +6,7 @@ import {
   isNoFeeInspection,
   isNoFeeInspectionCheckout,
   nothingPaidCheckoutKind,
+  approxRangeProblem,
   pricingUpdateColumns,
   resolveServicePricing,
   sumAmounts,
@@ -81,6 +82,7 @@ describe('resolveServicePricing on inspection', () => {
       priceSedan: null,
       priceSuv: null,
       approxPrice: null,
+      approxPriceMax: null,
     })
   })
 
@@ -128,6 +130,54 @@ describe('pricingUpdateColumns', () => {
     expect(pricingUpdateColumns({ approxPrice: 1200 }, 'on_inspection')).toEqual({ approxPrice: '1200.00' })
     expect(pricingUpdateColumns({ approxPrice: 1200 }, 'flat')).toEqual({})
     expect(pricingUpdateColumns({}, 'on_inspection')).toEqual({})
+  })
+})
+
+describe('the approx price range (0090)', () => {
+  it('stores a top above the bottom, on inspection only', () => {
+    expect(
+      resolveServicePricing({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 4000 })
+    ).toMatchObject({ price: '0.00', approxPrice: '1500.00', approxPriceMax: '4000.00' })
+    expect(resolveServicePricing({ pricingType: 'flat', price: 499, approxPrice: 1500, approxPriceMax: 4000 }).approxPriceMax).toBeNull()
+  })
+
+  it('stores no top without a bottom, or equal to it', () => {
+    expect(resolveServicePricing({ pricingType: 'on_inspection', approxPriceMax: 4000 }).approxPriceMax).toBeNull()
+    expect(resolveServicePricing({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 1500 }).approxPriceMax).toBeNull()
+  })
+
+  it('never changes what is charged: the fee, or nothing', () => {
+    const columns = resolveServicePricing({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 4000 })
+    expect(columns.price).toBe('0.00')
+    expect(resolveServicePricing({ pricingType: 'on_inspection', price: 299, approxPrice: 1500, approxPriceMax: 4000 }).price).toBe('299.00')
+  })
+
+  it('checks a request: on inspection, with a From, never below it', () => {
+    expect(approxRangeProblem({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 4000 })).toBeNull()
+    expect(approxRangeProblem({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 1500 })).toBeNull()
+    expect(approxRangeProblem({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: null })).toBeNull()
+    expect(approxRangeProblem({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 1000 })).toContain('less than')
+    expect(approxRangeProblem({ pricingType: 'flat', approxPrice: 1500, approxPriceMax: 4000 })).toContain('on inspection')
+    expect(approxRangeProblem({ pricingType: 'on_inspection', approxPrice: null, approxPriceMax: 4000 })).toContain('From')
+    expect(approxRangeProblem({ pricingType: 'on_inspection', approxPriceMax: 4000 }, { requireBottom: true })).toContain('From')
+    expect(approxRangeProblem({ approxPriceMax: 4000 })).toBeNull()
+  })
+
+  it('an update checks the range as it will stand', () => {
+    const stored = { approxPrice: '1500.00', approxPriceMax: '4000.00' }
+    expect(pricingUpdateColumns({ approxPriceMax: 5000 }, 'on_inspection', stored)).toEqual({ approxPriceMax: '5000.00' })
+    expect(pricingUpdateColumns({ approxPriceMax: 1000 }, 'on_inspection', stored)).toBe('approx_range')
+    expect(pricingUpdateColumns({ approxPriceMax: 4000 }, 'on_inspection', { approxPrice: null, approxPriceMax: null })).toBe('approx_range')
+    expect(pricingUpdateColumns({ approxPriceMax: null }, 'on_inspection', stored)).toEqual({ approxPriceMax: null })
+    // Left out keeps it, unless the bottom moved up to it or went.
+    expect(pricingUpdateColumns({ approxPrice: 2000 }, 'on_inspection', stored)).toEqual({ approxPrice: '2000.00' })
+    expect(pricingUpdateColumns({ approxPrice: 4000 }, 'on_inspection', stored)).toEqual({ approxPrice: '4000.00', approxPriceMax: null })
+    expect(pricingUpdateColumns({ approxPrice: null }, 'on_inspection', stored)).toEqual({ approxPrice: null, approxPriceMax: null })
+    expect(pricingUpdateColumns({ pricingType: 'on_inspection', price: 0 }, 'on_inspection', stored)).not.toHaveProperty('approxPriceMax')
+    // A switch away clears both.
+    expect(pricingUpdateColumns({ pricingType: 'flat', price: 499 }, 'on_inspection', stored)).toMatchObject({ approxPrice: null, approxPriceMax: null })
+    // Never on another type.
+    expect(pricingUpdateColumns({ approxPriceMax: 4000 }, 'flat', stored)).toEqual({})
   })
 })
 

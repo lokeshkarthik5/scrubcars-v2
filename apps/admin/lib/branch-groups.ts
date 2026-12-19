@@ -100,6 +100,7 @@ const FIELD_PARTS: Record<BranchChangeField, (payload: Payload) => unknown> = {
     payload.priceSedan ?? null,
     payload.priceSuv ?? null,
     payload.approxPrice ?? null,
+    payload.approxPriceMax ?? null,
   ],
   duration: (payload) => payload.durationMins ?? null,
   description: (payload) => payload.description ?? '',

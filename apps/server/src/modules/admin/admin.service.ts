@@ -1200,7 +1200,11 @@ export const adminService = {
         const columns: Partial<ReturnType<typeof columnsFor>> = columnsFor(sent)
         // An editor older than the approx price (0073) leaves it out: an
         // edit keeps what is stored, as pricingUpdateColumns does.
-        if (sent.pricingType === 'on_inspection' && sent.approxPrice === undefined) delete columns.approxPrice
+        if (sent.pricingType === 'on_inspection' && sent.approxPrice === undefined) {
+          delete columns.approxPrice
+          // Its range's top (0090) goes with it: kept as stored, as a pair.
+          if (sent.approxPriceMax === undefined) delete columns.approxPriceMax
+        }
         await adminRepository.updateService(row.id, {
           ...columns,
           isActive: row.isActive,
@@ -1653,6 +1657,7 @@ export const adminService = {
         priceSedan: service.priceSedan,
         priceSuv: service.priceSuv,
         approxPrice: service.approxPrice,
+        approxPriceMax: service.approxPriceMax,
         durationMins: service.durationMins,
         commissionRate: service.commissionRate,
         isActive: true,

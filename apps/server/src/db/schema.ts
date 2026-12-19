@@ -970,6 +970,10 @@ export const services = pgTable(
     // money rule. Null when none, and on every other pricing type. An
     // on-inspection service's `price` is its inspection fee, 0 for none.
     approxPrice: decimal('approx_price', { precision: 10, scale: 2 }),
+    // The top of that rough price as a range (0090, P-09): "Approx
+    // ₹1,500–₹4,000". Rupees like approx_price; null is no range. Above
+    // approx_price, and only with one. A guide only, never charged.
+    approxPriceMax: decimal('approx_price_max', { precision: 10, scale: 2 }),
     // Optional since 0064: null blocks the default 60 minutes in the slot
     // calendar. Read it only through effectiveDurationMins
     // (lib/service-duration.ts); a booking's own snapshot is never null.
@@ -1002,6 +1006,14 @@ export const services = pgTable(
       sql`not ${table.isAddon} or (${table.category} = 'others' and ${table.pricingType} <> 'on_inspection')`
     ),
     check('services_approx_price_check', sql`${table.approxPrice} is null or ${table.approxPrice} > 0`),
+    check(
+      'services_approx_price_max_check',
+      sql`${table.approxPriceMax} is null or ${table.approxPrice} is null or ${table.approxPriceMax} > ${table.approxPrice}`
+    ),
+    check(
+      'services_approx_price_max_needs_min_check',
+      sql`${table.approxPriceMax} is null or ${table.approxPrice} is not null`
+    ),
     check(
       'services_commission_rate_check',
       sql`${table.commissionRate} is null or (${table.commissionRate} >= 0 and ${table.commissionRate} <= 50)`
