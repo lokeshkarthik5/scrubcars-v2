@@ -3,7 +3,8 @@ import { carName, monthYear, payWord, plateText, rupees, shortDate, statusWord, 
 import { useT } from '@repo/core/i18n';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Edge, Recessed } from '@repo/native-ui/finish';
 import { IconBrandWhatsapp, IconPlus, IconTrash } from '@repo/native-ui/icons';
@@ -24,8 +25,8 @@ import { sendReminder } from '@/components/book/reminders';
 import { useIsVendorAdmin } from '@/lib/auth';
 
 /**
- * One customer (S3; the web's app/book/customers/[id]/page.tsx): plate, wash gauge, their
- * monthly plan (P-12), history, note, and for the owner, Delete on one of the garage's own
+ * One customer (S3; the web's app/book/customers/[id]/page.tsx): plate, wash gauge, the
+ * actions, their note (B11), monthly plan (P-12), history, and for the owner, Delete on one of the garage's own
  * customers (P-11).
  */
 function CustomerScreen({ id }: { id: string }) {
@@ -98,7 +99,6 @@ function CustomerScreen({ id }: { id: string }) {
         {isOwner ? <Tile label={t('Spent')} value={rupees(c.spentPaise) ?? '–'} /> : null}
         {isOwner ? <Tile label={t('Owes')} value={rupees(c.owesPaise) ?? '₹0'} /> : null}
       </View>
-      <CustomerPlans customer={c} isOwner={isOwner} />
       <View style={styles.row}>
         <RaisedButton
           label={c.viaDetlio ? t('Remind via Detlio') : c.phone ? t('Remind') : t('Add a phone to remind')}
@@ -111,6 +111,22 @@ function CustomerScreen({ id }: { id: string }) {
           <RaisedButton label={t('New job')} icon={<IconPlus size={18} />} onPress={() => go(`/book/new?customer=${encodeURIComponent(c.id)}`)} style={styles.flex} />
         ) : null}
       </View>
+      {/* The note (B11): its own card under the actions, above the plan and the history. */}
+      <NoteCard
+        value={note ?? c.note ?? ''}
+        onChangeText={setNote}
+        onBlur={() => {
+          if (note === null || note === (c.note ?? '')) return;
+          save.mutate(
+            { id: c.id, patch: { note: note.trim() || null } },
+            {
+              onSuccess: () => toast.success(t('Note saved')),
+              onError: (error) => toast.error(error instanceof Error ? error.message : t("Couldn't save the note.")),
+            }
+          );
+        }}
+      />
+      <CustomerPlans customer={c} isOwner={isOwner} />
       <View>
         <Overline>{t('History · Detlio and yours')}</Overline>
         {c.history.length === 0 ? (
@@ -150,29 +166,6 @@ function CustomerScreen({ id }: { id: string }) {
           ))
         )}
       </View>
-      <Recessed radius={18} innerStyle={styles.note}>
-        <Overline>{t('Your note · only your team sees it')}</Overline>
-        <TextInput
-          accessibilityLabel={t('Your note')}
-          multiline
-          maxLength={500}
-          value={note ?? c.note ?? ''}
-          onChangeText={setNote}
-          onBlur={() => {
-            if (note === null || note === (c.note ?? '')) return;
-            save.mutate(
-              { id: c.id, patch: { note: note.trim() || null } },
-              {
-                onSuccess: () => toast.success(t('Note saved')),
-                onError: (error) => toast.error(error instanceof Error ? error.message : t("Couldn't save the note.")),
-              }
-            );
-          }}
-          placeholder={t('Likes tyre shine. Pays on UPI.')}
-          placeholderTextColor="#8A8A94"
-          style={[styles.noteInput, { color: colors.textPrimary }]}
-        />
-      </Recessed>
       {canDeleteCustomer(c, isOwner) ? (
         <>
           <Tap feel="row" accessibilityRole="button" onPress={() => setDeleting(true)} style={styles.delete}>
@@ -185,6 +178,50 @@ function CustomerScreen({ id }: { id: string }) {
         </>
       ) : null}
     </BookScreen>
+  );
+}
+
+/**
+ * "Your note" (B11): a raised card of its own, its edge and wash faintly red in the dark theme
+ * (#4A1020, #211014 to #141417), a light card with a faint red edge in the light one.
+ */
+function NoteCard({ value, onChangeText, onBlur }: { value: string; onChangeText: (text: string) => void; onBlur: () => void }) {
+  const t = useT();
+  const styles = useStyles();
+  const colors = useColors();
+  const dark = colors.scheme === 'dark';
+  return (
+    <View style={[styles.noteCard, { borderColor: dark ? '#4A1020' : 'rgba(228,0,43,0.22)', shadowOpacity: dark ? 0.25 : 0.06 }]}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={dark ? ['#211014', '#141417'] : ['#FFF4F6', '#FFFFFF']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.6, y: 1 }}
+        style={[StyleSheet.absoluteFill, styles.noteWash]}
+      />
+      <View style={styles.noteHead}>
+        <T variant="t3" weight={600}>
+          {t('Your note')}
+        </T>
+        <T size={12} color={colors.textSecondary} numberOfLines={1} style={styles.shrink}>
+          {t('Only your team sees it')}
+        </T>
+      </View>
+      <Recessed radius={14} innerStyle={styles.noteBox}>
+        <TextInput
+          accessibilityLabel={t('Your note')}
+          multiline
+          maxLength={500}
+          value={value}
+          onChangeText={onChangeText}
+          onBlur={onBlur}
+          placeholder={t('Likes tyre shine. Pays on UPI.')}
+          placeholderTextColor="#8A8A94"
+          textAlignVertical="top"
+          style={[styles.noteInput, { color: colors.textPrimary }]}
+        />
+      </Recessed>
+    </View>
   );
 }
 
@@ -209,7 +246,21 @@ const useStyles = createStyles(() => ({
   hist: { flexDirection: 'row', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#1D1D23' },
   histDate: { width: 56, paddingTop: 2 },
   histName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  note: { paddingHorizontal: 14, paddingVertical: 12 },
-  noteInput: { marginTop: 4, fontSize: 14, minHeight: 40, padding: 0 },
+  noteCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 14,
+  },
+  // Inside the 1-point edge, so the card keeps its shadow (no overflow clip).
+  noteWash: { borderRadius: 21 },
+  noteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  noteBox: { paddingHorizontal: 12, paddingVertical: 10 },
+  noteInput: { fontSize: 15, lineHeight: 21, minHeight: 90, padding: 0 },
   delete: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 }));

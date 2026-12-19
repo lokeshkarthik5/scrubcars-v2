@@ -498,4 +498,6 @@ export const garageApp: Readonly<Record<string, string>> = {
   'Your service': 'உங்கள் சேவை',
   'Free inspection': 'இலவச பரிசோதனை',
   'Final price after the garage inspects your car': 'கேரேஜ் உங்கள் காரைப் பரிசோதித்த பிறகு இறுதி விலை',
+  // Partner 1.0.1 tracker round (B11, B13).
+  'Only your team sees it': 'உங்கள் டீம் மட்டுமே பார்க்கும்',
 }
