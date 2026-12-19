@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScButton } from './button';
+import { closesOnRelease, panelMayCapture, sheetOffset } from './sheet-drag';
 import { Spinner } from './primitives';
 import { useT } from './lang';
 import { T } from './text';
@@ -69,10 +70,14 @@ export function ScSheet({
   closeRef.current = onClose;
   const canDrag = useRef(dismissible);
   canDrag.current = dismissible;
+  // The finger's dy when the sheet took the drag: it moves by the travel after that (B3).
+  const origin = useRef(0);
+  // Android: whether the list sat at its top when the current finger went down.
+  const atTopOnDown = useRef(false);
   const handlers = {
-    onPanResponderMove: (_e: unknown, g: PanResponderGestureState) => drag.setValue(Math.max(0, g.dy)),
+    onPanResponderMove: (_e: unknown, g: PanResponderGestureState) => drag.setValue(sheetOffset(g.dy, origin.current)),
     onPanResponderRelease: (_e: unknown, g: PanResponderGestureState) => {
-      if (g.dy > 80 || g.vy > 0.8) closeRef.current();
+      if (closesOnRelease(g.dy, origin.current, g.vy)) closeRef.current();
       else Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start();
     },
     onPanResponderTerminate: () =>
@@ -80,12 +85,34 @@ export function ScSheet({
   };
   // The handle row claims its touch outright. iOS hands a touch inside the list to the
   // native scroller first, so there the list's own pull past its top closes instead (below).
-  const handlePan = useRef(PanResponder.create({ onStartShouldSetPanResponder: () => canDrag.current, ...handlers })).current;
-  // Android: a downward drag anywhere on the panel while the list sits at its top.
+  const handlePan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => {
+        origin.current = 0;
+        return canDrag.current;
+      },
+      ...handlers,
+    })
+  ).current;
+  // Android: a downward drag on the panel, only when the list was already at its top as the
+  // finger went down. Scrolling the list back up to its top mid-drag stays a scroll.
   const panelPan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_e, g) =>
-        canDrag.current && scrollTop.current <= 0 && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.5,
+      onStartShouldSetPanResponderCapture: () => {
+        atTopOnDown.current = scrollTop.current <= 0;
+        return false;
+      },
+      onMoveShouldSetPanResponderCapture: (_e, g) => {
+        const take = panelMayCapture({
+          canDrag: canDrag.current,
+          atTopOnDown: atTopOnDown.current,
+          scrollTop: scrollTop.current,
+          dy: g.dy,
+          dx: g.dx,
+        });
+        if (take) origin.current = g.dy;
+        return take;
+      },
       ...handlers,
     })
   ).current;
