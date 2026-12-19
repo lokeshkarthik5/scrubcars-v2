@@ -117,6 +117,18 @@ describe.skipIf(!local)('the weekly profile nudge against a real database (0092)
     expect(await mine()).toEqual([ids.garage])
   })
 
+  test('the longest-unchecked garages first, so complete ones can’t fill every batch', async () => {
+    const { db, sql, repo } = mod
+    // Every other reachable garage was checked just now; ours never: ours first.
+    await db.execute(sql`update vendors set profile_nudge_checked_at = ${NOW.toISOString()}::timestamptz where id <> ${ids.garage}`)
+    expect((await repo.candidates(cutoff, channels, 1))[0]?.vendorId).toBe(ids.garage)
+    // Checked (complete, say) and it goes behind the others.
+    await repo.markChecked(ids.garage, new Date(NOW.getTime() + 60_000))
+    const order = (await repo.candidates(cutoff, channels, 10_000)).map((row) => row.vendorId)
+    expect(order.at(-1)).toBe(ids.garage)
+    await db.execute(sql`update vendors set profile_nudge_checked_at = null`)
+  })
+
   test('one run: the top missing item to the owner, then nothing for 7 days', async () => {
     // A brand-new garage: no services, so that is what it is asked for.
     const first = await mod.service.sweep({ dryRun: false }, NOW)

@@ -48,11 +48,13 @@ export const profileNudgesService = {
         const key = pickNudge(checklist)
         if (!key) {
           summary.complete += 1
+          if (!options.dryRun) await profileNudgesRepository.markChecked(garage.vendorId, now)
           continue
         }
         if (!options.dryRun) {
           if (!(await profileNudgesRepository.claim(garage.vendorId, now, cutoff))) {
             summary.skipped += 1
+            await profileNudgesRepository.markChecked(garage.vendorId, now)
             continue
           }
           await pushService.sendNow(

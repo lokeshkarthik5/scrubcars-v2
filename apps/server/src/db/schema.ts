@@ -621,6 +621,9 @@ export const vendors = pgTable(
     // The last weekly "finish your profile" push to the owner (0092,
     // lib/profile-nudge.ts): at most one every 7 days. Null: never sent.
     profileNudgeSentAt: timestamp('profile_nudge_sent_at', { withTimezone: true }),
+    // When a run last read its checklist, sent or not (0092): runs read the
+    // longest-unchecked first, so complete garages can't stall a batch.
+    profileNudgeCheckedAt: timestamp('profile_nudge_checked_at', { withTimezone: true }),
     // Who on the team brought the garage in (0059). Set by hand in admin,
     // never filled in automatically: whoever adds the garage may not be the
     // one who onboarded it. Usually a team login's name, or free text.

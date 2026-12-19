@@ -32,6 +32,7 @@ type Item = { key: string; level: string; done: boolean; counted: boolean }
 let checklists: Record<string, Item[]> = {}
 let refusedClaims = new Set<string>()
 let claimed: string[] = []
+let checked: string[] = []
 let sent: Array<{ vendorId: string; userId?: string; title: string; url: string; category: string }> = []
 
 const done = (key: string): Item => ({ key, level: 'fix', done: true, counted: true })
@@ -46,6 +47,9 @@ beforeAll(() => {
     claimed.push(vendorId)
     return true
   })
+  patch(profileNudgesRepository, 'markChecked', async (vendorId: string) => {
+    checked.push(vendorId)
+  })
   patch(vendorReadinessService, 'garageChecklist', async (vendorId: string) => ({ items: checklists[vendorId], doneCount: 0, totalCount: 0 }))
   patch(pushService, 'sendNow', async (recipient: { vendorId: string; userId?: string }, message: { title: string; url: string; category: string }) => {
     sent.push({ vendorId: recipient.vendorId, userId: recipient.userId, title: message.title, url: message.url, category: message.category })
@@ -58,6 +62,7 @@ beforeEach(() => {
   checklists = {}
   refusedClaims = new Set()
   claimed = []
+  checked = []
   sent = []
 })
 
@@ -80,12 +85,13 @@ describe('the weekly profile nudge', () => {
     expect(summary).toMatchObject({ checked: 2, sent: 2, complete: 0, items: { hours: 1, photos: 1 } })
   })
 
-  test('a complete garage gets nothing and is not marked', async () => {
+  test('a complete garage gets nothing, and goes to the back of the queue', async () => {
     checklists = { g1: [done('services'), done('photos'), missing('car_types', false), missing('durations', false)] }
     const summary = await profileNudgesService.sweep({ dryRun: false }, TUESDAY)
     expect(sent).toEqual([])
     expect(claimed).toEqual([])
-    expect(summary).toMatchObject({ checked: 1, sent: 0, complete: 1 })
+    expect(checked).toEqual(['g1'])
+    expect(summary).toMatchObject({ checked: 1, sent: 0, complete: 1, failed: 0 })
   })
 
   test('nothing when the claim is refused: nudged in the last 7 days, or a booking just came in', async () => {
@@ -93,13 +99,14 @@ describe('the weekly profile nudge', () => {
     refusedClaims.add('g1')
     const summary = await profileNudgesService.sweep({ dryRun: false }, TUESDAY)
     expect(sent).toEqual([])
-    expect(summary).toMatchObject({ sent: 0, skipped: 1 })
+    expect(checked).toEqual(['g1'])
+    expect(summary).toMatchObject({ sent: 0, skipped: 1, failed: 0 })
   })
 
   test('a dry run counts without claiming or sending', async () => {
     checklists = { g1: [missing('logo')] }
     const summary = await profileNudgesService.sweep({ dryRun: true }, TUESDAY)
-    expect([sent, claimed]).toEqual([[], []])
+    expect([sent, claimed, checked]).toEqual([[], [], []])
     expect(summary).toMatchObject({ sent: 1, items: { logo: 1 } })
   })
 
