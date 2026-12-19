@@ -799,13 +799,18 @@ export const enquiriesService = {
             ]
           : []),
       ]
+      // Linked to a customer the garage has since deleted (P-11): booked as
+      // from the enquiry's own details, as if it had never been linked.
+      const linked = current.garageCustomerId
+        ? await garageBookRepository.ownCustomer(viewer.vendorId, current.garageCustomerId, tx)
+        : null
       const written = await garageBookService.writeJob(
         tx,
         viewer,
         {
           clientId: input.clientId,
-          customer: current.garageCustomerId
-            ? { id: current.garageCustomerId }
+          customer: linked
+            ? { id: linked.id }
             : {
                 ...(current.contactName ? { name: current.contactName } : {}),
                 ...(current.phone ? { phone: current.phone } : {}),

@@ -12,6 +12,7 @@ describe('garage book parity', () => {
     expect(core.DEFAULT_REMINDER_MESSAGE).toBe(server.DEFAULT_REMINDER_MESSAGE)
     expect(core.DEFAULT_INTERVAL_DAYS).toBe(server.DEFAULT_INTERVAL_DAYS)
     expect(core.DETLIO_PUSH_EVERY_DAYS).toBe(server.DETLIO_PUSH_EVERY_DAYS)
+    expect(core.DELETE_CUSTOMER_REFUSALS).toEqual(server.DELETE_CUSTOMER_REFUSALS)
     for (const from of server.JOB_STATUSES) {
       for (const to of server.JOB_STATUSES) expect(core.canMoveJob(from, to)).toBe(server.canMoveJob(from, to))
     }

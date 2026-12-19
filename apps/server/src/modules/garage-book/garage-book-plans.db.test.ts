@@ -214,6 +214,21 @@ describe.skipIf(!local)('monthly plans against a real database (0091)', () => {
     const fine = await walkIn(who, { planSubscriptionId: nextMonthSale.id }, inNextMonth)
     expect(fine.payment).toBe('plan')
 
+    // A plan job can't be moved out of its plan's month and keep its wash.
+    const december = await walkIn(who, { planSubscriptionId: thisMonth.id })
+    expect(await refusal(mod.book.updateJob(owner, december.id, { scheduledAt: inNextMonth.toISOString() }))).toBe('PLAN_ENDED')
+    expect(await refusal(mod.book.updateJob(owner, fine.id, { scheduledAt: NOW.toISOString() }))).toBe('PLAN_NOT_STARTED')
+    // Within the month it moves, its wash not counted against it (here, the last one).
+    const lastDay = new Date(mod.lib.monthBounds(mod.lib.istMonth(NOW))!.end.getTime() - 3_600_000)
+    const solo = await makePlan(1)
+    const one = await customer(11)
+    const oneSale = await mod.plans.sell(owner, solo.id, { customerId: one, paidVia: 'cash' })
+    const only = await walkIn(one, { planSubscriptionId: oneSale.id })
+    if (lastDay.getTime() > NOW.getTime() + 60_000) {
+      expect((await mod.book.updateJob(owner, only.id, { scheduledAt: lastDay.toISOString() })).payment).toBe('plan')
+    }
+    expect(await used(one)).toEqual([[1, 0]])
+
     // Two months ahead can't be sold.
     const later = mod.lib.nextMonth(next)
     expect(await refusal(mod.plans.sell(owner, plan.id, { customerId: who, paidVia: 'cash', month: later }))).toBe(
@@ -252,6 +267,24 @@ describe.skipIf(!local)('monthly plans against a real database (0091)', () => {
     // The same number can be added again as a new customer.
     const back = await mod.book.createCustomer(owner, { name: 'Dinesh again', phone: mobile(8) })
     expect(back.id).not.toBe(who)
+
+    // Refused while a job is booked or in progress: it could still become a debt.
+    const open = await customer(12)
+    const booked = await walkIn(open, { payment: 'later' })
+    expect(await refusal(mod.book.deleteCustomer(owner, open))).toBe('CUSTOMER_HAS_OPEN_JOBS')
+    await mod.book.updateJob(owner, booked.id, { status: 'cancelled' })
+    await mod.book.deleteCustomer(owner, open)
+
+    // A deleted customer's old debt (from before this rule) still shows in
+    // Money owed, and Mark paid settles it.
+    const old = await customer(13, 'Old debt Devi')
+    const debt = await walkIn(old, { payment: 'later' })
+    await mod.book.updateJob(owner, debt.id, { status: 'done' })
+    await mod.db.execute(mod.sql`update garage_customers set deleted_at = now() where id = ${old.replace('own:', '')}`)
+    const owedRow = (await mod.book.owed(owner)).customers.find((row: { customerId: string }) => row.customerId === old)
+    expect(owedRow?.balancePaise).toBe(49_900)
+    const after = await mod.book.markPaid(owner, old, { amountPaise: 49_900, method: 'cash' })
+    expect(after.customers.some((row: { customerId: string }) => row.customerId === old)).toBe(false)
 
     // Refused while they owe money, or have a plan running.
     const owes = await customer(9)

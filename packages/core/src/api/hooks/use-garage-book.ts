@@ -156,8 +156,8 @@ export function useUpdateBookCustomer() {
 /**
  * P-11: deletes one of the garage's own customers (owner only): mutate(id),
  * the customer's ref ("own:<uuid>"). Soft; old jobs keep their name. Refused
- * with 400 DETLIO_CUSTOMER, 409 CUSTOMER_OWES or 409 CUSTOMER_HAS_PLAN (see
- * deleteBookCustomer).
+ * with 400 DETLIO_CUSTOMER, 409 CUSTOMER_OWES, 409 CUSTOMER_HAS_OPEN_JOBS or
+ * 409 CUSTOMER_HAS_PLAN (DELETE_CUSTOMER_REFUSALS; see deleteBookCustomer).
  */
 export function useDeleteGarageCustomer() {
   const refresh = useRefreshBook()

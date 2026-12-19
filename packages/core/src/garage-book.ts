@@ -40,6 +40,19 @@ export type JobStatus = 'booked' | 'in_progress' | 'done' | 'cancelled'
 export type JobPayment = 'upi' | 'cash' | 'later' | 'plan'
 export type BookFilter = 'all' | 'detlio' | 'own'
 
+/**
+ * Why deleting an own customer (P-11, DELETE /vendors/me/book/customers/:id)
+ * can be refused, as error codes: a Detlio customer (400), money still owed,
+ * a job booked or in progress, a monthly plan running (409 each).
+ */
+export const DELETE_CUSTOMER_REFUSALS = [
+  'DETLIO_CUSTOMER',
+  'CUSTOMER_OWES',
+  'CUSTOMER_HAS_OPEN_JOBS',
+  'CUSTOMER_HAS_PLAN',
+] as const
+export type DeleteCustomerRefusal = (typeof DELETE_CUSTOMER_REFUSALS)[number]
+
 const NEXT: Record<JobStatus, readonly JobStatus[]> = {
   booked: ['in_progress', 'done', 'cancelled'],
   in_progress: ['done', 'cancelled', 'booked'],

@@ -430,13 +430,19 @@ export const garageBookService = {
       // A walk-in is only ever for the garage's own customer: a Detlio
       // customer coming in off Detlio would go round the booking.
       if (!ref || ref.kind !== 'own') notFound()
+      // Locked before it is read, so a delete (P-11) can't land between the
+      // two and leave this job, or a Pay later debt, on a deleted customer.
+      await repo.lockCustomer(tx, ref.id)
       const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
       if (!customer) notFound()
       customerId = customer.id
     } else {
       const typedPhone = normalisePhone(input.customer.phone)
       if (typedPhone) await repo.lockPhone(tx, viewer.vendorId, typedPhone)
-      const known = typedPhone ? await repo.ownCustomerByPhone(tx, viewer.vendorId, typedPhone) : null
+      const found = typedPhone ? await repo.ownCustomerByPhone(tx, viewer.vendorId, typedPhone) : null
+      if (found) await repo.lockCustomer(tx, found.id)
+      // Deleted while it was locked for: then the number is free, and this is a new customer.
+      const known = found && (await repo.ownCustomer(viewer.vendorId, found.id, tx))
       if (known) customerId = known.id
       else {
         const plate = cleanPlate(input.customer.plate)
@@ -571,6 +577,11 @@ export const garageBookService = {
       }
       // After the day's room (lock order: job → vendor-day → customer, as "Book it" takes them).
       await repo.lockCustomer(tx, job.garageCustomerId)
+      // A plan job moved (0091): still inside its plan's month, or refused
+      // (the sale's row is locked after the job and customer locks).
+      if (job.plan && moved && status !== 'cancelled') {
+        await plansService.moveInTx(tx, viewer.vendorId, job.plan.subscriptionId, scheduledAt!)
+      }
       if (holding && (!stillHolding || moved)) {
         freed = { scheduledAt: job.scheduledAt, durationMins: job.durationMins ?? DEFAULT_JOB_MINS }
       }
@@ -840,7 +851,9 @@ export const garageBookService = {
    * leave the list, search and reminders, and their number can be added
    * again, but their old jobs, bills and reminders keep their name. A Detlio
    * customer is Detlio's and can't be deleted here. Refused while they owe
-   * money or have a monthly plan running, so neither is lost from view.
+   * money, have a job booked or in progress, or have a monthly plan running,
+   * so none of it is lost from view. Refusal codes: DELETE_CUSTOMER_REFUSALS
+   * (lib/garage-book.ts).
    */
   async deleteCustomer(viewer: Viewer, refText: string, now = new Date()) {
     const ref = parseCustomerRef(refText) ?? parseCustomerRef(`own:${refText}`)
@@ -858,6 +871,14 @@ export const garageBookService = {
       await repo.lockCustomer(tx, customer.id)
       if ((await repo.balance(viewer.vendorId, customer.id, tx)) > 0) {
         throw new AppError(409, 'They still owe you money. Mark it paid first, then delete them.', 'CUSTOMER_OWES')
+      }
+      // An open job could still become a Pay later debt on a deleted customer.
+      if (await repo.hasOpenJobs(tx, viewer.vendorId, customer.id)) {
+        throw new AppError(
+          409,
+          'They have a job booked or in progress. Finish or cancel it first, then delete them.',
+          'CUSTOMER_HAS_OPEN_JOBS'
+        )
       }
       if (await plansService.hasLive(tx, viewer.vendorId, customer.id, now)) {
         throw new AppError(409, 'They have a monthly plan running. Delete them once it ends.', 'CUSTOMER_HAS_PLAN')
@@ -1011,7 +1032,8 @@ export const garageBookService = {
     const ref = parseCustomerRef(refText)
     if (!ref || ref.kind !== 'own') notFound()
     await repo.transaction(async (tx) => {
-      const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
+      // A deleted customer's old debt stays in Money owed (owed() lists it), so it can still be settled.
+      const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx, { withDeleted: true })
       if (!customer) notFound()
       await repo.lockCustomer(tx, customer.id)
       const balance = await repo.balance(viewer.vendorId, customer.id, tx)
