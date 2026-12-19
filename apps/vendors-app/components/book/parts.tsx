@@ -517,15 +517,16 @@ export const useStyles = createStyles((c) => ({
   knob: { position: 'absolute', top: 2, left: 2 },
   knobOn: { left: 22 },
   disc: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#1B1B1F', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  // Light theme: a light disc, so the dark icons on it show (B10); dark theme as before.
   well: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1B1B1F',
+    backgroundColor: c.scheme === 'dark' ? '#1B1B1F' : '#F0F0F3',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: c.scheme === 'dark' ? 'rgba(255,255,255,0.05)' : '#E2E2E7',
   },
   empty: { paddingHorizontal: 16, paddingVertical: 16 },
   raisedButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },

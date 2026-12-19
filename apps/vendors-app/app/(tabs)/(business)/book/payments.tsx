@@ -186,11 +186,11 @@ function PaymentForm({ details }: { details: PaymentDetails }) {
 
 export default garageScreen(PaymentsScreen);
 
-const useStyles = createStyles(() => ({
+const useStyles = createStyles((c) => ({
   shrink: { flexShrink: 1 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   qr: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 8 },
-  qrEmpty: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1B1B1F' },
+  qrEmpty: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', backgroundColor: c.scheme === 'dark' ? '#1B1B1F' : '#F0F0F3' },
   qrImage: { width: 104, height: 104 },
   cardText: { flex: 1, minWidth: 0, gap: 6 },
   okLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
