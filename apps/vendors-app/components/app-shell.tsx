@@ -8,7 +8,7 @@ import { createStyles } from '@repo/native-ui/theme';
 import { useNavClearance } from './bottom-nav';
 import { CompanySwitcher } from './company-switcher';
 import { TopGlow } from '@repo/native-ui/finish';
-import { KeyboardLift } from '@repo/native-ui/keyboard-lift';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { SupportSessionBanner, useSupportSession } from './support-session-banner';
 
@@ -77,16 +77,17 @@ export function AppShell({
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const navClearance = useNavClearance();
+  const scroll = useKeyboardScroll(scrollRef);
   return (
     // The inset is outside the scroll, so content never runs under the status bar.
     // Android draws edge to edge, so its window no longer shrinks for the keyboard: every page
-    // gives up the keyboard's height there (KeyboardLift), and the scroll keeps the focused box
-    // in view. On iOS only a docked footer (Save) needs it (B13); the scroll handles the rest.
+    // gives up the keyboard's height there (KeyboardLift), and useKeyboardScroll brings the
+    // focused box into view. On iOS only a docked footer (Save) needs it (B13); the scroll handles the rest.
     <KeyboardLift ios={footer ? 'padding' : undefined} style={[styles.page, { paddingTop: insets.top }]}>
       {/* The customer app's faint red light at the top, behind everything (dark theme). */}
       <TopGlow />
       <ScrollView
-        ref={scrollRef}
+        ref={scroll}
         style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         // Without a docked footer nothing lifts the page above the keyboard: iOS adds the
