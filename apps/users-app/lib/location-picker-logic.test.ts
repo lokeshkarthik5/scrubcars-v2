@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 
 import {
   flyZoom,
+  androidMapsInBuild,
   mapAvailable,
   isSearchable,
   LINK_WARNINGS,
@@ -95,13 +96,18 @@ test('withTimeout resolves, rejects, and gives up', async () => {
 });
 
 test('the map needs no key on iOS', () => {
-  expect(mapAvailable('ios', undefined)).toBe(true);
-  expect(mapAvailable('ios', '')).toBe(true);
+  expect(mapAvailable('ios', false)).toBe(true);
 });
 
 test('the map needs a key in the build on Android', () => {
-  expect(mapAvailable('android', undefined)).toBe(false);
-  expect(mapAvailable('android', null)).toBe(false);
-  expect(mapAvailable('android', '   ')).toBe(false);
-  expect(mapAvailable('android', 'AIza-example')).toBe(true);
+  expect(mapAvailable('android', false)).toBe(false);
+  expect(mapAvailable('android', true)).toBe(true);
+});
+
+test('the build says in extra whether it has a maps key', () => {
+  expect(androidMapsInBuild({ androidMaps: true })).toBe(true);
+  expect(androidMapsInBuild({ eas: { projectId: 'x' } })).toBe(false);
+  expect(androidMapsInBuild({ androidMaps: 'yes' })).toBe(false);
+  expect(androidMapsInBuild(undefined)).toBe(false);
+  expect(androidMapsInBuild(null)).toBe(false);
 });

@@ -22,7 +22,13 @@ module.exports = ({ config }) => {
   }
   return {
     ...config,
-    extra: { ...config.extra, ...(projectId ? { eas: { ...config.extra?.eas, projectId } } : {}) },
+    // Expo strips android.config (the maps key) from the config the app can read, so the app
+    // learns from extra whether this build has one: without it Android would never draw the map.
+    extra: {
+      ...config.extra,
+      ...(projectId ? { eas: { ...config.extra?.eas, projectId } } : {}),
+      ...(mapsKey ? { androidMaps: true } : {}),
+    },
     android: {
       ...config.android,
       ...(googleServicesFile ? { googleServicesFile } : {}),
