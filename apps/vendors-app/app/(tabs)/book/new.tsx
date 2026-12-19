@@ -32,6 +32,7 @@ import { BookInput, Disc, Footnote, PickTile, Plate, Seg, Switch } from '@/compo
 import { ScreenHeader } from '@/components/nav/screen-header';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { saveWalkIn, useWalkInQueue } from '@/lib/book-offline';
+import { planError, planForJob } from '@/lib/plans-view';
 
 const WHEN = [
   { value: 'now', label: msg('Now') },
@@ -71,6 +72,8 @@ function NewWalkInScreen() {
   const [payment, setPayment] = useState<JobPayment>('upi');
   const [remind, setRemind] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Pay with a wash of the customer's monthly plan (0091, P-12), when they have one running.
+  const [planWash, setPlanWash] = useState(false);
 
   const services = useBookServices();
   const reminders = useBookReminders();
@@ -97,11 +100,18 @@ function NewWalkInScreen() {
   }, [linked.data]);
 
   const match = chosen ?? (cleared ? null : linkedRow);
+  // The chosen own customer's page, for their monthly plans (the linked one is the same read).
+  const chosenPage = useBookCustomer(match && match.id.startsWith('own:') ? match.id : null);
+  // A wash from their plan pays for this job if the job falls in the plan's month (the API's rule).
+  const jobAt = walkInTime(when, new Date(), when === 'pick' && time ? time.toISOString() : null).scheduledAt;
+  const plan = match ? planForJob(chosenPage.data?.plans, jobAt) : null;
+  const onPlan = planWash && plan !== null;
   const suggestion = !match ? matches.data?.customers[0] : undefined;
   const lines = (services.data ?? []).filter((service) => picked.includes(service.id));
   const otherPaise = other && other.label.trim() && Number(other.rupees) > 0 ? Math.round(Number(other.rupees) * 100) : null;
   const count = lines.length + (otherPaise ? 1 : 0);
-  const totalPaise = lines.reduce((sum, line) => sum + line.pricePaise, 0) + (otherPaise ?? 0);
+  // A plan wash is ₹0: the customer paid for it with the plan.
+  const totalPaise = onPlan ? 0 : lines.reduce((sum, line) => sum + line.pricePaise, 0) + (otherPaise ?? 0);
   const looksLikePhone = /^[+\d\s-]{10,}$/.test(typed.trim());
   const ready = count > 0 && (match !== null || typed.trim().length > 0 || name.trim().length > 0) && (when !== 'pick' || time !== null);
 
@@ -124,6 +134,8 @@ function NewWalkInScreen() {
       status: timing.status,
       payment,
       remindInDays: remind ? interval : null,
+      // The server makes it a plan wash: payment 'plan', its lines at ₹0.
+      ...(onPlan && plan ? { planSubscriptionId: plan.id } : {}),
     };
     // How Today shows it while it waits for a signal.
     const preview: OwnJob = {
@@ -137,9 +149,10 @@ function NewWalkInScreen() {
       doneAt: null,
       car: null,
       lines: [...lines.map((line) => ({ serviceId: line.id, label: line.name, qty: 1 })), ...(otherPaise ? [{ serviceId: null, label: other!.label.trim(), qty: 1 }] : [])],
-      payment,
+      payment: onPlan ? 'plan' : payment,
       remindInDays: remind ? interval : null,
       visitNumber: 0,
+      ...(onPlan && plan ? { plan: { subscriptionId: plan.id, name: plan.name } } : {}),
     };
     setSaving(true);
     try {
@@ -147,7 +160,7 @@ function NewWalkInScreen() {
       if (queued) toast.info(t('No signal. Saved on this phone; it sends when you are back online.'));
       router.replace(`/home?added=${encodeURIComponent(queued ? job.clientId : job.id)}` as Href);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("Couldn't save the job. Try again."));
+      toast.error(planError(error, t("Couldn't save the job. Try again.")));
     } finally {
       setSaving(false);
     }
@@ -313,7 +326,31 @@ function NewWalkInScreen() {
         <T variant="t4" weight={600} color="#D4D4DA">
           {t('Payment')}
         </T>
-        <Seg<JobPayment> label={msg('Payment')} value={payment} options={PAYMENTS} onChange={setPayment} />
+        {plan ? (
+          <Edge radius={18} innerStyle={styles.remind}>
+            <View style={styles.flex}>
+              <T variant="t3" weight={600}>
+                {t('Use a wash from {plan} ({count} left)', { plan: plan.name, count: plan.visitsLeft })}
+              </T>
+              <T size={12} color={colors.textSecondary}>
+                {onPlan ? t('This job is ₹0, paid by the plan.') : t('The job is then ₹0, paid by the plan.')}
+              </T>
+            </View>
+            <Switch checked={onPlan} onChange={setPlanWash} label={t('Use a plan wash')} />
+          </Edge>
+        ) : null}
+        {onPlan ? (
+          <Edge radius={18} innerStyle={styles.planPaid} accessibilityLabel={t('Payment: plan')}>
+            <T variant="t3" weight={600}>
+              {t('Plan')}
+            </T>
+            <T size={13} color={colors.textSecondary} numberOfLines={1} style={styles.flex}>
+              {plan?.name}
+            </T>
+          </Edge>
+        ) : (
+          <Seg<JobPayment> label={msg('Payment')} value={payment} options={PAYMENTS} onChange={setPayment} />
+        )}
       </View>
 
       <Edge radius={18} innerStyle={styles.remind}>
@@ -385,6 +422,7 @@ const useStyles = createStyles(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   match: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
   remind: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  planPaid: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
   noSignal: {
     height: 26,
     flexDirection: 'row',

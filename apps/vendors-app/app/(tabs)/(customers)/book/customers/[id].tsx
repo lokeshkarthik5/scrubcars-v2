@@ -6,8 +6,9 @@ import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Edge, Recessed } from '@repo/native-ui/finish';
-import { IconBrandWhatsapp, IconPlus } from '@repo/native-ui/icons';
+import { IconBrandWhatsapp, IconPlus, IconTrash } from '@repo/native-ui/icons';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
@@ -15,11 +16,18 @@ import { toast } from '@repo/native-ui/toast';
 import { garageScreen } from '@/components/app-shell';
 import { BookScreen } from '@/components/book/book-screen';
 import { CarGauge, go, Overline, Plate, RaisedButton, Tag, Tile } from '@/components/book/parts';
-import { ScreenHeader } from '@/components/nav/screen-header';
+import { DeleteCustomerSheet } from '@/components/book/delete-customer';
+import { CustomerPlans } from '@/components/book/plan-card';
+import { ScreenHeader, useBack } from '@/components/nav/screen-header';
+import { canDeleteCustomer } from '@/lib/customer-delete';
 import { sendReminder } from '@/components/book/reminders';
 import { useIsVendorAdmin } from '@/lib/auth';
 
-/** One customer (S3; the web's app/book/customers/[id]/page.tsx): plate, wash gauge, history, note. */
+/**
+ * One customer (S3; the web's app/book/customers/[id]/page.tsx): plate, wash gauge, their
+ * monthly plan (P-12), history, note, and for the owner, Delete on one of the garage's own
+ * customers (P-11).
+ */
 function CustomerScreen({ id }: { id: string }) {
   const t = useT();
   const styles = useStyles();
@@ -29,6 +37,8 @@ function CustomerScreen({ id }: { id: string }) {
   const send = useSendReminder();
   const save = useUpdateBookCustomer();
   const [note, setNote] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const back = useBack('/book/customers');
   const c = customer.data;
   const now = new Date();
 
@@ -88,6 +98,7 @@ function CustomerScreen({ id }: { id: string }) {
         {isOwner ? <Tile label={t('Spent')} value={rupees(c.spentPaise) ?? '–'} /> : null}
         {isOwner ? <Tile label={t('Owes')} value={rupees(c.owesPaise) ?? '₹0'} /> : null}
       </View>
+      <CustomerPlans customer={c} isOwner={isOwner} />
       <View style={styles.row}>
         <RaisedButton
           label={c.viaDetlio ? t('Remind via Detlio') : c.phone ? t('Remind') : t('Add a phone to remind')}
@@ -162,6 +173,17 @@ function CustomerScreen({ id }: { id: string }) {
           style={[styles.noteInput, { color: colors.textPrimary }]}
         />
       </Recessed>
+      {canDeleteCustomer(c, isOwner) ? (
+        <>
+          <Tap feel="row" accessibilityRole="button" onPress={() => setDeleting(true)} style={styles.delete}>
+            <IconTrash size={16} color="#FF8A95" />
+            <T size={14} weight={500} color="#FF8A95">
+              {t('Delete this customer')}
+            </T>
+          </Tap>
+          <DeleteCustomerSheet target={deleting ? { id: c.id, name: c.name } : null} onClose={() => setDeleting(false)} onDeleted={back} />
+        </>
+      ) : null}
     </BookScreen>
   );
 }
@@ -189,4 +211,5 @@ const useStyles = createStyles(() => ({
   histName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   note: { paddingHorizontal: 14, paddingVertical: 12 },
   noteInput: { marginTop: 4, fontSize: 14, minHeight: 40, padding: 0 },
+  delete: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 }));

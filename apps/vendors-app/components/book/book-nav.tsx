@@ -38,6 +38,7 @@ export function bookPlace(path: string | null): Place | null {
       '/book/payments',
       '/book/import',
       '/book/stock',
+      '/book/plans',
       '/services',
       '/earnings',
       '/settings',

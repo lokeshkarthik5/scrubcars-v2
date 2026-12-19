@@ -118,7 +118,15 @@ function BillScreen() {
             <Dash />
             {snap.paid ? (
               <T size={13} weight={700} color="#15803D" align="center">
-                {snap.method === 'upi' ? 'Paid by UPI ✓' : snap.method === 'cash' ? 'Paid in cash ✓' : 'Paid ✓'}
+                {snap.method === 'upi'
+                  ? 'Paid by UPI ✓'
+                  : snap.method === 'cash'
+                    ? 'Paid in cash ✓'
+                    : snap.method === 'plan'
+                      ? 'Paid with monthly plan ✓'
+                      : snap.method === 'online'
+                        ? 'Paid online ✓'
+                        : 'Paid ✓'}
               </T>
             ) : bill.pay ? (
               <View style={styles.pay}>

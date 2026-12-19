@@ -10,6 +10,7 @@ import {
   useMilestone,
 } from '@repo/core/api/hooks/use-garage-book';
 import type { Milestone } from '@repo/core/api/garage-book';
+import { usePlans } from '@repo/core/api/hooks/use-garage-plans';
 import { initials, monthName, rupees, teamTileLine } from '@repo/core/garage-book';
 import { useT, useTn } from '@repo/core/i18n';
 import { useCallback, useState, type ReactElement } from 'react';
@@ -19,6 +20,7 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Edge, Raised } from '@repo/native-ui/finish';
 import {
   IconBell,
+  IconCalendarRepeat,
   IconCamera,
   IconCards,
   IconChevronRight,
@@ -73,6 +75,9 @@ function BusinessScreen() {
   const team = useBookTeam(undefined);
   const stock = useBookStock();
   const expenses = useBookExpenses(undefined, isOwner);
+  const plans = usePlans(isOwner);
+  const planCount = plans.data?.plans.filter((plan) => plan.active).length ?? 0;
+  const onPlans = plans.data?.plans.reduce((sum, plan) => sum + plan.liveCount, 0) ?? 0;
   const milestone = useMilestone(isOwner);
   const markSeen = useMarkMilestoneSeen();
   // Kept as first given: marking it seen refreshes the book, and the card stays while the owner is here.
@@ -134,6 +139,23 @@ function BusinessScreen() {
                   : ' ',
                 href: '/book/owed',
                 tone: owed.data && owed.data.totalPaise > 0 ? '#FF8A95' : undefined,
+              },
+            ]
+          : []),
+        ...(isOwner
+          ? [
+              {
+                icon: IconCalendarRepeat,
+                title: t('Monthly plans'),
+                line: plans.data
+                  ? onPlans === 0 && planCount === 0
+                    ? t('Sell washes by the month')
+                    : onPlans > 0
+                      ? tn(onPlans, '{count} customer on a plan', '{count} customers on a plan')
+                      : tn(planCount, '{count} plan on sale', '{count} plans on sale')
+                  : ' ',
+                href: '/book/plans',
+                fresh: true,
               },
             ]
           : []),

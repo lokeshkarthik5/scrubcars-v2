@@ -35,6 +35,8 @@ export const SECTION_SCREENS: Record<Section, readonly string[]> = {
     'book/stock/index',
     'book/stock/order',
     'book/stock/[id]',
+    // Monthly plans (0091, P-12).
+    'book/plans',
     'profile',
     // Finish your garage (1.0.1 P-08).
     'setup',
