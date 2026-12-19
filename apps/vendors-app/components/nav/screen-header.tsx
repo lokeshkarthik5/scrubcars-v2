@@ -52,7 +52,8 @@ export function useBack(parent?: string) {
 /**
  * ScreenHeader (P-04): the one page header. A round Back (40, in a 44 touch) centred on the
  * title's line, the title, an optional action on the right, and a quiet line under the
- * title. `onBack` is a step back inside the screen (a Settings section, the service form);
+ * title. In `close` mode (a form) the ✕ is the last thing on the right and the title starts
+ * at the left edge. `onBack` is a step back inside the screen (a Settings section, the service form);
  * Android's back button does the same while it is shown. Back's name is "Go back".
  */
 export function ScreenHeader({
@@ -68,7 +69,7 @@ export function ScreenHeader({
   /** A quiet line, or (an enquiry's "Call · New") a row of its own. */
   sub?: ReactNode;
   right?: ReactNode;
-  /** An ✕ (a form that is put away) in place of the arrow. */
+  /** An ✕ on the right (a form that is put away) in place of the arrow on the left. */
   close?: boolean;
   onBack?: () => void;
   /** Where Back goes when nothing is under the page. */
@@ -98,27 +99,36 @@ export function ScreenHeader({
     }, [back, onBack, navigation, press])
   );
 
+  // A form's ✕ sits on the right (B9), the title where Back would be; Back stays on the left.
+  const closeX = back && close;
+  const indent = back && !close;
+
   return (
     <View style={styles.wrap}>
       <View style={styles.line}>
-        {back ? (
-          <Tap feel="icon" accessibilityRole="button" accessibilityLabel={close ? t('Close') : t('Go back')} hitSlop={4} onPress={press} style={styles.disc}>
-            {close ? <IconX size={18} stroke={1.8} /> : <IconChevronLeft size={20} stroke={1.8} />}
+        {indent ? (
+          <Tap feel="icon" accessibilityRole="button" accessibilityLabel={t('Go back')} hitSlop={4} onPress={press} style={styles.disc}>
+            <IconChevronLeft size={20} stroke={1.8} />
           </Tap>
         ) : null}
         <T accessibilityRole="header" variant="title" numberOfLines={1} style={styles.title}>
           {title}
         </T>
         {right ? <View style={styles.right}>{right}</View> : null}
+        {closeX ? (
+          <Tap feel="icon" accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={4} onPress={press} style={styles.disc}>
+            <IconX size={18} stroke={1.8} />
+          </Tap>
+        ) : null}
       </View>
       {typeof sub === 'string' ? (
         sub ? (
-          <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1} style={back ? styles.subIndent : undefined}>
+          <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1} style={indent ? styles.subIndent : undefined}>
             {sub}
           </T>
         ) : null
       ) : sub ? (
-        <View style={back ? styles.subIndent : undefined}>{sub}</View>
+        <View style={indent ? styles.subIndent : undefined}>{sub}</View>
       ) : null}
     </View>
   );
