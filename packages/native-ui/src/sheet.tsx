@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Dimensions,
-  KeyboardAvoidingView,
   Modal,
   PanResponder,
   type PanResponderGestureState,
@@ -21,6 +20,7 @@ import { androidGlassFill } from './glass-fill';
 import { closesOnRelease, panelMayCapture, sheetOffset } from './sheet-drag';
 import { Spinner } from './primitives';
 import { useT } from './lang';
+import { KeyboardLift } from './keyboard-lift';
 import { T } from './text';
 import { createStyles, useColors, useFinish, useTheme } from './theme';
 import { ToastHost } from './toast';
@@ -137,7 +137,7 @@ export function ScSheet({
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => {
         if (dismissible) onClose();
       }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.fill}>
+      <KeyboardLift ios="padding" style={styles.fill}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
           <BlurView intensity={8} tint={scheme} style={StyleSheet.absoluteFill} />
           <Pressable
@@ -193,7 +193,7 @@ export function ScSheet({
             </ScrollView>
           </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardLift>
       <ToastHost />
     </Modal>
   );
