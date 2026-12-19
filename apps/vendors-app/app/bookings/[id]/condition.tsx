@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
-import { BackToJob, CheckTheMarks } from '@/components/check-the-marks';
+import { CheckTheMarks } from '@/components/check-the-marks';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { useConditionReader } from '@/lib/condition-reader';
 import { useVendorBookings } from '@/lib/use-vendor-bookings';
 import { EmptyState, LoadError, SkeletonList } from '@repo/native-ui/primitives';
@@ -23,7 +24,7 @@ function CheckTheMarksScreen() {
   if (!booking || !booking.conditionCheck) {
     return (
       <AppShell hasNav={false} gap={16}>
-        <BackToJob id={id} />
+        <ScreenHeader title={t('Check the marks')} parent={`/bookings/${id}`} />
         {!loaded ? (
           <SkeletonList count={3} height={128} />
         ) : failed ? (

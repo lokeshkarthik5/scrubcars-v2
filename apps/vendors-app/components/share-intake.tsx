@@ -1,8 +1,8 @@
 import { useT } from '@repo/core/i18n';
+import { go } from '@/lib/nav';
 import { prefillPath } from '@repo/core/vcard';
 import type { EnquiryPrefill } from '@repo/core/enquiries';
 import { File } from 'expo-file-system';
-import { type Href, router } from 'expo-router';
 import { useShareIntent } from 'expo-share-intent';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
@@ -65,7 +65,7 @@ export function ShareIntake({ ready }: { ready: boolean }) {
       toast.info(t('Enquiries isn’t on for your garage yet.'));
       return;
     }
-    router.push(prefillPath(held) as Href);
+    go(prefillPath(held));
   }, [held, ready, signedIn, hasGarage, enquiries, t]);
 
   return null;

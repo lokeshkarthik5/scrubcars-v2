@@ -15,7 +15,8 @@ import { Pressable, View } from 'react-native';
 import { AnswerDeadline } from '@/components/answer-deadline';
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { carLine } from '@/components/repair-quote-card';
-import { ScSwitch, TopBar } from '@/components/rows';
+import { ScSwitch } from '@/components/rows';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { errorText } from '@/lib/error-text';
 import { quoteProblem, rupees } from '@/lib/repair-quote-view';
 
@@ -68,7 +69,7 @@ function RepairQuoteAnswerScreen() {
 
   return (
     <AppShell hasNav={false} gap={16}>
-      <TopBar title={t('Your quote')} onBack={back} />
+      <ScreenHeader title={t('Your quote')} parent="/requests" />
       {list.isLoading ? (
         <SkeletonList count={2} height={200} />
       ) : list.isError && !list.data ? (

@@ -2,12 +2,11 @@ import type { BookJob } from '@repo/core/api/garage-book';
 import { carName, detlioJobStatus, initials, jobTime, ownJobStatus, type StatusTone } from '@repo/core/garage-book';
 import { t as translateNow, useT } from '@repo/core/i18n';
 import { formatIndianPlate, washGaugeAngle, washGaugeShare } from '@repo/core/moments';
-import { type Href, router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, type StyleProp, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
 
 import { Edge, Pearl, Raised, Recessed, RedLight } from '@repo/native-ui/finish';
-import { IconChevronLeft, IconMinus, IconPlus, IconX } from '@repo/native-ui/icons';
+import { IconMinus, IconPlus } from '@repo/native-ui/icons';
 import { PressScale } from '@repo/native-ui/motion';
 import { PlateDrawing } from '@repo/native-ui/number-plate';
 import { T } from '@repo/native-ui/text';
@@ -22,7 +21,8 @@ import { compactCount } from '@/lib/enquiry-channels-view';
  * finish of PR #120). Read the web file first when changing one.
  */
 
-export const go = (path: string) => router.push(path as Href);
+/** Opens a page, its tab's first page under it (P-01): lib/nav's. */
+export { go } from '@/lib/nav';
 
 /** The tone colours of a job's status line, as the web's. */
 export const TONE: Record<StatusTone, string> = {
@@ -38,54 +38,6 @@ export function Overline({ children, red }: { children: ReactNode; red?: boolean
     <T variant="over" color={red ? '#FF8A95' : colors.textMuted}>
       {children}
     </T>
-  );
-}
-
-/** A page title with a raised Back (or Close) button and a quiet line under it. */
-export function BackHeader({
-  title,
-  sub,
-  right,
-  close = false,
-  onBack,
-}: {
-  title: string;
-  /** A quiet line, or (an enquiry's "Call · New") a row of its own. */
-  sub?: ReactNode;
-  right?: ReactNode;
-  close?: boolean;
-  onBack?: () => void;
-}) {
-  const t = useT();
-  const colors = useColors();
-  const styles = useStyles();
-  return (
-    <View style={styles.header}>
-      <PressScale
-        accessibilityRole="button"
-        accessibilityLabel={close ? t('Close') : t('Back')}
-        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : go('/home')))}
-      >
-        <Raised radius={12} style={styles.square}>
-          {close ? <IconX size={18} /> : <IconChevronLeft size={20} />}
-        </Raised>
-      </PressScale>
-      <View style={styles.flex}>
-        <T accessibilityRole="header" variant="title" numberOfLines={1}>
-          {title}
-        </T>
-        {typeof sub === 'string' ? (
-          sub ? (
-            <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1}>
-              {sub}
-            </T>
-          ) : null
-        ) : (
-          sub
-        )}
-      </View>
-      {right}
-    </View>
   );
 }
 
@@ -528,8 +480,6 @@ export const useStyles = createStyles((c) => ({
   newBadge: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, backgroundColor: '#D4D7DE' },
   flex: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  square: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', padding: 4, gap: 4 },
   // At least 38; a longer Tamil option wraps to two lines inside it.
   segCell: { flex: 1, minHeight: 38, paddingVertical: 4, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },

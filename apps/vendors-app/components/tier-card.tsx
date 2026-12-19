@@ -1,7 +1,7 @@
 import type { TierStep } from '@repo/core/api/tiers';
+import { go } from '@/lib/nav';
 import { dateKeyLabel } from '@repo/core/certification';
 import { TIER_GARAGE_LINES, TIER_LABELS, TIER_STEP_LINKS, type Tier } from '@repo/core/tiers';
-import { type Href, router } from 'expo-router';
 import { Fragment, useId } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
@@ -90,7 +90,7 @@ function StepList({ steps, label }: { steps: TierStep[]; label: string }) {
                 <Pressable
                   accessibilityRole="link"
                   hitSlop={12}
-                  onPress={() => router.push(link.href as Href)}
+                  onPress={() => go(link.href)}
                   style={styles.stepLink}
                 >
                   <T size={12} weight={500} style={styles.underline}>

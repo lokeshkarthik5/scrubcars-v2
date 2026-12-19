@@ -17,7 +17,7 @@ import {
 } from '@repo/core/enquiries';
 import { istDateKey } from '@repo/core/garage-book';
 import { useT } from '@repo/core/i18n';
-import { type Href, router } from 'expo-router';
+import { type Href, router, useIsFocused } from 'expo-router';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -57,20 +57,16 @@ import { IconFileSpreadsheet, IconWalk } from './icons';
  */
 export function EnquiryScreen({ children, gap = 16, footer, hasNav = true }: { children: ReactNode; gap?: number; footer?: ReactNode; hasNav?: boolean }) {
   const { on, known } = useEnquiriesOn();
+  const focused = useIsFocused();
   useEffect(() => {
-    if (known && !on) router.replace('/home' as Href);
-  }, [known, on]);
+    if (known && !on && focused) router.replace('/home' as Href);
+  }, [known, on, focused]);
   if (!on) return null;
   return (
     <AppShell gap={gap} footer={footer} hasNav={hasNav}>
       {children}
     </AppShell>
   );
-}
-
-/** Back from an enquiries screen: where it came from, else the given place (a push opens one with nothing behind it). */
-export function backTo(path: string) {
-  return () => (router.canGoBack() ? router.back() : router.replace(path as Href));
 }
 
 export const SOURCE_ICONS: Record<SourceGroup, (props: IconProps) => ReactElement> = {

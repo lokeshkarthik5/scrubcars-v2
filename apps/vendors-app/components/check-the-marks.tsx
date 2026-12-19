@@ -19,12 +19,13 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, View } from 'react-native';
 
 import { AppShell } from '@/components/app-shell';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { checkTheMarksLine, marksOnSlots, selectedSlot, takenBeforeSlots } from '@/lib/condition-view';
 import { errorText } from '@/lib/error-text';
 import { firstName } from '@/lib/jobs';
 import { Label, ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
-import { IconArrowLeft, IconPlus } from '@repo/native-ui/icons';
+import { IconPlus } from '@repo/native-ui/icons';
 import { ScInput } from '@repo/native-ui/inputs';
 import { MarkedPhoto, PhotoChip } from '@repo/native-ui/marked-photo';
 import { EmptyState } from '@repo/native-ui/primitives';
@@ -33,22 +34,6 @@ import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
 import { useT } from '@repo/core/i18n';
-
-/** Back to the job's screen (the web's Link to /bookings/[id], named "Go back"). */
-export function BackToJob({ id }: { id: string }) {
-  const t = useT();
-  const styles = useStyles();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('Go back')}
-      onPress={() => backToJob(id)}
-      style={styles.round}
-    >
-      <IconArrowLeft size={22} />
-    </Pressable>
-  );
-}
 
 /** The job's screen: the one it came from, or (opened from a link) a fresh one. */
 function backToJob(id: string) {
@@ -127,12 +112,7 @@ export function CheckTheMarks({ booking: b, onChanged }: { booking: Booking; onC
 
   return (
     <AppShell hasNav={false} gap={16} footer={footer}>
-      <View style={styles.header}>
-        <BackToJob id={b.id} />
-        <T accessibilityRole="header" size={22} weight={600} lh={28} style={styles.flex}>
-          {t('Check the marks')}
-        </T>
-      </View>
+      <ScreenHeader title={t('Check the marks')} parent={`/bookings/${b.id}`} />
 
       <T accessibilityLiveRegion="polite" size={16} color={colors.textSecondary}>
         {checkTheMarksLine(check, kept.length, {

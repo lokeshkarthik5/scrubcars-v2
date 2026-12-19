@@ -1,15 +1,18 @@
 import { type Href, router, usePathname } from 'expo-router';
 import type { ReactElement } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { Glass, NavOrb, Pearl, usePearlInk } from '@repo/native-ui/finish';
+import { Glass, Pearl, usePearlInk } from '@repo/native-ui/finish';
 import { IconCalendar, IconHome, IconLayoutGrid, IconPlus, IconUsers, type IconProps } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
-import { T } from '@repo/native-ui/text';
-import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
+import { Tap } from '@repo/native-ui/motion';
+import { createStyles, useColors } from '@repo/native-ui/theme';
 import { msg, useT } from '@repo/core/i18n';
+
+import { tick } from '@/lib/haptics';
+
+import { NavTab, useNavLight } from '../nav/nav-tab';
 
 type Place = 'home' | 'jobs' | 'customers' | 'business';
 
@@ -44,6 +47,7 @@ export function bookPlace(path: string | null): Place | null {
       '/guarantee',
       '/agreement',
       '/account',
+      '/profile',
     ].some((route) => under(path, route))
   ) {
     return 'business';
@@ -51,55 +55,19 @@ export function bookPlace(path: string | null): Place | null {
   return null;
 }
 
-function Tab({
-  place,
-  href,
-  label,
-  icon: Icon,
-  current,
-}: {
-  place: Place;
-  href: string;
-  label: string;
-  icon: (props: IconProps) => ReactElement;
-  current: Place | null;
-}) {
-  const t = useT();
-  const colors = useColors();
-  const styles = useStyles();
-  const { fx, scheme } = useFinish();
-  const active = current === place;
-  const silver = scheme === 'dark';
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityLabel={t(label)}
-      accessibilityState={{ selected: active }}
-      onPress={() => {
-        if (!active) router.navigate(href as Href);
-      }}
-      style={styles.tab}
-    >
-      {active ? (
-        <NavOrb key={place}>
-          <Icon size={17} line={1.9} color="#FFFFFF" />
-        </NavOrb>
-      ) : (
-        <View style={styles.icon}>
-          <Icon size={21} metal={silver} color={silver ? undefined : fx.quietBright} />
-        </View>
-      )}
-      <T variant="t5" numberOfLines={1} weight={active ? 600 : 500} lh={11} color={active ? colors.textPrimary : silver ? '#B4B4BC' : fx.quietBright}>
-        {t(label)}
-      </T>
-    </Pressable>
-  );
-}
+const TABS: { place: Place; href: string; label: string; icon: (props: IconProps) => ReactElement }[] = [
+  { place: 'home', href: '/home', label: msg('Home'), icon: IconHome },
+  { place: 'jobs', href: '/book/jobs', label: msg('Jobs'), icon: IconCalendar },
+  { place: 'customers', href: '/book/customers', label: msg('Customers'), icon: IconUsers },
+  { place: 'business', href: '/book/business', label: msg('Business'), icon: IconLayoutGrid },
+];
 
 /**
  * Garage Book's bar (the web's components/book/book-nav.tsx): Home · Jobs · + · Customers ·
  * Business on a floating glass pill; the lit tab in the graphite orb with its ring of light
- * (F), the others brushed silver (H); the pearl + adds a walk-in.
+ * (F), the others brushed silver (H), a small red light sliding under the lit one; the pearl
+ * + adds a walk-in, with a light tick. Tapping the tab you are on, deep in its pages, takes
+ * you back to its first page.
  */
 export function BookNav() {
   const t = useT();
@@ -109,20 +77,45 @@ export function BookNav() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const current = bookPlace(pathname);
+  const { measure, light } = useNavLight(current);
+  const tab = (item: (typeof TABS)[number]) => {
+    const active = current === item.place;
+    return (
+      <NavTab
+        key={item.place}
+        label={t(item.label)}
+        icon={item.icon}
+        active={active}
+        maxWidth={68}
+        onLayout={measure(item.place)}
+        onPress={() => {
+          if (!active) router.navigate(item.href as Href);
+          else if (pathname !== item.href) router.dismissTo(item.href as Href);
+        }}
+      />
+    );
+  };
   return (
     <>
       <LinearGradient pointerEvents="none" colors={[colors.scrimClear, colors.scrim]} style={styles.scrim} />
       <Glass radius={999} accessibilityRole="tablist" style={[styles.nav, { bottom: Math.max(NAV_GAP, insets.bottom) }]}>
         <View style={styles.row}>
-          <Tab place="home" href="/home" label={msg('Home')} icon={IconHome} current={current} />
-          <Tab place="jobs" href="/book/jobs" label={msg('Jobs')} icon={IconCalendar} current={current} />
-          <PressScale accessibilityRole="button" accessibilityLabel={t('Add a walk-in job')} onPress={() => router.push('/book/new' as Href)}>
+          {TABS.slice(0, 2).map(tab)}
+          <Tap
+            feel="button"
+            accessibilityRole="button"
+            accessibilityLabel={t('Add a walk-in job')}
+            onPress={() => {
+              tick();
+              router.push('/book/new' as Href);
+            }}
+          >
             <Pearl size={48}>
               <IconPlus size={20} color={ink} />
             </Pearl>
-          </PressScale>
-          <Tab place="customers" href="/book/customers" label={msg('Customers')} icon={IconUsers} current={current} />
-          <Tab place="business" href="/book/business" label={msg('Business')} icon={IconLayoutGrid} current={current} />
+          </Tap>
+          {TABS.slice(2).map(tab)}
+          {light}
         </View>
       </Glass>
     </>
@@ -144,7 +137,4 @@ const useStyles = createStyles((c) => ({
     shadowRadius: 18,
   },
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 },
-  // maxWidth: a longer Tamil label ends in an ellipsis rather than widening the tab.
-  tab: { minHeight: 48, minWidth: 52, maxWidth: 68, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  icon: { height: 30, alignItems: 'center', justifyContent: 'center' },
 }));

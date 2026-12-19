@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { useAuth } from './auth';
 import { APP_VERSION } from './app-config';
 import { devicePrefs } from './device-prefs';
+import { queryClient } from './query-client';
 
 /**
  * Whether Garage Book is on (0072): the app-config answer's `garageBook`, which is the
@@ -22,6 +23,13 @@ async function readSwitch(): Promise<boolean> {
   const on = answer?.garageBook === true;
   devicePrefs.setItem(REMEMBER, on ? '1' : '0');
   return on;
+}
+
+/** The same, outside a component (a link opened from code): the last answer, else the phone's copy. */
+export function garageBookOnNow(): boolean {
+  const known = queryClient.getQueryData<boolean>(['app-config', 'garage-book']);
+  if (known !== undefined) return known;
+  return devicePrefs.getItem(REMEMBER) === '1';
 }
 
 export function useGarageBookOn(): boolean {

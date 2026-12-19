@@ -1,7 +1,7 @@
 import { useNow } from '@repo/core/hooks/use-now';
+import { go } from '@/lib/nav';
 import { openStatus } from '@repo/core/opening-hours';
 import { useQuery } from '@tanstack/react-query';
-import { type Href, router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
@@ -62,7 +62,7 @@ export function GarageStatus() {
         <Pressable
           accessibilityRole="link"
           hitSlop={{ top: 12, bottom: 12 }}
-          onPress={() => router.push('/settings/notifications' as Href)}
+          onPress={() => go('/settings/notifications')}
           style={styles.alerts}
         >
           <IconBellOff size={14} color={colors.warning} />

@@ -1,4 +1,4 @@
-import { type Href, router } from 'expo-router';
+import { go } from '@/lib/nav';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -57,7 +57,7 @@ export function PushBanner() {
       ) : (
         <Pressable
           accessibilityRole="link"
-          onPress={() => router.push('/settings/notifications' as Href)}
+          onPress={() => go('/settings/notifications')}
           style={styles.why}
         >
           <T size={15} weight={600} style={styles.underline}>

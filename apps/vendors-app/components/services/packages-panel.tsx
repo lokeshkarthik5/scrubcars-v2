@@ -4,7 +4,8 @@ import type { Service, ServiceMedia, ServicePackage } from '@repo/core/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { HubBack, HubPill } from '@/components/hub/parts';
+import { HubPill } from '@/components/hub/parts';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
 import { IconPackage, IconPlus } from '@repo/native-ui/icons';
@@ -209,7 +210,7 @@ export function PackagesPanel({
   return (
     <View style={styles.column}>
       <View style={styles.section}>
-        <HubBack title={editingId ? t('Edit package') : t('Build a package')} onBack={reset} />
+        <ScreenHeader title={editingId ? t('Edit package') : t('Build a package')} onBack={reset} />
         <HubCard style={styles.form}>
           <ScInput label={t('Package name')} value={form.name} onChangeText={(name) => change({ name })} />
           <ScTextarea

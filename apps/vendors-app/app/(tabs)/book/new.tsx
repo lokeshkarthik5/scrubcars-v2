@@ -26,7 +26,8 @@ import { toast } from '@repo/native-ui/toast';
 
 import { garageScreen } from '@/components/app-shell';
 import { BookScreen } from '@/components/book/book-screen';
-import { BackHeader, BookInput, Disc, Footnote, PickTile, Plate, Seg, Switch } from '@/components/book/parts';
+import { BookInput, Disc, Footnote, PickTile, Plate, Seg, Switch } from '@/components/book/parts';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { saveWalkIn, useWalkInQueue } from '@/lib/book-offline';
 
@@ -174,7 +175,7 @@ function NewWalkInScreen() {
         </View>
       }
     >
-      <BackHeader
+      <ScreenHeader
         title={t('New walk-in job')}
         close
         right={

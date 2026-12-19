@@ -1,5 +1,5 @@
 import type { ApiVendorProfile } from '@repo/core/api/types';
-import { type Href, router } from 'expo-router';
+import { go } from '@/lib/nav';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -117,7 +117,7 @@ export function ProfileTab({
             icon={<IconPhoto size={18} />}
             title={t('Garage photos')}
             description={t('Add photos customers see on your listing')}
-            onPress={() => router.push('/photos' as Href)}
+            onPress={() => go('/photos')}
           />
           {documentsOn ? (
             <LinkRow
@@ -125,14 +125,14 @@ export function ProfileTab({
               title={t('Documents')}
               // A doorstep-only garage (no pickup either) has no shop, so no shop photo is asked for.
               description={t(documentsRowDescription(vendor))}
-              onPress={() => router.push('/settings/documents' as Href)}
+              onPress={() => go('/settings/documents')}
             />
           ) : null}
           <LinkRow
             icon={<IconFileText size={18} />}
             title={t('Garage agreement')}
             description={t('Read and accept the Detlio garage agreement, for Bronze')}
-            onPress={() => router.push('/agreement' as Href)}
+            onPress={() => go('/agreement')}
           />
           {isAdmin ? <LuxuryRow /> : null}
         </>
@@ -156,7 +156,7 @@ function LuxuryRow() {
       icon={locked ? <IconLock size={18} /> : <IconSteeringWheel size={18} />}
       title={t('Luxury car specialist')}
       description={t(line)}
-      onPress={() => router.push('/settings/luxury' as Href)}
+      onPress={() => go('/settings/luxury')}
     />
   );
 }

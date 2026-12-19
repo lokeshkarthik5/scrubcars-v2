@@ -5,7 +5,8 @@ import type { Service, ServiceMedia } from '@repo/core/types';
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
 import { View } from 'react-native';
 
-import { HubBack, HubPill, HubTile, TileRow } from '@/components/hub/parts';
+import { HubPill, HubTile, TileRow } from '@/components/hub/parts';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
 import { IconCheck, IconPhoto, IconPlus, IconTool } from '@repo/native-ui/icons';
@@ -130,7 +131,7 @@ export function ServicesTab({
   if (formOpen) {
     return (
       <View style={styles.column}>
-        <HubBack title={editingId ? t('Edit service') : t('Add a service')} onBack={close} />
+        <ScreenHeader title={editingId ? t('Edit service') : t('Add a service')} onBack={close} />
         <HubCard style={styles.form}>
           <ScInput label={t('Service name')} value={form.name} onChangeText={(name) => change({ name })} />
           <ScTextarea

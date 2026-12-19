@@ -1,4 +1,5 @@
 import { repairQuotesOn, useGarageRepairQuoteCount, useRepairQuotesConfig } from '@repo/core/api/hooks/use-repair-quotes';
+import { go } from '@/lib/nav';
 import { getVendorReviews } from '@repo/core/api/reviews';
 import type { ApiVendorProfile } from '@repo/core/api/types';
 import { agreementBannerLine } from '@repo/core/agreements';
@@ -44,7 +45,6 @@ import { fill, useT, useTn } from '@repo/core/i18n';
 /** How many new-booking cards Home shows before "See all". */
 const CARDS_ON_HOME = 3;
 
-const go = (path: string) => router.push(path as Href);
 
 /** apps/vendors/app/home/page.tsx, in its order. */
 function HomeScreen() {

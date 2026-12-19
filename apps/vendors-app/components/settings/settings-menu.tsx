@@ -1,4 +1,5 @@
 import { getPushConfig } from '@repo/core/api/push';
+import { go } from '@/lib/nav';
 import type { ApiVendorClosure, ApiVendorProfile, ApiWorkingHours } from '@repo/core/api/types';
 import { DEFAULT_DOORSTEP_RADIUS_KM } from '@repo/core/doorstep';
 import { LANGUAGE_NAMES, LANGUAGE_OPTIONS, useLang, useT, useTn } from '@repo/core/i18n';
@@ -49,7 +50,6 @@ import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 import { getMyPhotos } from '@/lib/vendor-api';
 
 
-const go = (path: string) => router.push(path as Href);
 
 /** The local Tabler drawings take the same props as the package's. */
 const asIcon = (Icon: (props: IconProps) => React.ReactElement) => Icon;
