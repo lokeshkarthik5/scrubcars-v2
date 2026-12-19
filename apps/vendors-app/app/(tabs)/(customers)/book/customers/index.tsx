@@ -1,6 +1,6 @@
 import type { BookCustomerRow } from '@repo/core/api/garage-book';
 import { useBookCustomers } from '@repo/core/api/hooks/use-garage-book';
-import { carName, customerTag, plateText, type BookFilter } from '@repo/core/garage-book';
+import { carName, plateText, type BookFilter } from '@repo/core/garage-book';
 import { useDebounced } from '@repo/core/hooks/use-debounced';
 import { msg, useT, useTn } from '@repo/core/i18n';
 import { useState } from 'react';
@@ -14,12 +14,21 @@ import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
 import { garageScreen } from '@/components/app-shell';
-import { lastVisitLine } from '@/lib/customer-line';
+import { DeleteCustomerSheet } from '@/components/book/delete-customer';
+import { SwipeRow } from '@/components/book/swipe-row';
+import { useIsVendorAdmin } from '@/lib/auth';
+import { canDeleteCustomer } from '@/lib/customer-delete';
+import { customerRowTag, lastVisitLine } from '@/lib/customer-line';
+import { tick } from '@/lib/haptics';
 import { BookScreen } from '@/components/book/book-screen';
 import { FILTERS } from '@/components/book/day-list';
 import { AddButton, BookInput, Disc, Empty, Footnote, go, IconWell, Plate, RaisedButton, Seg, Tag } from '@/components/book/parts';
 
-/** Customers (B2; the web's app/book/customers/page.tsx): "+ Add" a customer, search, filters. Detlio customers never show a phone. */
+/**
+ * Customers (B2; the web's app/book/customers/page.tsx): "+ Add" a customer, search, filters.
+ * Detlio customers never show a phone. The owner deletes one of the garage's own customers
+ * by swiping the row left (or a long press), then confirming (P-11).
+ */
 function CustomersScreen() {
   const t = useT();
   const tn = useTn();
@@ -30,6 +39,9 @@ function CustomersScreen() {
   const search = useDebounced(q.trim(), 250);
   const list = useBookCustomers({ filter, q: search });
   const data = list.data;
+  const isOwner = useIsVendorAdmin();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   return (
     <BookScreen>
       <View style={styles.titleRow}>
@@ -81,7 +93,13 @@ function CustomersScreen() {
         ) : (
           <View>
             {data.customers.map((row) => (
-              <CustomerRow key={row.id} row={row} />
+              <CustomerRow
+                key={row.id}
+                row={row}
+                open={openId === row.id}
+                onOpenChange={(open) => setOpenId((current) => (open ? row.id : current === row.id ? null : current))}
+                onDelete={canDeleteCustomer(row, isOwner) ? () => setDeleting({ id: row.id, name: row.name }) : undefined}
+              />
             ))}
           </View>
         )
@@ -95,46 +113,79 @@ function CustomersScreen() {
           'Customers you bring in are yours, and Detlio never shows them to other garages. Detlio customers show without a phone number; tap Remind and Detlio sends it in the Detlio app.'
         )}
       </Footnote>
+      {isOwner && data && data.counts.own > 0 ? <Footnote>{t('Swipe left on your own customers to delete. You’ll be asked to confirm.')}</Footnote> : null}
+      <DeleteCustomerSheet target={deleting} onClose={() => setDeleting(null)} />
     </BookScreen>
   );
 }
 
-function CustomerRow({ row }: { row: BookCustomerRow }) {
+function CustomerRow({
+  row,
+  open,
+  onOpenChange,
+  onDelete,
+}: {
+  row: BookCustomerRow;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete?: () => void;
+}) {
   const t = useT();
   const styles = useStyles();
   const colors = useColors();
-  const tag = customerTag(row);
+  // Only words the tile doesn't already show (no "Via Detlio" beside the DETLIO tag).
+  const tag = customerRowTag(row);
   const car = row.cars[0];
   const plate = plateText(car?.plate);
   // When they last came, always (P-11), on India's day and clock.
   const visit = lastVisitLine(row.lastVisitAt);
   const sub = row.cars.length > 1 ? t('{count} cars', { count: row.cars.length }) : car ? car.model || carName(car) : '';
   return (
-    <Tap feel="row" accessibilityRole="link" onPress={() => go(`/book/customers/${encodeURIComponent(row.id)}`)} style={styles.row}>
-      <Disc name={row.name} />
-      <View style={styles.rowText}>
-        <View style={styles.rowName}>
-          <T variant="t3" weight={600} numberOfLines={1} style={styles.shrink}>
-            {row.name}
-          </T>
-          {row.viaDetlio ? <Tag detlio /> : null}
-        </View>
-        <View style={styles.rowSub}>
-          {plate ? <Plate plate={plate} /> : null}
-          <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1} style={styles.shrink}>
-            {sub}
-          </T>
-        </View>
-        {visit ? (
-          <T num size={12} lh={16} color={colors.textMuted} numberOfLines={1}>
-            {visit}
-          </T>
-        ) : null}
-      </View>
-      <T size={12} weight={600} align="right" color={tag.tone === 'due' ? '#F5A524' : tag.tone === 'owed' ? '#FF8A95' : colors.textMuted} style={styles.tag}>
-        {tag.text}
-      </T>
-    </Tap>
+    <SwipeRow open={open} onOpenChange={onOpenChange} onDelete={onDelete}>
+      {({ closeOrPress }) => (
+        <Tap
+          feel="row"
+          accessibilityRole="link"
+          accessibilityHint={onDelete ? t('Swipe left or hold to delete') : undefined}
+          onPress={() => closeOrPress(() => go(`/book/customers/${encodeURIComponent(row.id)}`))}
+          onLongPress={
+            onDelete
+              ? () => {
+                  tick();
+                  onDelete();
+                }
+              : undefined
+          }
+          style={styles.row}
+        >
+          <Disc name={row.name} />
+          <View style={styles.rowText}>
+            <View style={styles.rowName}>
+              <T variant="t3" weight={600} numberOfLines={1} style={styles.shrink}>
+                {row.name}
+              </T>
+              {row.viaDetlio ? <Tag detlio /> : null}
+            </View>
+            <View style={styles.rowSub}>
+              {plate ? <Plate plate={plate} /> : null}
+              <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1} style={styles.shrink}>
+                {sub}
+              </T>
+            </View>
+            {visit ? (
+              <T num size={12} lh={16} color={colors.textMuted} numberOfLines={1}>
+                {visit}
+              </T>
+            ) : null}
+          </View>
+          {tag ? (
+            <T size={12} weight={600} align="right" color={tag.tone === 'due' ? '#F5A524' : tag.tone === 'owed' ? '#FF8A95' : colors.textMuted} style={styles.tag}>
+              {tag.text}
+            </T>
+          ) : null}
+        </Tap>
+      )}
+    </SwipeRow>
   );
 }
 
