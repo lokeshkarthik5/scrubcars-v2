@@ -6,7 +6,7 @@ import { IconTicket } from '@repo/native-ui/icons';
 import { EmptyState, ErrorState, Skeleton } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
-import { KeyboardLift } from '@repo/native-ui/keyboard-lift';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { type Href, router } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,7 @@ export default function CouponsScreen() {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const keyboardScroll = useKeyboardScroll();
   const user = useAuth((s) => s.user);
   const coupons = useMyCoupons(!!user);
   const rememberOffer = usePendingCheckout((s) => s.rememberOffer);
@@ -53,7 +54,7 @@ export default function CouponsScreen() {
   return (
     <KeyboardLift style={[styles.page, { paddingTop: insets.top }]}>
       <PageHeader title={t('Coupons')} backTo="/profile" />
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView ref={keyboardScroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
         <CouponCodeBox />
         <View style={styles.section}>
           <T size={14} weight={600} lh={20}>

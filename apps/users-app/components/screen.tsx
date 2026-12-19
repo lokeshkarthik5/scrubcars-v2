@@ -2,7 +2,7 @@ import { TopGlow } from '@repo/native-ui/finish';
 import { SeenProvider, useReduceMotion, useSeenHost } from '@repo/native-ui/motion';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { createStyles } from '@repo/native-ui/theme';
-import { KeyboardLift } from '@repo/native-ui/keyboard-lift';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { useRef, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Animated, Platform, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,6 +42,7 @@ export function CustomerShell({
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const scroll = useKeyboardScroll(scrollRef);
   const clearance = useNavClearance();
   const reduce = useReduceMotion();
   // What comes into view plays its one-shot effects then (the finish's count-ups, roads).
@@ -62,7 +63,7 @@ export function CustomerShell({
       {onRefresh ? <PullCar scrollY={pull} refreshing={Boolean(refreshing)} top={insets.top} /> : null}
       <SeenProvider value={seen.value}>
       <ScrollView
-        ref={scrollRef}
+        ref={scroll}
         style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

@@ -22,7 +22,7 @@ import {
 import { ErrorState, HubCard, Skeleton, Spinner } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
-import { KeyboardLift } from '@repo/native-ui/keyboard-lift';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import * as ImagePicker from 'expo-image-picker';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -64,6 +64,7 @@ export default function NewRepairRequestScreen() {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const keyboardScroll = useKeyboardScroll();
   const user = useAuth((s) => s.user);
   const config = useRepairQuotesConfig();
   const vehicles = useUserStore((s) => s.vehicles);
@@ -268,7 +269,7 @@ export default function NewRepairRequestScreen() {
   return (
     <KeyboardLift style={[styles.page, { paddingTop: insets.top }]}>
       <PageHeader title={t('Repair quotes')} onBack={step === 2 ? () => setStep(1) : undefined} right={stepLabel} />
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView ref={keyboardScroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
         {step === 1 ? (
           <>
             <T size={15} color={colors.textSecondary}>
