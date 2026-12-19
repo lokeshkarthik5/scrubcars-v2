@@ -5,6 +5,7 @@ import { rewardsEnabled, useRewardsConfig, useRewardsSummary } from '@repo/core/
 import { useSlotAlerts } from '@repo/core/api/hooks/use-slot-alerts';
 import { getPushConfig } from '@repo/core/api/push';
 import { createAddress, createVehicle, deleteAddress, deleteVehicle, setDefaultAddress, setDefaultVehicle } from '@repo/core/api/users';
+import { withPincode } from '@repo/core/address-line';
 import { firstNameOf, initialOf } from '@repo/core/home-display';
 import { CUSTOMER_TAMIL, LANGUAGE_NAMES, LANGUAGE_OPTIONS, msg, useLang, useT, useTn } from '@repo/core/i18n';
 import { formatRupees } from '@repo/core/job-records';
@@ -221,7 +222,7 @@ export default function ProfileScreen() {
   }
 
   const shown = profile ?? user;
-  const areaLine = profile?.area ? [profile.area, profile.pincode].filter(Boolean).join(' – ') : null;
+  const areaLine = profile?.area ? withPincode(profile.area, profile.pincode, ' – ') : null;
   const phone = user.phone.length === 10 ? `+91 ${user.phone.slice(0, 5)} ${user.phone.slice(5)}` : `+91 ${user.phone}`;
 
   const pickAvatar = async () => {
@@ -287,7 +288,8 @@ export default function ProfileScreen() {
     try {
       const created = await createAddress({
         label: addressForm.label,
-        address: `${addressForm.address}, ${addressForm.pincode}`,
+        // The pincode once: a picked pin may have put it in the street already (B7).
+        address: withPincode(addressForm.address, addressForm.pincode),
         city: addressForm.city,
         lat: addressForm.pin?.lat,
         lng: addressForm.pin?.lng,
@@ -563,8 +565,9 @@ export default function ProfileScreen() {
                   <T size={15} lh={20} numberOfLines={1}>
                     {a.label}
                   </T>
-                  <T size={12} lh={16} color={colors.dim} numberOfLines={1}>
-                    {a.pincode ? `${a.address} · ${a.pincode}` : a.address}
+                  {/* "street, city" once, the pincode only if the line lacks it; two lines before it cuts off (B7). */}
+                  <T size={12} lh={16} color={colors.dim} numberOfLines={2}>
+                    {withPincode(a.address, a.pincode, ' · ')}
                   </T>
                 </View>
                 {a.isDefault ? (

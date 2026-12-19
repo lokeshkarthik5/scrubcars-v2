@@ -1,4 +1,5 @@
 import { jobSummary } from '../add-ons'
+import { addressWithCity } from '../address-line'
 import { formatDistance } from '@repo/core/map'
 import type {
   ApiAddress,
@@ -273,7 +274,8 @@ export function mapAddress(address: ApiAddress): Address {
   return {
     id: address.id,
     label: address.label,
-    address: `${address.address}, ${address.city}`,
+    // The city once, even when the street already ends with it (B7).
+    address: addressWithCity(address.address, address.city),
     pincode: address.address.match(/\d{6}/)?.[0] ?? '',
     street: address.address,
     city: address.city,
