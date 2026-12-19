@@ -1,5 +1,5 @@
 import { Fragment, type ComponentRef, type ComponentType, type ReactNode, type RefObject } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
@@ -8,6 +8,7 @@ import { createStyles } from '@repo/native-ui/theme';
 import { useNavClearance } from './bottom-nav';
 import { CompanySwitcher } from './company-switcher';
 import { TopGlow } from '@repo/native-ui/finish';
+import { KeyboardLift } from '@repo/native-ui/keyboard-lift';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { SupportSessionBanner, useSupportSession } from './support-session-banner';
 
@@ -79,13 +80,9 @@ export function AppShell({
   return (
     // The inset is outside the scroll, so content never runs under the status bar.
     // Android draws edge to edge, so its window no longer shrinks for the keyboard: every page
-    // takes the keyboard's height off itself there, and the scroll keeps the focused box in view
-    // (where a phone still shrinks the window, the view already clears the keyboard and this is 0).
-    // On iOS only a docked footer (Save) needs it (B13); the scroll handles the rest.
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'android' ? 'height' : footer ? 'padding' : undefined}
-      style={[styles.page, { paddingTop: insets.top }]}
-    >
+    // gives up the keyboard's height there (KeyboardLift), and the scroll keeps the focused box
+    // in view. On iOS only a docked footer (Save) needs it (B13); the scroll handles the rest.
+    <KeyboardLift ios={footer ? 'padding' : undefined} style={[styles.page, { paddingTop: insets.top }]}>
       {/* The customer app's faint red light at the top, behind everything (dark theme). */}
       <TopGlow />
       <ScrollView
@@ -117,7 +114,7 @@ export function AppShell({
       {footer ? (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>{footer}</View>
       ) : null}
-    </KeyboardAvoidingView>
+    </KeyboardLift>
   );
 }
 
