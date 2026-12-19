@@ -119,6 +119,9 @@ test.describe('Partner 1.0.1: the service form and a walk-in @p0', () => {
   })
 
   test('a new walk-in always has the name box, until an existing customer is chosen', async ({ browser }) => {
+    // The portal's Garage Book pages are built off in E2E (NEXT_PUBLIC_GARAGE_BOOK unset, see .env.e2e),
+    // so /book/new sends you Home; this runs only in a build with them on.
+    test.skip(process.env.NEXT_PUBLIC_GARAGE_BOOK !== 'on', 'Garage Book pages are off in this build')
     const s = stamp()
     const phone = freshPhone()
     const known = `Regular Ravi ${s}`
