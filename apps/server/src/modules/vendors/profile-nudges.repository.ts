@@ -43,7 +43,9 @@ export const profileNudgesRepository = {
   /**
    * Garages that may get a nudge now: active, not in the Bin or purged, not
    * nudged in the last 7 days, the owner reachable, and no booking waiting
-   * for an answer. Never nudged first, then the longest ago.
+   * for an answer. The longest since a run read their checklist first (never
+   * read first), so complete garages, which are never sent to, go to the back
+   * and can't fill every batch.
    */
   async candidates(cutoff: Date, channels: NudgeChannels, limit: number): Promise<NudgeCandidate[]> {
     const rows = await db.execute<{ vendor_id: string; owner_id: string }>(sql`
@@ -56,7 +58,7 @@ export const profileNudgesRepository = {
          AND (v.profile_nudge_sent_at IS NULL OR v.profile_nudge_sent_at <= ${cutoff.toISOString()}::timestamptz)
          AND ${ownerHasDevice(channels)}
          AND ${NO_PENDING_BOOKING}
-       ORDER BY v.profile_nudge_sent_at ASC NULLS FIRST, v.id
+       ORDER BY v.profile_nudge_checked_at ASC NULLS FIRST, v.id
        LIMIT ${limit}
     `)
     return Array.from(rows, (row) => ({ vendorId: row.vendor_id, ownerId: row.owner_id }))
@@ -70,12 +72,20 @@ export const profileNudgesRepository = {
   async claim(vendorId: string, now: Date, cutoff: Date): Promise<boolean> {
     const rows = await db.execute<{ id: string }>(sql`
       UPDATE vendors v
-         SET profile_nudge_sent_at = ${now.toISOString()}::timestamptz
+         SET profile_nudge_sent_at = ${now.toISOString()}::timestamptz,
+             profile_nudge_checked_at = ${now.toISOString()}::timestamptz
        WHERE v.id = ${vendorId}
          AND (v.profile_nudge_sent_at IS NULL OR v.profile_nudge_sent_at <= ${cutoff.toISOString()}::timestamptz)
          AND ${NO_PENDING_BOOKING}
       RETURNING v.id
     `)
     return Array.from(rows).length > 0
+  },
+
+  /** A run read this garage's checklist and sent nothing (complete, or refused): to the back of the queue. */
+  async markChecked(vendorId: string, now: Date): Promise<void> {
+    await db.execute(sql`
+      UPDATE vendors SET profile_nudge_checked_at = ${now.toISOString()}::timestamptz WHERE id = ${vendorId}
+    `)
   },
 }

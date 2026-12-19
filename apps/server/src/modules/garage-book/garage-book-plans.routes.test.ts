@@ -45,6 +45,7 @@ const NOW = new Date()
 const MONTH_END = new Date(NOW.getTime() + 5 * 86_400_000)
 
 let balance = 0
+let openJobs = false
 let livePlans: unknown[] = []
 let soldAlready = false
 let deleted: string[] = []
@@ -90,6 +91,7 @@ beforeAll(() => {
     id === CUSTOMER ? { id, vendorId: GARAGE, name: 'Suresh Kumar', phone: '9840012345', note: null, createdAt: NOW, deletedAt: null } : null
   )
   patch(book, 'balance', async () => balance)
+  patch(book, 'hasOpenJobs', async () => openJobs)
   patch(book, 'softDeleteCustomer', async (_tx: unknown, _v: string, id: string) => {
     deleted.push(id)
     return true
@@ -110,6 +112,7 @@ beforeAll(() => {
 beforeEach(() => {
   envValues.garageBook = true
   balance = 0
+  openJobs = false
   livePlans = []
   soldAlready = false
   deleted = []
@@ -158,10 +161,14 @@ describe('DELETE /customers/:id (P-11)', () => {
     expect((await call('DELETE', `/customers/own:${DETLIO_USER}`, 'owner')).status).toBe(404)
   })
 
-  test('refused while they owe money or have a plan running', async () => {
+  test('refused while they owe money, have a job open or a plan running', async () => {
     balance = 50_000
     expect((await call('DELETE', `/customers/own:${CUSTOMER}`, 'owner')).body.code).toBe('CUSTOMER_OWES')
     balance = 0
+    openJobs = true
+    const open = await call('DELETE', `/customers/own:${CUSTOMER}`, 'owner')
+    expect([open.status, open.body.code]).toEqual([409, 'CUSTOMER_HAS_OPEN_JOBS'])
+    openJobs = false
     livePlans = [saleRow]
     expect((await call('DELETE', `/customers/own:${CUSTOMER}`, 'owner')).body.code).toBe('CUSTOMER_HAS_PLAN')
     expect(deleted).toEqual([])

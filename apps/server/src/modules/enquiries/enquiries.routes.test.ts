@@ -1010,6 +1010,22 @@ describe('Book it', () => {
     expect(pushes[0]!.body).not.toContain('Karthik')
   })
 
+  test('linked to a customer since deleted (P-11): booked from the enquiry’s own details', async () => {
+    const DELETED = 'e2e00000-0000-4000-8000-000000008596'
+    const book = garageBookRepository as unknown as Patchable
+    patch(book, 'ownCustomer', async (_v: string, id: string) => (id === CUSTOMER ? { id: CUSTOMER } : null))
+
+    const gone = (await add({ phone: '9840011224', car: 'Creta' })).body.data.enquiry.id
+    enquiries.find((e) => e.id === gone)!.garageCustomerId = DELETED
+    expect((await call('POST', `/${gone}/book`, 'owner', bookBody())).status).toBe(201)
+    expect(written.at(-1)!.input.customer).toEqual({ name: 'Karthik R', phone: '9840011224', model: 'Creta' })
+
+    const kept = (await add({ phone: '9840011225' })).body.data.enquiry.id
+    enquiries.find((e) => e.id === kept)!.garageCustomerId = CUSTOMER
+    expect((await call('POST', `/${kept}/book`, 'owner', bookBody())).status).toBe(201)
+    expect(written.at(-1)!.input.customer).toEqual({ id: CUSTOMER })
+  })
+
   test('a resend answers with the job already made', async () => {
     const id = (await add()).body.data.enquiry.id
     const body = bookBody()

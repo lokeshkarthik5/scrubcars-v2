@@ -296,9 +296,11 @@ export function updateBookCustomer(
 /**
  * P-11: deletes one of the garage's own customers (owner only). Soft: they
  * leave the list and search, their number can be added again, and their old
- * jobs, bills and reminders keep their name. Refused: 400 DETLIO_CUSTOMER
- * (a customer from Detlio bookings), 409 CUSTOMER_OWES (money still owed),
- * 409 CUSTOMER_HAS_PLAN (a monthly plan running).
+ * jobs, bills and reminders keep their name. Refused (DELETE_CUSTOMER_REFUSALS
+ * in ../garage-book): 400 DETLIO_CUSTOMER (a customer from Detlio bookings),
+ * 409 CUSTOMER_OWES (money still owed), 409 CUSTOMER_HAS_OPEN_JOBS (a job
+ * booked or in progress: finish or cancel it first), 409 CUSTOMER_HAS_PLAN
+ * (a monthly plan running).
  */
 export function deleteBookCustomer(id: string): Promise<{ deleted: true; id: string }> {
   return apiClient(`${BASE}/customers/${encodeURIComponent(id)}`, { method: 'DELETE' })

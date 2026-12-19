@@ -209,6 +209,21 @@ export const plansService = {
     await repo.insertRedemption(tx, sub.id, job.id)
   },
 
+  /**
+   * A plan job moved to another time, in the caller's transaction (after its
+   * job and customer locks): the sale's row is locked, and the new time must
+   * still be in the plan's month (409 PLAN_ENDED / PLAN_NOT_STARTED). The
+   * job's own wash is not counted against it.
+   */
+  async moveInTx(tx: Tx, vendorId: string, subscriptionId: string, scheduledAt: Date) {
+    const sub = await repo.subscription(vendorId, subscriptionId, tx, true)
+    if (!sub) notFound('Plan')
+    const refusal = redeemRefusal(sub, Math.max(0, sub.used - 1), scheduledAt)
+    if (refusal) {
+      throw new AppError(409, REDEEM_REFUSAL_WORDS[refusal], REDEEM_REFUSAL_CODES[refusal])
+    }
+  },
+
   /** Gives a job's plan wash back (the job was cancelled). A no-op for a job with none. */
   async releaseInTx(tx: Tx, jobId: string) {
     await repo.releaseForJob(tx, jobId)

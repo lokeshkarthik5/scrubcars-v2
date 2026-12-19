@@ -317,7 +317,7 @@ export const garageBookRepository = {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`garage-push:${vendorId}:${userId}`})::bigint)`)
   },
 
-  async ownCustomer(vendorId: string, customerId: string, executor: Tx | typeof db = db) {
+  async ownCustomer(vendorId: string, customerId: string, executor: Tx | typeof db = db, options: { withDeleted?: boolean } = {}) {
     const [row] = await executor
       .select()
       .from(garageCustomers)
@@ -325,11 +325,24 @@ export const garageBookRepository = {
         and(
           eq(garageCustomers.vendorId, vendorId),
           eq(garageCustomers.id, customerId),
-          sql`${garageCustomers.deletedAt} is null`
+          // Money owed still lists a deleted customer's old debt (P-11), so Mark paid can settle it.
+          options.withDeleted ? sql`true` : sql`${garageCustomers.deletedAt} is null`
         )
       )
       .limit(1)
     return row ?? null
+  },
+
+  /** Whether the customer has a job still booked or in progress (P-11: not deleted then). */
+  async hasOpenJobs(tx: Tx, vendorId: string, customerId: string) {
+    const rows = await tx.execute<{ open: boolean }>(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM garage_jobs
+         WHERE vendor_id = ${vendorId} AND garage_customer_id = ${customerId}
+           AND status IN ('booked', 'in_progress')
+      ) AS open
+    `)
+    return Array.from(rows)[0]?.open === true
   },
 
   async ownCustomerByPhone(tx: Tx, vendorId: string, phone: string) {
