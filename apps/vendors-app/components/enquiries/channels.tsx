@@ -1,3 +1,4 @@
+import { LabelIcon } from '@/components/label-icon';
 import { ApiError } from '@repo/core/api/client';
 import type { EnquiryDetail, EnquiryMessage } from '@repo/core/api/enquiries';
 import type { EnquiryChannels } from '@repo/core/api/enquiry-channels';
@@ -220,7 +221,7 @@ export function ChannelLine({
           label={reply.isPending ? t('Sending…') : t('Try again')}
           height={44}
           radius={12}
-          icon={<IconRefresh size={15} color="#D4D4DA" />}
+          icon={<LabelIcon icon={IconRefresh} size={15} />}
           disabled={reply.isPending}
           onPress={() =>
             reply.mutate(
@@ -300,7 +301,7 @@ export function ReplyBox({ detail }: { detail: EnquiryDetail }) {
     const reconnectWords = reconnect ? channelErrorWords(reason, channel) : null;
     return (
       <Recessed radius={18} innerStyle={styles.closed} testID="reply-closed">
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {reconnect ? (reconnectWords ? t(reconnectWords) : '') : t(windowClosedWords(channel))}
         </T>
         <T size={15} color="#5C5C66" style={styles.closedHint}>

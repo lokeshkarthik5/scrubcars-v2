@@ -6,7 +6,8 @@ import { Image, View } from 'react-native';
 
 import { HubTag } from '@/components/hub/parts';
 import { IconChevronRight, IconPlus } from '@repo/native-ui/icons';
-import { HubCard, PressRow } from '@repo/native-ui/primitives';
+import { HubCard } from '@repo/native-ui/primitives';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { mediaSlots } from '@/lib/service-media-rules';
@@ -51,7 +52,7 @@ export function CatalogueCard({
   const thumbs = thumbnailsOf(item.media ?? []);
   const note = inspectionNoteUnderPrice(item);
   return (
-    <PressRow accessibilityLabel={t('Edit {name}', { name: item.name })} onPress={onOpen}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Edit {name}', { name: item.name })} onPress={onOpen}>
       <HubCard style={styles.card}>
         <View style={styles.top}>
           <View style={styles.thumbs}>
@@ -94,7 +95,7 @@ export function CatalogueCard({
           </View>
         </View>
       </HubCard>
-    </PressRow>
+    </Tap>
   );
 }
 

@@ -215,3 +215,7 @@ export const IconSun = icon([["path", {"d": "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"
 export const IconStack2 = icon([["path", {"d": "M12 4l-8 4l8 4l8 -4l-8 -4"}], ["path", {"d": "M4 12l8 4l8 -4"}], ["path", {"d": "M4 16l8 4l8 -4"}]]);
 export const IconTruck = icon([["path", {"d": "M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}], ["path", {"d": "M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}], ["path", {"d": "M5 17h-2v-11a1 1 0 0 1 1 -1h9v12m-4 0h6m4 0h2v-6h-8m0 -5h5l3 5"}]]);
 export const IconMessage = icon([["path", {"d": "M8 9h8"}], ["path", {"d": "M8 13h6"}], ["path", {"d": "M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12"}]]);
+// Garage app 1.0.1: Settings' certificate and luxury rows, moved here from the app's own
+// settings-icons.tsx so every row draws at the same line (P-04).
+export const IconFileCertificate = icon([["path", {"d": "M14 3v4a1 1 0 0 0 1 1h4"}], ["path", {"d": "M5 8v-3a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5"}], ["path", {"d": "M3 14a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"}], ["path", {"d": "M4.5 17l-1.5 5l3 -1.5l3 1.5l-1.5 -5"}]]);
+export const IconSteeringWheel = icon([["path", {"d": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"}], ["path", {"d": "M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}], ["path", {"d": "M12 14l0 7"}], ["path", {"d": "M10 12l-6.75 -2"}], ["path", {"d": "M14 12l6.75 -2"}]]);

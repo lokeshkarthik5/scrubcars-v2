@@ -41,7 +41,8 @@ export interface BillSnapshot {
   totalPaise: number
   paid: boolean
   /** How it was paid, or how it will be: upi, cash, online (through Detlio) or later. */
-  method: 'upi' | 'cash' | 'online' | 'later' | null
+  // 'plan' (0091): paid with a monthly plan's wash.
+  method: 'upi' | 'cash' | 'online' | 'later' | 'plan' | null
   nextWashDue: string | null
 }
 

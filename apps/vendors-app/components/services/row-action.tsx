@@ -1,7 +1,6 @@
-import { Pressable } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { createStyles } from '@repo/native-ui/theme';
-import { PRESSED_SCALE } from '@repo/native-ui/tokens';
 
 import { T } from '@repo/native-ui/text';
 
@@ -21,16 +20,17 @@ export function RowAction({
 }) {
   const styles = useStyles();
   return (
-    <Pressable
+    <Tap
+      feel="card"
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.action, disabled && { opacity: 0.5 }, pressed && { transform: [{ scale: PRESSED_SCALE }] }]}
+      style={({ pressed }) => [styles.action, disabled && { opacity: 0.5 }]}
     >
       <T size={14} weight={500}>
         {children}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 

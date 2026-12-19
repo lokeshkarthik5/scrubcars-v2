@@ -17,18 +17,23 @@ import { msg, useT, useTn } from '@repo/core/i18n';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { Edge, RedButton, RedLight } from '@repo/native-ui/finish';
+import { tick } from '@/lib/haptics';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
 
 import { garageScreen } from '@/components/app-shell';
 import { BookScreen } from '@/components/book/book-screen';
-import { BackHeader, BookInput, Disc, Footnote, PickTile, Plate, Seg, Switch } from '@/components/book/parts';
+import { BookInput, Disc, Footnote, PickTile, Plate, Seg, Switch } from '@/components/book/parts';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { saveWalkIn, useWalkInQueue } from '@/lib/book-offline';
+import { planError, planForJob } from '@/lib/plans-view';
+import { walkInBlocker, walkInPricePaise, walkInPriceTyping } from '@/lib/walk-in-form';
 
 const WHEN = [
   { value: 'now', label: msg('Now') },
@@ -68,6 +73,8 @@ function NewWalkInScreen() {
   const [payment, setPayment] = useState<JobPayment>('upi');
   const [remind, setRemind] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Pay with a wash of the customer's monthly plan (0091, P-12), when they have one running.
+  const [planWash, setPlanWash] = useState(false);
 
   const services = useBookServices();
   const reminders = useBookReminders();
@@ -94,13 +101,36 @@ function NewWalkInScreen() {
   }, [linked.data]);
 
   const match = chosen ?? (cleared ? null : linkedRow);
+  // A plan wash is one customer's (review fix): another customer, or none, starts with it off.
+  // Set while rendering, so the next customer's plan is never shown switched on for a frame.
+  const matchId = match?.id ?? null;
+  const [planWashFor, setPlanWashFor] = useState(matchId);
+  if (planWashFor !== matchId) {
+    setPlanWashFor(matchId);
+    setPlanWash(false);
+  }
+  // The chosen own customer's page, for their monthly plans (the linked one is the same read).
+  const chosenPage = useBookCustomer(match && match.id.startsWith('own:') ? match.id : null);
+  // A wash from their plan pays for this job if the job falls in the plan's month (the API's rule).
+  const jobAt = walkInTime(when, new Date(), when === 'pick' && time ? time.toISOString() : null).scheduledAt;
+  const plan = match ? planForJob(chosenPage.data?.plans, jobAt) : null;
+  const onPlan = planWash && plan !== null;
   const suggestion = !match ? matches.data?.customers[0] : undefined;
   const lines = (services.data ?? []).filter((service) => picked.includes(service.id));
-  const otherPaise = other && other.label.trim() && Number(other.rupees) > 0 ? Math.round(Number(other.rupees) * 100) : null;
+  // "1,500" and "1 500" are prices too (B13): commas and spaces go before it is read.
+  const otherPaise = other && other.label.trim() ? walkInPricePaise(other.rupees) : null;
   const count = lines.length + (otherPaise ? 1 : 0);
-  const totalPaise = lines.reduce((sum, line) => sum + line.pricePaise, 0) + (otherPaise ?? 0);
+  // A plan wash is ₹0: the customer paid for it with the plan.
+  const totalPaise = onPlan ? 0 : lines.reduce((sum, line) => sum + line.pricePaise, 0) + (otherPaise ?? 0);
   const looksLikePhone = /^[+\d\s-]{10,}$/.test(typed.trim());
-  const ready = count > 0 && (match !== null || typed.trim().length > 0 || name.trim().length > 0) && (when !== 'pick' || time !== null);
+  // Why Save is greyed, shown above it (B13); null when it can be pressed.
+  const blocker = walkInBlocker({
+    picked: lines.length,
+    other,
+    hasCustomer: match !== null || typed.trim().length > 0 || name.trim().length > 0,
+    needsTime: when === 'pick' && time === null,
+  });
+  const ready = blocker === null && count > 0;
 
   const save = async () => {
     const timing = walkInTime(when, new Date(), when === 'pick' && time ? time.toISOString() : null);
@@ -121,6 +151,8 @@ function NewWalkInScreen() {
       status: timing.status,
       payment,
       remindInDays: remind ? interval : null,
+      // The server makes it a plan wash: payment 'plan', its lines at ₹0.
+      ...(onPlan && plan ? { planSubscriptionId: plan.id } : {}),
     };
     // How Today shows it while it waits for a signal.
     const preview: OwnJob = {
@@ -134,9 +166,10 @@ function NewWalkInScreen() {
       doneAt: null,
       car: null,
       lines: [...lines.map((line) => ({ serviceId: line.id, label: line.name, qty: 1 })), ...(otherPaise ? [{ serviceId: null, label: other!.label.trim(), qty: 1 }] : [])],
-      payment,
+      payment: onPlan ? 'plan' : payment,
       remindInDays: remind ? interval : null,
       visitNumber: 0,
+      ...(onPlan && plan ? { plan: { subscriptionId: plan.id, name: plan.name } } : {}),
     };
     setSaving(true);
     try {
@@ -144,7 +177,7 @@ function NewWalkInScreen() {
       if (queued) toast.info(t('No signal. Saved on this phone; it sends when you are back online.'));
       router.replace(`/home?added=${encodeURIComponent(queued ? job.clientId : job.id)}` as Href);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("Couldn't save the job. Try again."));
+      toast.error(planError(error, t("Couldn't save the job. Try again.")));
     } finally {
       setSaving(false);
     }
@@ -155,26 +188,36 @@ function NewWalkInScreen() {
       gap={18}
       hasNav={false}
       footer={
-        <View style={styles.bar}>
-          <View style={styles.flex}>
-            <T variant="over" color={colors.textMuted}>
-              {isOwner
-                ? t('Total · {services}', { services: tn(count, '{count} service', '{count} services') })
-                : tn(count, '{count} service', '{count} services')}
+        <View style={styles.footer}>
+          {blocker && !saving ? (
+            <T size={12} lh={16} color={colors.textSecondary} accessibilityLiveRegion="polite" testID="walk-in-blocker">
+              {t(blocker)}
             </T>
-            {isOwner ? (
-              <T num size={22} weight={600}>
-                {rupees(totalPaise) ?? '₹0'}
+          ) : null}
+          <View style={styles.bar}>
+            <View style={styles.flex}>
+              <T variant="over" color={colors.textMuted}>
+                {isOwner
+                  ? t('Total · {services}', { services: tn(count, '{count} service', '{count} services') })
+                  : tn(count, '{count} service', '{count} services')}
               </T>
-            ) : null}
+              {isOwner ? (
+                <T num size={22} weight={600}>
+                  {rupees(totalPaise) ?? '₹0'}
+                </T>
+              ) : null}
+            </View>
+            <RedButton onPress={() => {
+              tick();
+              void save();
+            }} disabled={!ready || saving} height={52} radius={18} style={styles.save}>
+              {saving ? t('Saving…') : t('Save job')}
+            </RedButton>
           </View>
-          <RedButton onPress={() => void save()} disabled={!ready || saving} height={52} radius={18} style={styles.save}>
-            {saving ? t('Saving…') : t('Save job')}
-          </RedButton>
         </View>
       }
     >
-      <BackHeader
+      <ScreenHeader
         title={t('New walk-in job')}
         close
         right={
@@ -190,7 +233,7 @@ function NewWalkInScreen() {
       />
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Number plate or phone')}
         </T>
         <BookInput
@@ -216,18 +259,31 @@ function NewWalkInScreen() {
               setCleared(true);
             }}
           />
-        ) : suggestion ? (
-          <CustomerMatch row={suggestion} chosen={false} onPress={() => setChosen(suggestion)} />
-        ) : typed.trim().length >= 3 ? (
-          <View style={styles.pair}>
-            <BookInput value={name} onChangeText={setName} placeholder={t("Customer's name")} accessibilityLabel={t("Customer's name")} style={styles.flex} />
-            <BookInput value={car} onChangeText={setCar} placeholder={t('Car (Hyundai Creta)')} accessibilityLabel={t('Car')} style={styles.flex} />
-          </View>
-        ) : null}
+        ) : (
+          <>
+            {suggestion ? <CustomerMatch row={suggestion} chosen={false} onPress={() => setChosen(suggestion)} /> : null}
+            {/* Always there until a saved customer is chosen (1.0.1 P-03): a walk-in's name is optional. */}
+            <View style={styles.pair}>
+              <BookInput
+                value={name}
+                onChangeText={setName}
+                // Short, so it fits half the row (P-03); the field's name says whose.
+                placeholder={t('Name (optional)')}
+                accessibilityLabel={t("Customer's name")}
+                autoCapitalize="words"
+                style={styles.flex}
+              />
+              <BookInput value={car} onChangeText={setCar} placeholder={t('Car (Hyundai Creta)')} accessibilityLabel={t('Car')} style={styles.flex} />
+            </View>
+            <T size={12} lh={16} color={colors.textSecondary}>
+              {t('Shown in Customers, on the bill and in WhatsApp reminders.')}
+            </T>
+          </>
+        )}
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Services, from your price list')}
         </T>
         <View style={styles.grid}>
@@ -247,7 +303,7 @@ function NewWalkInScreen() {
             <BookInput value={other.label} onChangeText={(label) => setOther({ ...other, label })} placeholder={t('Headlight polish')} accessibilityLabel={t('The job')} style={styles.flex} />
             <BookInput
               value={other.rupees}
-              onChangeText={(text) => setOther({ ...other, rupees: text.replace(/[^\d.]/g, '') })}
+              onChangeText={(text) => setOther({ ...other, rupees: walkInPriceTyping(text) })}
               placeholder={t('₹ price')}
               keyboardType="numeric"
               accessibilityLabel={t('Price in rupees')}
@@ -258,7 +314,7 @@ function NewWalkInScreen() {
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('When')}
         </T>
         <Seg<WhenChoice>
@@ -271,11 +327,11 @@ function NewWalkInScreen() {
           }}
         />
         {when === 'pick' ? (
-          <Pressable accessibilityRole="button" onPress={() => setShowPicker(true)}>
+          <Tap feel="card" accessibilityRole="button" onPress={() => setShowPicker(true)}>
             <T variant="t3" color={colors.textSecondary}>
               {time ? time.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : t('Tap to pick a time')}
             </T>
-          </Pressable>
+          </Tap>
         ) : null}
         {showPicker ? (
           <DateTimePicker
@@ -291,10 +347,34 @@ function NewWalkInScreen() {
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Payment')}
         </T>
-        <Seg<JobPayment> label={msg('Payment')} value={payment} options={PAYMENTS} onChange={setPayment} />
+        {plan ? (
+          <Edge radius={18} innerStyle={styles.remind}>
+            <View style={styles.flex}>
+              <T variant="t3" weight={600}>
+                {t('Use a wash from {plan} ({count} left)', { plan: plan.name, count: plan.visitsLeft })}
+              </T>
+              <T size={12} color={colors.textSecondary}>
+                {onPlan ? t('This job is ₹0, paid by the plan.') : t('The job is then ₹0, paid by the plan.')}
+              </T>
+            </View>
+            <Switch checked={onPlan} onChange={setPlanWash} label={t('Use a plan wash')} />
+          </Edge>
+        ) : null}
+        {onPlan ? (
+          <Edge radius={18} innerStyle={styles.planPaid} accessibilityLabel={t('Payment: plan')}>
+            <T variant="t3" weight={600}>
+              {t('Plan')}
+            </T>
+            <T size={13} color={colors.textSecondary} numberOfLines={1} style={styles.flex}>
+              {plan?.name}
+            </T>
+          </Edge>
+        ) : (
+          <Seg<JobPayment> label={msg('Payment')} value={payment} options={PAYMENTS} onChange={setPayment} />
+        )}
       </View>
 
       <Edge radius={18} innerStyle={styles.remind}>
@@ -325,7 +405,7 @@ function CustomerMatch({ row, chosen, onPress }: { row: BookCustomerRow; chosen:
   const colors = useColors();
   const firstCar = row.cars[0];
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: chosen }} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: chosen }} onPress={onPress}>
       <Edge radius={18} innerStyle={styles.match}>
         <Disc name={row.name} size={36} />
         <View style={styles.flex}>
@@ -338,7 +418,7 @@ function CustomerMatch({ row, chosen, onPress }: { row: BookCustomerRow; chosen:
         </View>
         <RedLight state={chosen ? 'on' : 'dim'} width={18} />
       </Edge>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -366,6 +446,7 @@ const useStyles = createStyles(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   match: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
   remind: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  planPaid: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
   noSignal: {
     height: 26,
     flexDirection: 'row',
@@ -377,6 +458,7 @@ const useStyles = createStyles(() => ({
     borderColor: 'rgba(255,255,255,0.16)',
   },
   amberDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#F5A524' },
+  footer: { gap: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   save: { paddingHorizontal: 28 },
 }));

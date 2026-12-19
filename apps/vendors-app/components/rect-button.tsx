@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { type StyleProp, type ViewStyle } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { createStyles, useColors } from '@repo/native-ui/theme';
-import { PRESSED_SCALE } from '@repo/native-ui/tokens';
 
 import { T } from '@repo/native-ui/text';
 
@@ -35,20 +35,20 @@ export function RectButton({
   const styles = useStyles();
   const primary = tone === 'primary';
   return (
-    <Pressable
+    <Tap
+      feel="button"
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         small ? styles.small : styles.normal,
         fullWidth ? styles.full : null,
         primary ? styles.primary : styles.secondary,
         // disabled:opacity-40 on primary; the secondary dims with the text.
         disabled && { opacity: primary ? 0.4 : 0.5 },
-        pressed && !disabled && { transform: [{ scale: PRESSED_SCALE }] },
         style,
       ]}
     >
@@ -59,7 +59,7 @@ export function RectButton({
       ) : (
         children
       )}
-    </Pressable>
+    </Tap>
   );
 }
 

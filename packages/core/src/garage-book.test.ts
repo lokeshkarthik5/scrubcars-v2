@@ -8,6 +8,7 @@ import {
   newClientId,
   ordinal,
   ownJobStatus,
+  payWord,
   recentMonths,
   reminderReason,
   rupees,
@@ -128,5 +129,12 @@ describe('stages 2 and 3 (0074)', () => {
     const { jobRef } = await import('./api/garage-book')
     expect(jobRef({ source: 'own', id: 'a' })).toBe('own:a')
     expect(jobRef({ source: 'detlio', id: 'b' })).toBe('detlio:b')
+  })
+})
+
+describe('a job paid with a monthly plan (0091)', () => {
+  test('its payment reads "Plan", and a done one owes nothing', () => {
+    expect(payWord('plan')).toBe('Plan')
+    expect(ownJobStatus({ status: 'done', payment: 'plan', totalPaise: 0 })).toEqual({ text: 'Done · Plan', tone: 'done' })
   })
 })

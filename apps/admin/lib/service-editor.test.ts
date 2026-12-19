@@ -330,6 +330,20 @@ describe('on inspection: optional fee and approx price (0073)', () => {
   })
 })
 
+describe('on inspection: the approx price range (0090)', () => {
+  test('opens with its Up to, and sends it only with a From', () => {
+    const ranged = toServiceRow(
+      stored({ pricingType: 'on_inspection', price: '0.00', priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: '1500.00', approxPriceMax: '4000.00' })
+    )
+    expect(ranged).toMatchObject({ approxPrice: '1500', approxPriceMax: '4000' })
+    expect(toServicePayload(ranged)).toMatchObject({ approxPrice: 1500, approxPriceMax: 4000 })
+    // Emptying Up to clears it; with no From there is no top.
+    expect(toServicePayload({ ...ranged, approxPriceMax: '' })).toMatchObject({ approxPriceMax: null })
+    expect(toServicePayload({ ...ranged, approxPrice: '' })).toMatchObject({ approxPrice: null, approxPriceMax: null })
+    expect('approxPriceMax' in toServicePayload({ ...ranged, pricingType: 'flat', price: '450' })).toBe(false)
+  })
+})
+
 describe('hide, and Undo', () => {
   const a = row({ id: 'a', key: 'a' })
   const b = row({ id: 'b', key: 'b' })

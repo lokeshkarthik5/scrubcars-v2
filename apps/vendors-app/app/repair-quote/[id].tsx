@@ -10,12 +10,14 @@ import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AnswerDeadline } from '@/components/answer-deadline';
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { carLine } from '@/components/repair-quote-card';
-import { ScSwitch, TopBar } from '@/components/rows';
+import { ScSwitch } from '@/components/rows';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { errorText } from '@/lib/error-text';
 import { quoteProblem, rupees } from '@/lib/repair-quote-view';
 
@@ -68,7 +70,7 @@ function RepairQuoteAnswerScreen() {
 
   return (
     <AppShell hasNav={false} gap={16}>
-      <TopBar title={t('Your quote')} onBack={back} />
+      <ScreenHeader title={t('Your quote')} parent="/requests" />
       {list.isLoading ? (
         <SkeletonList count={2} height={200} />
       ) : list.isError && !list.data ? (
@@ -103,7 +105,8 @@ function RepairQuoteAnswerScreen() {
             </T>
             <View accessibilityRole="radiogroup" accessibilityLabel={t('Days needed')} style={styles.days}>
               {[1, 2, 3, 4].map((value) => (
-                <Pressable
+                <Tap
+                  feel="card"
                   key={value}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: days === value }}
@@ -113,7 +116,7 @@ function RepairQuoteAnswerScreen() {
                   <T num size={14} weight={500} color={days === value ? colors.chosenText : colors.textPrimary}>
                     {value === 4 ? '4+' : String(value)}
                   </T>
-                </Pressable>
+                </Tap>
               ))}
             </View>
             {days === 4 ? <ScInput label={t('How many days?')} keyboardType="number-pad" numeric value={moreDays} onChangeText={setMoreDays} /> : null}

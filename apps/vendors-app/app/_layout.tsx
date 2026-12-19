@@ -188,7 +188,8 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ThemeProvider storage={devicePrefs}>
+      {/* The customer app's finish (1.0.1: the garage app matches it), and Android's text set tight. */}
+      <ThemeProvider storage={devicePrefs} finish tightText>
         <AppLang>{unlocked ? <ThemedRoot /> : <AppLockGate onOpen={opened} />}</AppLang>
       </ThemeProvider>
     </SafeAreaProvider>

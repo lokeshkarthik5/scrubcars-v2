@@ -30,10 +30,11 @@ export function formatBookingAmount(amount: number): string {
 
 /** What pricing reads: a service's fields, or an add-on's (0068). */
 export type PricedFields = Pick<Service, 'pricingType' | 'price' | 'priceHatchback' | 'priceSedan' | 'priceSuv'> &
-  Partial<Pick<Service, 'approxPrice'>>
+  Partial<Pick<Service, 'approxPrice' | 'approxPriceMax'>>
 
 /** What the inspection words read. */
-export type InspectionFields = Pick<Service, 'pricingType' | 'price'> & Partial<Pick<Service, 'approxPrice'>>
+export type InspectionFields = Pick<Service, 'pricingType' | 'price'> &
+  Partial<Pick<Service, 'approxPrice' | 'approxPriceMax'>>
 
 /**
  * On inspection with no fee (owner, 12 Nov 2026): the garage prices the job
@@ -55,7 +56,33 @@ export function inspectionApprox(service: InspectionFields): number | null {
 }
 
 /**
- * The approx line, "Approx ₹1,500 · price after inspection", or null when
+ * The top of the rough price as a range (0090, P-09), or null: only with an
+ * approx price, and only above it. A guide, never charged.
+ */
+export function inspectionApproxMax(service: InspectionFields): number | null {
+  const approx = inspectionApprox(service)
+  if (approx === null || service.approxPriceMax == null) return null
+  const top = Number(service.approxPriceMax)
+  return Number.isFinite(top) && top > approx ? top : null
+}
+
+/**
+ * The rough price on its own: "₹1,500", or "₹1,500–₹4,000" for a range
+ * (0090, the en dash of a per-vehicle span). Null with no approx price.
+ */
+export function inspectionApproxAmount(
+  service: InspectionFields,
+  format: (amount: number) => string = formatINR
+): string | null {
+  const approx = inspectionApprox(service)
+  if (approx === null) return null
+  const top = inspectionApproxMax(service)
+  return top === null ? format(approx) : `${format(approx)}–${format(top)}`
+}
+
+/**
+ * The approx line, "Approx ₹1,500 · price after inspection" (or "Approx
+ * ₹1,500–₹4,000 · price after inspection" for a range, 0090), or null when
  * the garage gave no approx price. Shown under an inspection fee, or as the
  * price itself when there is no fee (noFeeInspectionText).
  */
@@ -63,8 +90,8 @@ export function inspectionApproxLine(
   service: InspectionFields,
   format: (amount: number) => string = formatINR
 ): string | null {
-  const approx = inspectionApprox(service)
-  return approx === null ? null : t('Approx {amount} · price after inspection', { amount: format(approx) })
+  const amount = inspectionApproxAmount(service, format)
+  return amount === null ? null : t('Approx {amount} · price after inspection', { amount })
 }
 
 /**

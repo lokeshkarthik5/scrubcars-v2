@@ -2,7 +2,8 @@ import { msg, useT } from '@repo/core/i18n';
 import type { Booking } from '@repo/core/types';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { CalendarDay } from '@/components/calendar-day';
 import { ClosedCard, Dot, Hatch } from '@/components/calendar-parts';
@@ -99,7 +100,8 @@ export function BookingsCalendar({ bookings, now }: { bookings: readonly Booking
       {view === 'month' ? (
         <View style={styles.head}>
           <View style={styles.monthNav}>
-            <Pressable
+            <Tap
+              feel="row"
               accessibilityRole="button"
               accessibilityLabel={t('Previous month')}
               accessibilityState={{ disabled: month <= bounds.first }}
@@ -108,11 +110,12 @@ export function BookingsCalendar({ bookings, now }: { bookings: readonly Booking
               style={[styles.arrow, month <= bounds.first && styles.off]}
             >
               <IconChevronLeft size={20} color={colors.textSecondary} />
-            </Pressable>
+            </Tap>
             <T accessibilityRole="header" size={17} weight={600} align="center" numberOfLines={1} style={styles.monthTitle}>
               {monthTitle(month)}
             </T>
-            <Pressable
+            <Tap
+              feel="row"
               accessibilityRole="button"
               accessibilityLabel={t('Next month')}
               accessibilityState={{ disabled: month >= bounds.last }}
@@ -121,7 +124,7 @@ export function BookingsCalendar({ bookings, now }: { bookings: readonly Booking
               style={[styles.arrow, month >= bounds.last && styles.off]}
             >
               <IconChevronRight size={20} color={colors.textSecondary} />
-            </Pressable>
+            </Tap>
           </View>
           {viewSwitch}
         </View>
@@ -235,7 +238,8 @@ function MonthGrid({
             const isToday = day === today;
             const isSelected = day === selected;
             return (
-              <Pressable
+              <Tap
+                feel="card"
                 key={day}
                 accessibilityRole="button"
                 accessibilityLabel={dayButtonLabel(day, { today, summary, closed })}
@@ -268,7 +272,7 @@ function MonthGrid({
                 <View style={styles.dots}>
                   {inMonth ? dayDots(summary).map((kind) => <Dot key={kind} kind={kind} />) : null}
                 </View>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>

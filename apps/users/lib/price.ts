@@ -22,7 +22,7 @@ export function servicePriceText(
     Service,
     'pricingType' | 'price' | 'priceHatchback' | 'priceSedan' | 'priceSuv'
   > &
-    Partial<Pick<Service, 'approxPrice'>>,
+    Partial<Pick<Service, 'approxPrice' | 'approxPriceMax'>>,
   vehicleType?: VehicleType | null
 ): string {
   switch (service.pricingType) {
@@ -77,7 +77,7 @@ export function pricedForCar(
  */
 export function serviceApproxNote(
   service: Pick<Service, 'pricingType' | 'price'> &
-    Partial<Pick<Service, 'approxPrice'>>
+    Partial<Pick<Service, 'approxPrice' | 'approxPriceMax'>>
 ): string | null {
   return inspectionNoteUnderPrice(service, money)
 }

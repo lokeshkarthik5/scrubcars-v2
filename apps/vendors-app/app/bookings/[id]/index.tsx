@@ -7,11 +7,14 @@ import { jobStepTimes } from '@repo/core/job-records';
 import { pickupTimeline } from '@repo/core/pickup';
 import { bookingStatusTone } from '@repo/core/status-tone';
 import type { Booking } from '@repo/core/types';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
+import { ScreenHeader } from '@/components/nav/screen-header';
+import { useGarageBookOn } from '@/lib/garage-book';
+import { Tap } from '@repo/native-ui/motion';
 import { BeforeAfterCompare } from '@/components/before-after';
 import { Label, ScButton } from '@repo/native-ui/button';
 import { CancelAcceptedBooking } from '@/components/cancel-accepted-booking';
@@ -19,7 +22,6 @@ import { CarCheckSummary, NewMarkWarning, useNewMarkWarning, WasThereButton } fr
 import { ExtraWorkPanel } from '@/components/extra-work';
 import { FinalBillPanel } from '@/components/final-bill';
 import {
-  IconArrowLeft,
   IconBrandWhatsapp,
   IconCheck,
   IconChevronDown,
@@ -59,11 +61,13 @@ function JobScreen() {
   const { bookings, loaded, failed, retrying, reload } = useVendorBookings();
   const now = useNow(10_000);
   const booking = bookings.find((b) => b.id === id);
+  // Back: where it came from, else Jobs (Garage Book) or Bookings (P-02).
+  const jobsHome = useGarageBookOn() ? '/book/jobs' : '/bookings';
 
   if (!booking) {
     return (
       <AppShell hasNav={false} gap={16}>
-        <BackLink />
+        <ScreenHeader title={t('Job')} parent={jobsHome} />
         {!loaded ? (
           <SkeletonList count={3} height={128} />
         ) : failed ? (
@@ -81,26 +85,12 @@ function JobScreen() {
   return <Job booking={booking} now={now} onChanged={reload} />;
 }
 
-function BackLink() {
-  const t = useT();
-  const styles = useStyles();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('Back to bookings')}
-      onPress={() => router.navigate('/bookings' as Href)}
-      style={styles.round}
-    >
-      <IconArrowLeft size={22} />
-    </Pressable>
-  );
-}
-
 function Job({ booking: b, now, onChanged }: { booking: Booking; now: number; onChanged: () => void }) {
   const t = useT();
   const colors = useColors();
   const styles = useStyles();
   const deferred = useDeferredStatus(b.id);
+  const jobsHome = useGarageBookOn() ? '/book/jobs' : '/bookings';
   // The car condition check (0075): Detlio looks at each new walk-round photo.
   useConditionReader(b, onChanged);
   const [beforeOpen, setBeforeOpen] = useState(false);
@@ -139,37 +129,31 @@ function Job({ booking: b, now, onChanged }: { booking: Booking; now: number; on
       hasNav={false}
       footer={docked ? <DockedStep booking={b} deferred={deferred} onChanged={onChanged} /> : undefined}
     >
-      <View style={styles.header}>
-        <BackLink />
-        <View style={styles.flex}>
-          <T accessibilityRole="header" size={22} weight={600} lh={28} numberOfLines={2}>
-            {who}
-          </T>
-          <T num size={15} color={colors.textSecondary}>
+      <ScreenHeader
+        title={who}
+        parent={jobsHome}
+        sub={
+          <T num size={15} color={colors.textSecondary} numberOfLines={1}>
             {`${formatWhen(b.scheduledAtIso, now)} · #${bookingReference(b.id)}`}
           </T>
-        </View>
-        {callHref ? (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={t('Call {who}', { who })}
-            onPress={() => openLink(callHref)}
-            style={styles.round}
-          >
-            <IconPhone size={22} />
-          </Pressable>
-        ) : null}
-        {chatHref ? (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={t('WhatsApp {who}', { who })}
-            onPress={() => openLink(chatHref)}
-            style={styles.round}
-          >
-            <IconBrandWhatsapp size={22} color="#25D366" />
-          </Pressable>
-        ) : null}
-      </View>
+        }
+        right={
+          callHref || chatHref ? (
+            <View style={styles.contactDiscs}>
+              {callHref ? (
+                <Tap feel="icon" accessibilityRole="link" accessibilityLabel={t('Call {who}', { who })} onPress={() => openLink(callHref)} style={styles.round}>
+                  <IconPhone size={20} />
+                </Tap>
+              ) : null}
+              {chatHref ? (
+                <Tap feel="icon" accessibilityRole="link" accessibilityLabel={t('WhatsApp {who}', { who })} onPress={() => openLink(chatHref)} style={styles.round}>
+                  <IconBrandWhatsapp size={20} color="#25D366" />
+                </Tap>
+              ) : null}
+            </View>
+          ) : undefined
+        }
+      />
 
       <View style={styles.vehicle}>
         <View style={styles.vehicleRow}>
@@ -214,7 +198,8 @@ function Job({ booking: b, now, onChanged }: { booking: Booking; now: number; on
           ) : null}
           {stage === 'after' ? (
             <View style={styles.fold}>
-              <Pressable
+              <Tap
+                feel="card"
                 accessibilityRole="button"
                 accessibilityState={{ expanded: beforeOpen }}
                 onPress={() => setBeforeOpen((value) => !value)}
@@ -230,7 +215,7 @@ function Job({ booking: b, now, onChanged }: { booking: Booking; now: number; on
                   })}
                 </T>
                 <IconChevronDown size={18} color={colors.textSecondary} />
-              </Pressable>
+              </Tap>
               {beforeOpen ? (
                 <JobPhotos booking={b} stage="before" onChanged={onChanged} readOnly={!photosOpen(b, 'before', now)} />
               ) : null}
@@ -446,10 +431,11 @@ export default garageScreen(JobScreen);
 
 const useStyles = createStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
+  contactDiscs: { flexDirection: 'row', gap: 8 },
   round: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.outlineSoft,
     alignItems: 'center',

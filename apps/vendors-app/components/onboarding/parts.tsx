@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { ProgressBar } from '@/components/form-controls';
 import { IconArrowLeft, IconLogout } from '@repo/native-ui/icons';
@@ -21,7 +22,8 @@ export function OnboardingSignOut() {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   return (
-    <Pressable
+    <Tap
+      feel="card"
       accessibilityRole="button"
       accessibilityLabel={t('Sign out')}
       disabled={busy}
@@ -38,7 +40,7 @@ export function OnboardingSignOut() {
       <T size={14} weight={500} lh={20} color={colors.textSecondary}>
         {t('Sign out')}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -65,9 +67,9 @@ export function OnboardingHeader({
     <View style={styles.header}>
       {onBack ? (
         <View style={styles.topBar}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Go back')} onPress={onBack} style={styles.back}>
+          <Tap feel="icon" accessibilityRole="button" accessibilityLabel={t('Go back')} onPress={onBack} style={styles.back}>
             <IconArrowLeft size={22} stroke={1.5} />
-          </Pressable>
+          </Tap>
         </View>
       ) : (
         <View style={styles.signOutRow}>

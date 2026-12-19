@@ -2,9 +2,11 @@ import type { MediaConfig } from '@repo/core/api/service-media';
 import { withMedia } from '@repo/core/service-media';
 import type { Service, ServiceMedia, ServicePackage } from '@repo/core/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
-import { HubBack, HubPill } from '@/components/hub/parts';
+import { HubPill } from '@/components/hub/parts';
+import { ScreenHeader } from '@/components/nav/screen-header';
 import { ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
 import { IconPackage, IconPlus } from '@repo/native-ui/icons';
@@ -209,7 +211,7 @@ export function PackagesPanel({
   return (
     <View style={styles.column}>
       <View style={styles.section}>
-        <HubBack title={editingId ? t('Edit package') : t('Build a package')} onBack={reset} />
+        <ScreenHeader title={editingId ? t('Edit package') : t('Build a package')} onBack={reset} />
         <HubCard style={styles.form}>
           <ScInput label={t('Package name')} value={form.name} onChangeText={(name) => change({ name })} />
           <ScTextarea
@@ -249,7 +251,8 @@ export function PackagesPanel({
               onChangeText={(text) => change({ durationMins: sanitizeDigits(text) })}
             />
             {preview.suggestedDuration > 0 && Number(form.durationMins) !== preview.suggestedDuration ? (
-              <Pressable
+              <Tap
+                feel="card"
                 accessibilityRole="button"
                 onPress={() => change({ durationMins: String(preview.suggestedDuration) })}
                 style={styles.suggest}
@@ -259,7 +262,7 @@ export function PackagesPanel({
                     mins: <Num weight={500}>{preview.suggestedDuration}</Num>,
                   })}
                 </T>
-              </Pressable>
+              </Tap>
             ) : null}
           </View>
 

@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
@@ -27,11 +28,11 @@ export function SectionTitle({
     <View style={styles.row}>
       <SectionHeader title={title} />
       {onCancel ? (
-        <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={6} style={styles.cancel}>
+        <Tap feel="card" accessibilityRole="button" onPress={onCancel} hitSlop={6} style={styles.cancel}>
           <T size={13} weight={500} color={colors.textSecondary}>
             {t('Cancel edit')}
           </T>
-        </Pressable>
+        </Tap>
       ) : action ? (
         action
       ) : count !== undefined && count > 0 ? (

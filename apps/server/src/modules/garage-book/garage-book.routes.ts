@@ -38,6 +38,10 @@ import {
   updateSupplierSchema,
   workersSchema,
   createCustomerSchema,
+  createPlanSchema,
+  redeemPlanSchema,
+  sellPlanSchema,
+  updatePlanSchema,
   createJobSchema,
   customerRefParamSchema,
   customersQuerySchema,
@@ -98,6 +102,11 @@ garageBookRoutes.patch(
   zValidator('param', customerRefParamSchema),
   zValidator('json', updateCustomerSchema),
   (c) => controller.updateCustomer(c, c.req.valid('param').id, c.req.valid('json'))
+)
+
+// P-11: delete one of the garage's own customers (soft). Owner only.
+garageBookRoutes.delete('/customers/:id', ...owner, zValidator('param', customerRefParamSchema), (c) =>
+  controller.deleteCustomer(c, c.req.valid('param').id)
 )
 
 garageBookRoutes.get('/reminders', ...seat, controller.reminders)
@@ -232,6 +241,36 @@ garageBookRoutes.get('/supplies/suggest', ...owner, controller.suppliesSuggest)
 garageBookRoutes.get('/milestones', ...owner, controller.milestones)
 garageBookRoutes.post('/milestones/:key/seen', ...owner, zValidator('param', milestoneKeyParamSchema), (c) =>
   controller.milestoneSeen(c, c.req.valid('param').key)
+)
+
+// ─── Monthly plans (0091, Partner 1.0.1 P-12) ────────────────────────────────
+//
+// Owner: the plans, selling one at the counter, cancelling a sale made by
+// mistake. Any seat: using a wash on a job (here, or `planSubscriptionId` on
+// POST /jobs); a customer's running plans are on GET /customers/:id.
+
+garageBookRoutes.get('/plans', ...owner, controller.plans)
+garageBookRoutes.post('/plans', ...owner, zValidator('json', createPlanSchema), (c) =>
+  controller.createPlan(c, c.req.valid('json'))
+)
+garageBookRoutes.patch('/plans/:id', ...owner, zValidator('param', idParamSchema), zValidator('json', updatePlanSchema), (c) =>
+  controller.updatePlan(c, c.req.valid('param').id, c.req.valid('json'))
+)
+garageBookRoutes.delete('/plans/:id', ...owner, zValidator('param', idParamSchema), (c) =>
+  controller.archivePlan(c, c.req.valid('param').id)
+)
+garageBookRoutes.post('/plans/:id/sell', ...owner, zValidator('param', idParamSchema), zValidator('json', sellPlanSchema), (c) =>
+  controller.sellPlan(c, c.req.valid('param').id, c.req.valid('json'))
+)
+garageBookRoutes.post('/plan-sales/:id/cancel', ...owner, zValidator('param', idParamSchema), (c) =>
+  controller.cancelPlanSale(c, c.req.valid('param').id)
+)
+garageBookRoutes.put(
+  '/jobs/:id/plan',
+  ...seat,
+  zValidator('param', jobIdParamSchema),
+  zValidator('json', redeemPlanSchema),
+  (c) => controller.redeemPlan(c, c.req.valid('param').id, c.req.valid('json').subscriptionId)
 )
 
 /**

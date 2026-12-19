@@ -131,6 +131,9 @@ vendorsRoutes.patch(
   zValidator('json', updateJobTypesSchema),
   (c) => vendorsController.updateJobTypes(c, c.req.valid('json'))
 )
+// The garage's own setup checklist, "x of y" (P-08): owner seat only, as
+// everything else here.
+vendorsRoutes.get('/me/readiness', ...tenantMiddleware, vendorsController.getMyReadiness)
 vendorsRoutes.patch(
   '/me/slot-interval',
   ...tenantMiddleware,

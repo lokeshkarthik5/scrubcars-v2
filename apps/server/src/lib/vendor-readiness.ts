@@ -341,3 +341,109 @@ export function vendorReadiness(v: ReadinessInput): ReadinessItem[] {
 
   return items
 }
+
+// ─── The garage's own checklist (Partner 1.0.1, P-08) ───────────────────────
+
+/**
+ * The garage app's "x of y" setup checklist (GET /vendors/me/readiness),
+ * built from the same items as admin's, on the same facts
+ * (vendors-readiness.service.ts). Its keys are its own and stable, since the
+ * apps map them to words and screens (packages/core/src/garage-readiness.ts).
+ *
+ * What counts toward "x of y": every blocking and fix item the garage can put
+ * right itself, plus photos and a logo. Left out of the count, but listed
+ * while not done: car types (only Detlio sets them after onboarding) and the
+ * optional extras (radii, durations, documents). Left out entirely: "Map pin
+ * not confirmed", which is Detlio's check, not the garage's.
+ *
+ * An item that only applies sometimes is listed only then: the address while
+ * At the garage is on, and the pickup agreement while it is missing.
+ */
+export type GarageChecklistKey =
+  | 'services'
+  | 'booking_type'
+  | 'address'
+  | 'hours'
+  | 'pin'
+  | 'descriptions'
+  | 'bays'
+  | 'pickup_terms'
+  | 'photos'
+  | 'logo'
+  | 'car_types'
+  | 'doorstep_radius'
+  | 'pickup_radius'
+  | 'durations'
+  | 'documents'
+
+export interface GarageChecklistItem {
+  key: GarageChecklistKey
+  level: ReadinessSeverity
+  done: boolean
+  /** Whether it counts toward doneCount / totalCount. */
+  counted: boolean
+}
+
+export interface GarageChecklist {
+  items: GarageChecklistItem[]
+  doneCount: number
+  totalCount: number
+}
+
+interface ChecklistRule {
+  key: GarageChecklistKey
+  level: ReadinessSeverity
+  /** The admin readiness keys that mean "not done". */
+  from: string[]
+  counted: boolean
+  /** Listed always, or only while not done. */
+  always: boolean
+  /** Listed only when this holds (the address: At the garage on). */
+  applies?: (input: Pick<ReadinessInput, 'dropinEnabled'>) => boolean
+}
+
+const CHECKLIST: ChecklistRule[] = [
+  { key: 'services', level: 'blocking', from: ['no_services'], counted: true, always: true },
+  { key: 'booking_type', level: 'blocking', from: ['no_booking_type'], counted: true, always: true },
+  {
+    key: 'address',
+    level: 'blocking',
+    from: ['no_address'],
+    counted: true,
+    always: true,
+    applies: (input) => input.dropinEnabled,
+  },
+  { key: 'hours', level: 'blocking', from: ['no_hours'], counted: true, always: true },
+  { key: 'pin', level: 'fix', from: ['no_pin', 'pickup_no_pin'], counted: true, always: true },
+  { key: 'descriptions', level: 'fix', from: ['no_descriptions'], counted: true, always: true },
+  { key: 'bays', level: 'fix', from: ['no_bays'], counted: true, always: true },
+  { key: 'pickup_terms', level: 'fix', from: ['pickup_terms_missing'], counted: true, always: false },
+  { key: 'photos', level: 'optional', from: ['no_photos'], counted: true, always: true },
+  { key: 'logo', level: 'optional', from: ['no_logo'], counted: true, always: true },
+  { key: 'car_types', level: 'fix', from: ['no_vehicle_types', 'retired_vehicle_types'], counted: false, always: false },
+  { key: 'doorstep_radius', level: 'optional', from: ['no_doorstep_radius'], counted: false, always: false },
+  { key: 'pickup_radius', level: 'optional', from: ['no_pickup_radius'], counted: false, always: false },
+  { key: 'durations', level: 'optional', from: ['no_durations'], counted: false, always: false },
+  { key: 'documents', level: 'optional', from: ['documents_not_verified'], counted: false, always: false },
+]
+
+/** The garage's checklist from admin's readiness items: blocking, then fix, then optional. */
+export function garageChecklist(
+  readiness: ReadinessItem[],
+  input: Pick<ReadinessInput, 'dropinEnabled'>
+): GarageChecklist {
+  const open = new Set(readiness.map((item) => item.key))
+  const items: GarageChecklistItem[] = []
+  for (const rule of CHECKLIST) {
+    if (rule.applies && !rule.applies(input)) continue
+    const done = !rule.from.some((key) => open.has(key))
+    if (done && !rule.always) continue
+    items.push({ key: rule.key, level: rule.level, done, counted: rule.counted })
+  }
+  const counted = items.filter((item) => item.counted)
+  return {
+    items,
+    doneCount: counted.filter((item) => item.done).length,
+    totalCount: counted.length,
+  }
+}

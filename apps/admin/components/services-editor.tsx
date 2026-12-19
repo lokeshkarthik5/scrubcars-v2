@@ -967,20 +967,36 @@ function ServiceRowItem({
           inspection) and so is a rough price customers see as a guide. */}
       {row.pricingType === 'on_inspection' && (
         <div className="mt-2 flex flex-col gap-1.5">
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={row.approxPrice ?? ''}
-            aria-label={`${label} approx price in rupees, optional`}
-            placeholder="Approx price (optional)"
-            onChange={(e) => update({ approxPrice: e.target.value })}
-            aria-invalid={flag('approxPrice')['aria-invalid']}
-            aria-describedby={flag('approxPrice')['aria-describedby'] ?? `${id}-approx-hint`}
-            className={cn(FIELD, 'font-numeric text-[14px] @xl:max-w-[260px]', flag('approxPrice').className)}
-          />
+          {/* A range (0090, P-09): From is the approx price, Up to its
+              optional top ("₹1,500–₹4,000" to customers). */}
+          <div className="grid grid-cols-2 gap-2 @xl:max-w-[400px]">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={row.approxPrice ?? ''}
+              aria-label={`${label} approx price in rupees, optional`}
+              placeholder="Approx from (optional)"
+              onChange={(e) => update({ approxPrice: e.target.value })}
+              aria-invalid={flag('approxPrice')['aria-invalid']}
+              aria-describedby={flag('approxPrice')['aria-describedby'] ?? `${id}-approx-hint`}
+              className={cn(FIELD, 'font-numeric text-[14px]', flag('approxPrice').className)}
+            />
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={row.approxPriceMax ?? ''}
+              aria-label={`${label} approx price up to, in rupees, optional`}
+              placeholder="Up to (optional)"
+              onChange={(e) => update({ approxPriceMax: e.target.value })}
+              aria-invalid={flag('approxPriceMax')['aria-invalid']}
+              aria-describedby={flag('approxPriceMax')['aria-describedby'] ?? `${id}-approx-hint`}
+              className={cn(FIELD, 'font-numeric text-[14px]', flag('approxPriceMax').className)}
+            />
+          </div>
           <p id={`${id}-approx-hint`} className="text-[12px] text-text-muted">
-            Leave the fee empty for a free inspection. The approx price is only a guide; the garage sends the final bill after seeing the car.
+            Leave the fee empty for a free inspection. The approx price is only a guide; the garage sends the final bill after seeing the car. Fill in Up to for a range.
           </p>
         </div>
       )}

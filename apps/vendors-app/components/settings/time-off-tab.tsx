@@ -2,7 +2,8 @@ import type { ApiVendorClosure, ApiVendorProfile } from '@repo/core/api/types';
 import type { Booking } from '@repo/core/types';
 import { APP_TIMEZONE } from '@repo/core/utils';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { ScButton } from '@repo/native-ui/button';
 import { DateField } from '@/components/form-controls';
@@ -259,7 +260,8 @@ export function HolidaysSection({
                     </T>
                   ) : null}
                 </View>
-                <Pressable
+                <Tap
+                  feel="icon"
                   accessibilityRole="button"
                   accessibilityLabel={t('Remove holiday on {date}', { date: formatDay(closure.date) })}
                   disabled={busy === closure.id}
@@ -269,7 +271,7 @@ export function HolidaysSection({
                   <T size={12} weight={500} color={colors.textSecondary}>
                     {t('Remove')}
                   </T>
-                </Pressable>
+                </Tap>
               </View>
             ))}
           </View>

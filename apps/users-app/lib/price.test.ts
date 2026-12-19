@@ -17,6 +17,15 @@ describe('servicePriceText, on inspection (0073)', () => {
   });
 });
 
+describe('a price range on inspection (0090)', () => {
+  test('both customer apps show "₹1,500–₹4,000"', () => {
+    const ranged = { ...base, pricingType: 'on_inspection' as const, approxPrice: 1500, approxPriceMax: 4000 };
+    expect(servicePriceText({ ...ranged, price: 0 })).toBe('Approx ₹1,500–₹4,000 · price after inspection');
+    expect(servicePriceText({ ...ranged, price: 299 })).toBe('₹299 inspection');
+    expect(serviceApproxNote({ ...ranged, price: 299 })).toBe('Approx ₹1,500–₹4,000 · price after inspection');
+  });
+});
+
 describe('serviceApproxNote', () => {
   test('only under an inspection fee with an approx price', () => {
     expect(serviceApproxNote({ pricingType: 'on_inspection', price: 299, approxPrice: 1500 })).toBe(

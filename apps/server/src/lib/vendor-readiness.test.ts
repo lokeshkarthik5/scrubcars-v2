@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  garageChecklist,
   retiredVehicleTypes,
   vendorReadiness,
   type ReadinessInput,
@@ -311,5 +312,86 @@ describe('the admin round (0064)', () => {
     expect(keys(ready({ services: [{ description: 'A.', durationMins: 30 }] }))).not.toContain('no_durations')
     // Not read (undefined) is not unset.
     expect(keys(ready())).not.toContain('no_durations')
+  })
+})
+
+// ─── The garage's own checklist (P-08) ──────────────────────────────────────
+
+const checklist = (input: ReadinessInput) => garageChecklist(vendorReadiness(input), input)
+
+describe('garageChecklist', () => {
+  test('a ready garage has every counted item done', () => {
+    const list = checklist(ready())
+    expect(list.items.map((i) => i.key)).toEqual([
+      'services',
+      'booking_type',
+      'address',
+      'hours',
+      'pin',
+      'descriptions',
+      'bays',
+      'photos',
+      'logo',
+    ])
+    expect(list.items.every((i) => i.done && i.counted)).toBe(true)
+    expect([list.doneCount, list.totalCount]).toEqual([9, 9])
+  })
+
+  test('blocking and fix items count, and photos and logo count too', () => {
+    const list = checklist(ready({ services: [], photoCount: 0, logoUrl: null, bays: null }))
+    expect(list.items.filter((i) => !i.done).map((i) => [i.key, i.level])).toEqual([
+      ['services', 'blocking'],
+      ['bays', 'fix'],
+      ['photos', 'optional'],
+      ['logo', 'optional'],
+    ])
+    expect([list.doneCount, list.totalCount]).toEqual([5, 9])
+  })
+
+  test('a doorstep-only garage has no address item', () => {
+    const list = checklist(ready({ dropinEnabled: false, address: null, pincode: null }))
+    expect(list.items.some((i) => i.key === 'address')).toBe(false)
+    expect(list.totalCount).toBe(8)
+  })
+
+  test('the address is not done while At the garage has none', () => {
+    const list = checklist(ready({ address: null, pincode: null }))
+    expect(list.items.find((i) => i.key === 'address')).toEqual({
+      key: 'address',
+      level: 'blocking',
+      done: false,
+      counted: true,
+    })
+  })
+
+  test('no map pin is the pin item; an unconfirmed pin is Detlio’s check, not the garage’s', () => {
+    expect(checklist(ready({ lat: null, lng: null })).items.find((i) => i.key === 'pin')?.done).toBe(false)
+    const unconfirmed = checklist(ready({ geoConfirmedAt: null }))
+    expect(unconfirmed.items.find((i) => i.key === 'pin')?.done).toBe(true)
+    expect(unconfirmed.doneCount).toBe(unconfirmed.totalCount)
+  })
+
+  test('extras are listed only while not done, and never counted', () => {
+    const list = checklist(
+      ready({ vehicleTypes: [], doorstepRadiusKm: null, services: [{ description: 'x', durationMins: null }] })
+    )
+    const extras = list.items.filter((i) => !i.counted)
+    expect(extras.map((i) => [i.key, i.done])).toEqual([
+      ['car_types', false],
+      ['doorstep_radius', false],
+      ['durations', false],
+    ])
+    expect([list.doneCount, list.totalCount]).toEqual([9, 9])
+  })
+
+  test('the pickup agreement shows, and counts, only while it is missing', () => {
+    const list = checklist(ready({ pickup: 'yes', pickupTermsAcceptedAt: null }))
+    expect(list.items.find((i) => i.key === 'pickup_terms')).toEqual({
+      key: 'pickup_terms',
+      level: 'fix',
+      done: false,
+      counted: true,
+    })
+    expect([list.doneCount, list.totalCount]).toEqual([9, 10])
   })
 })

@@ -6,7 +6,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import {
   getGarageDocumentLink,
@@ -121,12 +122,12 @@ async function fromCamera(): Promise<PickedDocument[]> {
 function SourceRow({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress: () => void }) {
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.source}>
+    <Tap feel="card" accessibilityRole="button" onPress={onPress} style={styles.source}>
       {icon}
       <T size={15} weight={500}>
         {label}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -271,7 +272,8 @@ export function DocumentCard({
                   </T>
                 </T>
               </View>
-              <Pressable
+              <Tap
+                feel="card"
                 accessibilityRole="button"
                 accessibilityLabel={viewLabel(label, doc.files.length, file.side)}
                 onPress={() => void view(file.id)}
@@ -281,7 +283,7 @@ export function DocumentCard({
                 <T size={12} weight={500}>
                   {t('View')}
                 </T>
-              </Pressable>
+              </Tap>
             </View>
           ))}
           {doc.expiresOn ? (
@@ -340,7 +342,8 @@ export function DocumentCard({
             {uploadHint(doc)}
           </T>
           {canRemoveDocument(doc) ? (
-            <Pressable
+            <Tap
+              feel="icon"
               accessibilityRole="button"
               accessibilityLabel={t('Remove {doc}', { doc: label })}
               onPress={() => {
@@ -352,7 +355,7 @@ export function DocumentCard({
               <T size={12} weight={500} color={colors.textSecondary} style={styles.underline}>
                 {t('Remove')}
               </T>
-            </Pressable>
+            </Tap>
           ) : null}
         </View>
       ) : (
@@ -368,7 +371,8 @@ export function DocumentCard({
             <View style={styles.gap4}>
               <DateField label={t('Expiry date (optional)')} value={expiresOn} onChange={setExpiresOn} placeholder="" />
               {expiresOn ? (
-                <Pressable
+                <Tap
+                  feel="icon"
                   accessibilityRole="button"
                   accessibilityLabel={t('Clear the expiry date')}
                   onPress={() => setExpiresOn('')}
@@ -377,7 +381,7 @@ export function DocumentCard({
                   <T size={12} weight={500} color={colors.textSecondary} style={styles.underline}>
                     {t('Clear date')}
                   </T>
-                </Pressable>
+                </Tap>
               ) : null}
             </View>
           ) : null}

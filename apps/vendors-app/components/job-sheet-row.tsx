@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { createStyles, useColors } from '@repo/native-ui/theme';
-import { PRESSED_SCALE } from '@repo/native-ui/tokens';
 
 import { IconChevronRight } from '@repo/native-ui/icons';
 import { T } from '@repo/native-ui/text';
@@ -45,14 +45,15 @@ export function JobSheetRow({
   );
   if (!onOpen) return <View style={styles.row}>{body}</View>;
   return (
-    <Pressable
+    <Tap
+      feel="row"
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onOpen}
-      style={({ pressed }) => [styles.row, pressed && { transform: [{ scale: PRESSED_SCALE }] }]}
+      style={({ pressed }) => [styles.row]}
     >
       {body}
-    </Pressable>
+    </Tap>
   );
 }
 
