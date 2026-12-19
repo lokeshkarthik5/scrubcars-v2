@@ -33,6 +33,7 @@ import { ScreenHeader } from '@/components/nav/screen-header';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { saveWalkIn, useWalkInQueue } from '@/lib/book-offline';
 import { planError, planForJob } from '@/lib/plans-view';
+import { walkInBlocker, walkInPricePaise, walkInPriceTyping } from '@/lib/walk-in-form';
 
 const WHEN = [
   { value: 'now', label: msg('Now') },
@@ -108,12 +109,20 @@ function NewWalkInScreen() {
   const onPlan = planWash && plan !== null;
   const suggestion = !match ? matches.data?.customers[0] : undefined;
   const lines = (services.data ?? []).filter((service) => picked.includes(service.id));
-  const otherPaise = other && other.label.trim() && Number(other.rupees) > 0 ? Math.round(Number(other.rupees) * 100) : null;
+  // "1,500" and "1 500" are prices too (B13): commas and spaces go before it is read.
+  const otherPaise = other && other.label.trim() ? walkInPricePaise(other.rupees) : null;
   const count = lines.length + (otherPaise ? 1 : 0);
   // A plan wash is ₹0: the customer paid for it with the plan.
   const totalPaise = onPlan ? 0 : lines.reduce((sum, line) => sum + line.pricePaise, 0) + (otherPaise ?? 0);
   const looksLikePhone = /^[+\d\s-]{10,}$/.test(typed.trim());
-  const ready = count > 0 && (match !== null || typed.trim().length > 0 || name.trim().length > 0) && (when !== 'pick' || time !== null);
+  // Why Save is greyed, shown above it (B13); null when it can be pressed.
+  const blocker = walkInBlocker({
+    picked: lines.length,
+    other,
+    hasCustomer: match !== null || typed.trim().length > 0 || name.trim().length > 0,
+    needsTime: when === 'pick' && time === null,
+  });
+  const ready = blocker === null && count > 0;
 
   const save = async () => {
     const timing = walkInTime(when, new Date(), when === 'pick' && time ? time.toISOString() : null);
@@ -171,25 +180,32 @@ function NewWalkInScreen() {
       gap={18}
       hasNav={false}
       footer={
-        <View style={styles.bar}>
-          <View style={styles.flex}>
-            <T variant="over" color={colors.textMuted}>
-              {isOwner
-                ? t('Total · {services}', { services: tn(count, '{count} service', '{count} services') })
-                : tn(count, '{count} service', '{count} services')}
+        <View style={styles.footer}>
+          {blocker && !saving ? (
+            <T size={12} lh={16} color={colors.textSecondary} accessibilityLiveRegion="polite" testID="walk-in-blocker">
+              {t(blocker)}
             </T>
-            {isOwner ? (
-              <T num size={22} weight={600}>
-                {rupees(totalPaise) ?? '₹0'}
+          ) : null}
+          <View style={styles.bar}>
+            <View style={styles.flex}>
+              <T variant="over" color={colors.textMuted}>
+                {isOwner
+                  ? t('Total · {services}', { services: tn(count, '{count} service', '{count} services') })
+                  : tn(count, '{count} service', '{count} services')}
               </T>
-            ) : null}
+              {isOwner ? (
+                <T num size={22} weight={600}>
+                  {rupees(totalPaise) ?? '₹0'}
+                </T>
+              ) : null}
+            </View>
+            <RedButton onPress={() => {
+              tick();
+              void save();
+            }} disabled={!ready || saving} height={52} radius={18} style={styles.save}>
+              {saving ? t('Saving…') : t('Save job')}
+            </RedButton>
           </View>
-          <RedButton onPress={() => {
-            tick();
-            void save();
-          }} disabled={!ready || saving} height={52} radius={18} style={styles.save}>
-            {saving ? t('Saving…') : t('Save job')}
-          </RedButton>
         </View>
       }
     >
@@ -279,7 +295,7 @@ function NewWalkInScreen() {
             <BookInput value={other.label} onChangeText={(label) => setOther({ ...other, label })} placeholder={t('Headlight polish')} accessibilityLabel={t('The job')} style={styles.flex} />
             <BookInput
               value={other.rupees}
-              onChangeText={(text) => setOther({ ...other, rupees: text.replace(/[^\d.]/g, '') })}
+              onChangeText={(text) => setOther({ ...other, rupees: walkInPriceTyping(text) })}
               placeholder={t('₹ price')}
               keyboardType="numeric"
               accessibilityLabel={t('Price in rupees')}
@@ -434,6 +450,7 @@ const useStyles = createStyles(() => ({
     borderColor: 'rgba(255,255,255,0.16)',
   },
   amberDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#F5A524' },
+  footer: { gap: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   save: { paddingHorizontal: 28 },
 }));

@@ -500,4 +500,8 @@ export const garageApp: Readonly<Record<string, string>> = {
   'Final price after the garage inspects your car': 'கேரேஜ் உங்கள் காரைப் பரிசோதித்த பிறகு இறுதி விலை',
   // Partner 1.0.1 tracker round (B11, B13).
   'Only your team sees it': 'உங்கள் டீம் மட்டுமே பார்க்கும்',
+  'Add a number plate or phone': 'நம்பர் பிளேட் அல்லது போனைச் சேர்க்கவும்',
+  'Pick a service, or add one under “Other”': 'ஒரு சேவையைத் தேர்வு செய்யவும், அல்லது “மற்றவை”-இல் ஒன்றைச் சேர்க்கவும்',
+  'Type the job under “Other”': '“மற்றவை”-இல் வேலையை டைப் செய்யவும்',
+  'Add a price for the “Other” job': '“மற்றவை” வேலைக்கு விலையைச் சேர்க்கவும்',
 }
