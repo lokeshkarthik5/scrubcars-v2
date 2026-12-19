@@ -9,18 +9,23 @@ import { formatINR } from '@repo/core/format';
 import { useNow } from '@repo/core/hooks/use-now';
 import { isNewGarage, NEW_GARAGE_LABEL } from '@repo/core/ratings';
 import type { Review } from '@repo/core/types';
-import { formatRating, greetingFor, reviewCountLabel } from '@repo/core/vendor-stats';
-import { type Href, router, useFocusEffect } from 'expo-router';
+import { formatRating, reviewCountLabel } from '@repo/core/vendor-stats';
+import { formatClock } from '@repo/core/format';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
-import { GarageStatus } from '@/components/garage-status';
+import { HomeHeader } from '@/components/home/home-header';
+import { HeroFigure, MoneyHero } from '@/components/home/money-hero';
+import { HomeBento } from '@/components/home/home-bento';
+import { SetupChecklistCard, type SetupItem } from '@/components/home/setup-checklist-card';
+import { Tap } from '@repo/native-ui/motion';
 import { IconInbox, IconMessage, IconShieldCheck, IconStar, IconUser, IconWallet } from '@repo/native-ui/icons';
 import { NewBookingCard } from '@/components/new-booking-card';
 import { CountBadge, HubCard, LoadError, Notice, SkeletonList, Stars } from '@repo/native-ui/primitives';
-import { BigFigure, HubHeading, HubList, HubRow, HubTile, HubTitle, SeeAll, TileRow } from '@/components/hub/parts';
-import { completedToday, TodayCard } from '@/components/hub/today-card';
+import { BigFigure, HubHeading, HubList, HubRow, HubTile, SeeAll, TileRow } from '@/components/hub/parts';
+import { completedToday } from '@/components/hub/today-card';
 import { PushBanner } from '@/components/push-banner';
 import { T } from '@repo/native-ui/text';
 import { TierCard } from '@/components/tier-card';
@@ -34,17 +39,23 @@ import {
   weekEarnings,
 } from '@/lib/garage-api';
 import { sortByUrgency, todayView, waitingSummary } from '@/lib/jobs';
+import { detlioRequestsPath } from '@/lib/nav';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 import { useVendorBookings } from '@/lib/use-vendor-bookings';
 import { useGarageBookOn } from '@/lib/garage-book';
-import { BookHome } from '@/components/book/book-home';
+import { BookHome, useBookHomeDay } from '@/components/book/book-home';
 import { EnquiriesHomeCard } from '@/components/enquiries/home-card';
 import { fill, useT, useTn } from '@repo/core/i18n';
 
 /** How many new-booking cards Home shows before "See all". */
 const CARDS_ON_HOME = 3;
 
+/**
+ * "Finish your garage" (1.0.1 P-10): part 2 works out the steps. Until then Home is given
+ * none and shows no card.
+ */
+const SETUP: { done: number; total: number; items: SetupItem[] } | null = null;
 
 /** apps/vendors/app/home/page.tsx, in its order. */
 function HomeScreen() {
@@ -52,7 +63,6 @@ function HomeScreen() {
   const colors = useColors();
   const styles = useStyles();
   const vendor = useAuth((s) => s.vendor);
-  const user = useAuth((s) => s.user);
   const { bookings, loaded, failed, retrying, reload } = useVendorBookings();
   const now = useNow(10_000);
   const [reviews, setReviews] = useState<Review[] | null>(null);
@@ -112,11 +122,17 @@ function HomeScreen() {
   const newGarage = isNewGarage(reviewCount);
   const avgRating = reviewCount > 0 ? reviews!.reduce((sum, r) => sum + r.rating, 0) / reviewCount : 0;
   const doneToday = useMemo(() => completedToday(bookings, now), [bookings, now]);
-  // The signed-in person's first name; no name, no greeting (never "Good morning, ").
-  const first = (user?.name ?? '').trim().split(/\s+/)[0] ?? '';
+  const bookDay = useBookHomeDay(now, book);
+  const dayData = bookDay.day.data;
+  const sentIds = new Set(dayData?.jobs.flatMap((job) => (job.source === 'own' ? [job.clientId] : [])) ?? []);
+  const bookJobs = dayData ? [...dayData.jobs, ...bookDay.waiting.filter((job) => !sentIds.has(job.clientId))] : null;
+  const rating = { count: reviewCount, average: avgRating, newGarage, failed: reviewsFailed, loaded: reviews !== null };
+  const name = profile?.businessName ?? vendor?.businessName ?? '';
 
   return (
-    <AppShell showBrand brandRight={<GarageStatus />} gap={book ? 16 : 12}>
+    <AppShell gap={book ? 16 : 12}>
+      <HomeHeader name={name} logoUrl={profile?.logoUrl ?? null} paused={paused} now={now} />
+
       {needsLocation ? (
         <Notice title={t('Set your garage location')} onPress={() => go('/settings?section=location')}>
           {t(
@@ -147,27 +163,46 @@ function HomeScreen() {
 
       {book ? (
         <>
-          <EnquiriesHomeCard />
-          <BookHome pending={pending} now={now} onChanged={reload} />
+          <BookHome
+            pending={pending}
+            now={now}
+            onChanged={reload}
+            home={bookDay}
+            middle={
+              <>
+                <HomeBento jobs={bookJobs} now={now} isOwner={isVendorAdmin} rating={rating} />
+                {/* The setup card's place (P-10): part 2 passes the steps. */}
+                {SETUP ? <SetupChecklistCard {...SETUP} /> : null}
+                <EnquiriesHomeCard />
+              </>
+            }
+          />
           <HomeList isVendorAdmin={isVendorAdmin} />
         </>
       ) : (
         <>
-          {first ? <HubTitle>{`${greetingFor(new Date(now))}, ${first}`}</HubTitle> : null}
-
-          <TodayCard
-            today={today}
-            done={doneToday}
-            unknown={jobsUnknown}
-            loading={!loaded && bookings.length === 0}
-            onOpen={() => go('/bookings?tab=today')}
+          <MoneyHero
+            label={t("Today's jobs")}
+            figure={<HeroFigure>{jobsUnknown || (!loaded && bookings.length === 0) ? '–' : String(today.working.length + today.next.length)}</HeroFigure>}
+            line={
+              today.working.length > 0
+                ? t('{count} under way', { count: today.working.length })
+                : today.next[0]
+                  ? t('{done} done · next {time}', { done: doneToday, time: formatClock(today.next[0].scheduledAtIso) })
+                  : null
+            }
+            cta={t("See today's bookings")}
+            onCta={() => go('/bookings?tab=today')}
+            accessibilityLabel={
+              jobsUnknown ? t("Today's jobs: unknown. Open Today") : t("Today's jobs: {count}. Open Today", { count: today.working.length + today.next.length })
+            }
           />
 
           <View style={styles.section}>
             <HubHeading
               title={t('Waiting for your answer')}
               count={waiting.count}
-              right={<SeeAll label={t('See all')} onPress={() => go('/bookings?tab=new')} />}
+              right={<SeeAll label={t('See all')} onPress={() => go(detlioRequestsPath(null, false))} />}
             />
 
             {!loaded && bookings.length === 0 ? (
@@ -187,9 +222,10 @@ function HomeScreen() {
                   <NewBookingCard key={b.id} booking={b} now={now} onChanged={reload} />
                 ))}
                 {pending.length > CARDS_ON_HOME ? (
-                  <Pressable
+                  <Tap
+                    feel="button"
                     accessibilityRole="link"
-                    onPress={() => go('/bookings?tab=new')}
+                    onPress={() => go(detlioRequestsPath(null, false))}
                     style={styles.seeAllRow}
                   >
                     <T size={15} weight={500}>
@@ -201,7 +237,7 @@ function HomeScreen() {
                         ),
                       })}
                     </T>
-                  </Pressable>
+                  </Tap>
                 ) : null}
               </>
             )}

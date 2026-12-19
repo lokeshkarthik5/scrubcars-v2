@@ -7,6 +7,7 @@ import { createStyles } from '@repo/native-ui/theme';
 
 import { useNavClearance } from './bottom-nav';
 import { CompanySwitcher } from './company-switcher';
+import { TopGlow } from '@repo/native-ui/finish';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { SupportSessionBanner, useSupportSession } from './support-session-banner';
 
@@ -81,9 +82,11 @@ export function AppShell({
       behavior={footer && Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.page, { paddingTop: insets.top }]}
     >
+      {/* The customer app's faint red light at the top, behind everything (dark theme). */}
+      <TopGlow />
       <ScrollView
         ref={scrollRef}
-        style={styles.page}
+        style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         // Without a docked footer nothing lifts the page above the keyboard: iOS adds the
         // keyboard's height to the scroll's bottom inset and scrolls the focused box into
@@ -116,6 +119,7 @@ export function AppShell({
 
 const useStyles = createStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.canvas },
+  scroll: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 16 },
   footer: {
     borderTopWidth: 1,

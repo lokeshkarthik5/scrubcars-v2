@@ -1,55 +1,60 @@
 import { useBookDay } from '@repo/core/api/hooks/use-garage-book';
+import type { BookDay } from '@repo/core/api/garage-book';
 import { istDateKey, rupees, rupeesShort, showClosingCard, type BookFilter } from '@repo/core/garage-book';
 import { useT } from '@repo/core/i18n';
 import type { Booking } from '@repo/core/types';
-import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useState } from 'react';
 
 import { Odometer } from '@repo/native-ui/finish';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 
+import { HeroFigure, MoneyHero } from '@/components/home/money-hero';
 import { useWaitingWalkIns } from '@/lib/book-offline';
 
 import { DayList } from './day-list';
 import { ClosingCard } from './moments';
-import { Tile } from './parts';
 import { RequestCard } from './request-card';
 
-/** Home with Garage Book on (B1; the web's components/book/book-home.tsx). */
-export function BookHome({ pending, now, onChanged }: { pending: Booking[]; now: number; onChanged: () => void }) {
+/** Today's day with the walk-ins still on the phone, for Home's hero and its bento. */
+export function useBookHomeDay(now: number, enabled = true) {
+  const day = useBookDay(undefined, enabled);
+  const waiting = useWaitingWalkIns(istDateKey(new Date(now)));
+  return { day, waiting };
+}
+
+/**
+ * Home with Garage Book on (B1; the web's components/book/book-home.tsx), money first
+ * (1.0.1 option A): the hero with what was taken today and the walk-in pill, the Detlio
+ * request waiting for an answer, then what Home puts in `middle` (the bento, the setup card,
+ * Enquiries), the closing card, and today's jobs.
+ */
+export function BookHome({
+  pending,
+  now,
+  onChanged,
+  middle,
+  home,
+}: {
+  pending: Booking[];
+  now: number;
+  onChanged: () => void;
+  middle?: ReactNode;
+  home: ReturnType<typeof useBookHomeDay>;
+}) {
   const t = useT();
   const [filter, setFilter] = useState<BookFilter>('all');
   const { added } = useLocalSearchParams<{ added?: string }>();
-  const day = useBookDay(undefined);
-  const waiting = useWaitingWalkIns(istDateKey(new Date(now)));
+  const { day, waiting } = home;
   const data = day.data;
   return (
     <>
+      <Hero data={data} extra={waiting.length} />
       {pending[0] ? <RequestCard booking={pending[0]} now={now} more={pending.length - 1} onChanged={onChanged} /> : null}
+      {middle}
       {data ? (
         <>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Tile
-              label={t("Today's jobs")}
-              value={data.counts.all + waiting.length}
-              sub={t('{detlio} Detlio · {own} your own', { detlio: data.counts.detlio, own: data.counts.own + waiting.length })}
-            />
-            {data.taken ? (
-              <Tile
-                label={t('Taken today')}
-                value={<Odometer value={rupees(data.taken.totalPaise) ?? '₹0'} numeric={data.taken.totalPaise} size={24} lh={30} />}
-                sub={t('{own} own · {detlio} Detlio', { own: rupeesShort(data.taken.ownPaise), detlio: rupeesShort(data.taken.detlioPaise) })}
-              />
-            ) : (
-              <Tile
-                label={t('Done today')}
-                value={data.jobs.filter((job) => (job.source === 'own' ? job.status === 'done' : job.status === 'completed')).length}
-                sub={t('Detlio and your own')}
-              />
-            )}
-          </View>
           {showClosingCard(data, new Date(now)) ? <ClosingCard day={data} /> : null}
           <DayList
             day={data}
@@ -58,7 +63,7 @@ export function BookHome({ pending, now, onChanged }: { pending: Booking[]; now:
             onFilter={setFilter}
             dropId={added ?? null}
             header={
-              <T accessibilityRole="header" variant="t2">
+              <T accessibilityRole="header" size={20} lh={26} tracking={-0.015}>
                 {t('Today')}
               </T>
             }
@@ -70,5 +75,38 @@ export function BookHome({ pending, now, onChanged }: { pending: Booking[]; now:
         <SkeletonList count={3} height={80} />
       )}
     </>
+  );
+}
+
+/** "Taken today" for the owner (the API sends money only to them), else today's jobs. */
+function Hero({ data, extra }: { data: BookDay | undefined; extra: number }) {
+  const t = useT();
+  const cta = t('New walk-in job');
+  const open = () => router.push('/book/new' as Href);
+  if (data?.taken) {
+    const total = rupees(data.taken.totalPaise) ?? '₹0';
+    const line = t('{own} own · {detlio} Detlio', { own: rupeesShort(data.taken.ownPaise), detlio: rupeesShort(data.taken.detlioPaise) });
+    return (
+      <MoneyHero
+        label={t('Taken today')}
+        figure={<Odometer value={total} numeric={data.taken.totalPaise} size={40} lh={44} weight={300} />}
+        line={line}
+        cta={cta}
+        onCta={open}
+        accessibilityLabel={`${t('Taken today')}: ${total}. ${line}`}
+      />
+    );
+  }
+  const count = data ? data.counts.all + extra : null;
+  const line = data ? t('{detlio} Detlio · {own} your own', { detlio: data.counts.detlio, own: data.counts.own + extra }) : null;
+  return (
+    <MoneyHero
+      label={t("Today's jobs")}
+      figure={<HeroFigure>{count === null ? '–' : String(count)}</HeroFigure>}
+      line={line}
+      cta={cta}
+      onCta={open}
+      accessibilityLabel={count === null ? t("Today's jobs") : `${t("Today's jobs")}: ${count}. ${line ?? ''}`}
+    />
   );
 }

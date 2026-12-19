@@ -21,3 +21,13 @@ export const PLACE_HOME: Record<Place, string> = {
   customers: '/book/customers',
   business: '/book/business',
 };
+
+/**
+ * Where a Detlio booking waiting for an answer is shown (P-02): with Garage Book on, Jobs
+ * with the Detlio filter (the job lit up when given); off, Bookings › New as before.
+ */
+export function detlioRequestsPath(job?: string | null, bookOn = garageBookOnNow()): string {
+  const id = job ? encodeURIComponent(job) : null;
+  if (bookOn) return `/book/jobs?filter=detlio${id ? `&job=${id}` : ''}`;
+  return `/bookings?tab=new${id ? `&job=${id}` : ''}`;
+}
