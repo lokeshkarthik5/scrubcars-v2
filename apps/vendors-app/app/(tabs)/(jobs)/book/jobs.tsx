@@ -64,6 +64,15 @@ function JobsScreen() {
     if (askedView === 'month') setMonth('calendar');
     else if (askedView === 'done') setMonth('done');
   }, [askedView]);
+  // A push or Home's request card names a booking: show it whatever filter or view was left on
+  // (review fix). The filter above follows ?filter= only when it changes, so after push A
+  // (detlio) and a switch to Own, push B kept Own, or Month, and B was never shown.
+  const askedJob = params.job;
+  useEffect(() => {
+    if (!askedJob) return;
+    setFilter('detlio');
+    setMonth(null);
+  }, [askedJob]);
 
   const day = useBookDay(date === today ? undefined : date);
   const waiting = useWaitingWalkIns(date);
