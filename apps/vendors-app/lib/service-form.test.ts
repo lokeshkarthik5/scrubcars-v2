@@ -5,6 +5,8 @@ import type { Service, ServicePackage } from '@repo/core/types';
 
 import {
   approxInvalid,
+  approxMaxProblem,
+  approxMaxToSend,
   canSubmitPackage,
   canSubmitService,
   emptyPackageForm,
@@ -186,4 +188,36 @@ test('Edit of a free inspection: the fee box starts empty, never "0", and the ap
   expect(form).toMatchObject({ pricingType: 'on_inspection', price: '', approxPrice: '1500' });
   expect(formFromService(svc({ pricingType: 'on_inspection', price: 299 }))).toMatchObject({ price: '299', approxPrice: '' });
   expect(formFromService(svc({ approxPrice: 1500 })).approxPrice).toBe('');
+});
+
+test('P-09: "Up to" is empty, or above ₹0 with a "From", and never below it', () => {
+  expect(approxMaxProblem('1500', '')).toBeNull();
+  expect(approxMaxProblem('1500', '4000')).toBeNull();
+  expect(approxMaxProblem('1500', '1500')).toBeNull();
+  expect(approxMaxProblem('1500', '0')).toBe('invalid');
+  expect(approxMaxProblem('1500', 'abc')).toBe('invalid');
+  expect(approxMaxProblem('', '4000')).toBe('needs_from');
+  expect(approxMaxProblem('1500', '1000')).toBe('below');
+  const inspection = { ...emptyServiceForm, name: 'Dent repair', pricingType: 'on_inspection' as const, approxPrice: '1500' };
+  expect(canSubmitService({ ...inspection, approxPriceMax: '4000' })).toBe(true);
+  expect(canSubmitService({ ...inspection, approxPriceMax: '1000' })).toBe(false);
+  expect(canSubmitService({ ...inspection, approxPrice: '', approxPriceMax: '4000' })).toBe(false);
+});
+
+test('P-09: the payload sends the top only above the approx price, null clears it', () => {
+  const inspection = { ...emptyServiceForm, name: 'Dent repair', pricingType: 'on_inspection' as const, approxPrice: '1500' };
+  expect(servicePayload({ ...inspection, approxPriceMax: '4000' })).toMatchObject({ approxPrice: 1500, approxPriceMax: 4000 });
+  expect(servicePayload({ ...inspection, approxPriceMax: '1500' })).toMatchObject({ approxPriceMax: null });
+  expect(servicePayload({ ...inspection, approxPriceMax: '' })).toMatchObject({ approxPriceMax: null });
+  expect(approxMaxToSend('', '4000')).toBeNull();
+});
+
+test('P-09: editing loads the range, and only a real one', () => {
+  expect(formFromService(svc({ pricingType: 'on_inspection', price: 299, approxPrice: 1500, approxPriceMax: 4000 }))).toMatchObject({
+    approxPrice: '1500',
+    approxPriceMax: '4000',
+  });
+  expect(formFromService(svc({ pricingType: 'on_inspection', price: 299, approxPrice: 1500, approxPriceMax: 1500 })).approxPriceMax).toBe('');
+  expect(formFromService(svc({ pricingType: 'on_inspection', price: 299, approxPriceMax: 4000 })).approxPriceMax).toBe('');
+  expect(emptyServiceForm.approxPriceMax).toBe('');
 });

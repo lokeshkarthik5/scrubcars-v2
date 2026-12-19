@@ -23,6 +23,8 @@ export interface ServiceForm extends PricingFields {
   category: ServiceCategory;
   /** On inspection only (0073): the optional approx price, a guide never charged. */
   approxPrice: string;
+  /** Its top as a range (0090, P-09): "Up to", optional; only with an approx price. */
+  approxPriceMax: string;
 }
 
 export interface PackageForm extends PricingFields {
@@ -41,6 +43,7 @@ export const emptyServiceForm: ServiceForm = {
   priceSedan: '',
   priceSuv: '',
   approxPrice: '',
+  approxPriceMax: '',
   durationMins: '30',
 };
 
@@ -79,12 +82,34 @@ export function approxInvalid(approx: string): boolean {
 }
 
 /**
+ * What's wrong with the "Up to" box (0090, P-09), or null, as the portal's
+ * apps/vendors/lib/inspection-price.ts: empty is fine; typed, it must be above
+ * ₹0, have a "From" with it, and not be below it (equal is saved as one price).
+ */
+export function approxMaxProblem(approx: string, top: string): 'invalid' | 'needs_from' | 'below' | null {
+  if (top.trim() === '') return null;
+  const value = Number(top);
+  if (!(Number.isFinite(value) && value > 0)) return 'invalid';
+  const from = positive(approx);
+  if (from === undefined) return 'needs_from';
+  return value < from ? 'below' : null;
+}
+
+/** The "Up to" to send: above the approx price, else null (none, cleared, equal, or no approx). */
+export function approxMaxToSend(approx: string, top: string): number | null {
+  const from = positive(approx);
+  const value = positive(top);
+  return from !== undefined && value !== undefined && value > from ? value : null;
+}
+
+/**
  * A service's pricing: as hasValidPricing, except that on inspection the fee is
  * optional (empty is a free inspection, booked with nothing to pay) and only the
- * approx price is checked. A package keeps hasValidPricing: its fee stays required.
+ * approx price and its "Up to" are checked. A package keeps hasValidPricing: its
+ * fee stays required.
  */
 export function hasValidServicePricing(form: ServiceForm): boolean {
-  if (form.pricingType === 'on_inspection') return !approxInvalid(form.approxPrice);
+  if (form.pricingType === 'on_inspection') return !approxInvalid(form.approxPrice) && approxMaxProblem(form.approxPrice, form.approxPriceMax) === null;
   return hasValidPricing(form);
 }
 
@@ -117,6 +142,8 @@ export function servicePayload(form: ServiceForm) {
     priceSuv: positive(form.priceSuv),
     // Sent for On inspection only (core's pricingPayload); null clears it.
     approxPrice: positive(form.approxPrice) ?? null,
+    // Its top (0090): null clears it, and an equal pair is one price.
+    approxPriceMax: approxMaxToSend(form.approxPrice, form.approxPriceMax),
     durationMins: Number(form.durationMins),
   };
 }
@@ -163,6 +190,10 @@ export function formFromService(svc: Service): ServiceForm {
     // A free inspection's fee box starts empty, never "0" (0073).
     price: inspection && !(svc.price > 0) ? '' : pricing.price,
     approxPrice: inspection && svc.approxPrice != null && svc.approxPrice > 0 ? String(svc.approxPrice) : '',
+    approxPriceMax:
+      inspection && svc.approxPrice != null && svc.approxPrice > 0 && svc.approxPriceMax != null && svc.approxPriceMax > svc.approxPrice
+        ? String(svc.approxPriceMax)
+        : '',
   };
 }
 
