@@ -6,12 +6,15 @@ import { BackHandler, Platform } from 'react-native';
 
 import { backOnHome, LEAVE_HINT, LEAVE_WINDOW_MS } from './back-to-leave';
 
-/** For the Home tab's screen: while it is focused on Android, back asks twice before leaving. */
-export function useBackToLeave() {
+/**
+ * For the screen a person lands on (Home signed in; the garage list as a guest): while it is
+ * focused on Android, back asks twice before leaving. `enabled` false leaves back alone.
+ */
+export function useBackToLeave(enabled = true) {
   const last = useRef<number | null>(null);
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== 'android') return undefined;
+      if (Platform.OS !== 'android' || !enabled) return undefined;
       last.current = null;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         const now = Date.now();
@@ -24,6 +27,6 @@ export function useBackToLeave() {
         return true;
       });
       return () => sub.remove();
-    }, [])
+    }, [enabled])
   );
 }

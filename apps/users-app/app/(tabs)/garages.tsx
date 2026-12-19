@@ -19,6 +19,7 @@ import { AreaPicker } from '@/components/area/area-picker';
 import { ContinueBookingCard } from '@/components/checkout/continue-booking';
 import { GarageList } from '@/components/garage/garage-list';
 import { useAuth } from '@/lib/auth';
+import { useBackToLeave } from '@/lib/use-back-to-leave';
 import { useCustomerPlace } from '@/lib/customer-place';
 import { isCitywide, useLocationStore } from '@/lib/location';
 
@@ -48,6 +49,8 @@ export default function GaragesScreen() {
   const keepSort = useCallback((sort: string) => router.setParams({ sort }), []);
 
   const user = useAuth((s) => s.user);
+  // A guest lands here, so Android back asks twice before leaving (B6); signed in, it goes back to Home.
+  useBackToLeave(!user);
   const profile = useUserStore((s) => s.profile);
   const location = useLocationStore((s) => s.location);
   const permission = useLocationStore((s) => s.permission);
