@@ -48,6 +48,7 @@ export function bookPlace(path: string | null): Place | null {
       '/agreement',
       '/account',
       '/profile',
+      '/setup',
     ].some((route) => under(path, route))
   ) {
     return 'business';

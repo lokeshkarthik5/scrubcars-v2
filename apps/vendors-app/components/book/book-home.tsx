@@ -25,21 +25,25 @@ export function useBookHomeDay(now: number, enabled = true) {
 }
 
 /**
- * Home with Garage Book on (B1; the web's components/book/book-home.tsx), money first
- * (1.0.1 option A): the hero with what was taken today and the walk-in pill, the Detlio
- * request waiting for an answer, then what Home puts in `middle` (the bento, the setup card,
- * Enquiries), the closing card, and today's jobs.
+ * Home with Garage Book on (B1; the web's components/book/book-home.tsx). The Detlio request
+ * waiting for an answer comes first, right under the header (Partner 1.0.1, the owner's
+ * ask), then what Home puts in `notices` (the one to-do banner or the agreement, and the
+ * garage's own notices), then money (1.0.1 option A: the hero with what was taken today and
+ * the walk-in pill), what Home puts in `middle` (the bento, the setup card, Enquiries), the
+ * closing card, and today's jobs.
  */
 export function BookHome({
   pending,
   now,
   onChanged,
+  notices,
   middle,
   home,
 }: {
   pending: Booking[];
   now: number;
   onChanged: () => void;
+  notices?: ReactNode;
   middle?: ReactNode;
   home: ReturnType<typeof useBookHomeDay>;
 }) {
@@ -50,8 +54,9 @@ export function BookHome({
   const data = day.data;
   return (
     <>
-      <Hero data={data} extra={waiting.length} />
       {pending[0] ? <RequestCard booking={pending[0]} now={now} more={pending.length - 1} onChanged={onChanged} /> : null}
+      {notices}
+      <Hero data={data} extra={waiting.length} />
       {middle}
       {data ? (
         <>
@@ -85,7 +90,14 @@ function Hero({ data, extra }: { data: BookDay | undefined; extra: number }) {
   const open = () => router.push('/book/new' as Href);
   if (data?.taken) {
     const total = rupees(data.taken.totalPaise) ?? '₹0';
-    const line = t('{own} own · {detlio} Detlio', { own: rupeesShort(data.taken.ownPaise), detlio: rupeesShort(data.taken.detlioPaise) });
+    const own = rupeesShort(data.taken.ownPaise);
+    const detlio = rupeesShort(data.taken.detlioPaise);
+    // Monthly plans sold today (0091) are already inside "own": said, never added again.
+    const plans = data.taken.plansPaise ?? 0;
+    const line =
+      plans > 0
+        ? t('{own} own (incl. {plans} plans) · {detlio} Detlio', { own, plans: rupeesShort(plans), detlio })
+        : t('{own} own · {detlio} Detlio', { own, detlio });
     return (
       <MoneyHero
         label={t('Taken today')}

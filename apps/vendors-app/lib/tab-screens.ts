@@ -36,6 +36,8 @@ export const SECTION_SCREENS: Record<Section, readonly string[]> = {
     'book/stock/order',
     'book/stock/[id]',
     'profile',
+    // Finish your garage (1.0.1 P-08).
+    'setup',
     'services',
     'earnings',
     'reviews',

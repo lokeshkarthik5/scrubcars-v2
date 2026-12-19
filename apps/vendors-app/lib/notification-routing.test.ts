@@ -1,8 +1,13 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test';
 
+import { GARAGE_NUDGE_ORDER, GARAGE_READINESS_WORDS } from '@repo/core/garage-readiness';
+
 import { tabFromQuery } from './jobs';
+import { jobsPathFor } from './jobs-link';
 import { pathFromPushUrl } from './notification-routing';
+import { settingsSection } from './settings-logic';
+import { SECTION_SCREENS } from './tab-screens';
 
 test('every push path the server sends (lib/push-messages.ts) keeps its target', () => {
   expect(pathFromPushUrl('/bookings?tab=incoming#job-j1')).toBe('/bookings?tab=incoming&job=j1');
@@ -34,5 +39,20 @@ test("the old tab names land on today's lists", () => {
 test('anything else opens the start, as the service worker does', () => {
   for (const url of ['https://evil.example/x', '//evil.example/x', 'bookings', '', undefined, null, 42]) {
     expect(pathFromPushUrl(url)).toBe('/');
+  }
+});
+
+test("the weekly profile nudge opens the screen that does the step (server profile-nudge.ts, core's checklist routes)", () => {
+  for (const key of GARAGE_NUDGE_ORDER) {
+    const url = GARAGE_READINESS_WORDS[key].route!;
+    const path = pathFromPushUrl(url);
+    expect(path).toBe(url);
+    // Not a Bookings address, so Jobs leaves it alone, with the book on or off.
+    expect(jobsPathFor(path, true)).toBe(url);
+    const [pathname, query = ''] = path.split('?');
+    // A page the Business stack has, and a Settings section it opens straight at.
+    expect(SECTION_SCREENS['(business)']).toContain(pathname === '/settings' ? 'settings/index' : pathname!.slice(1));
+    const section = new URLSearchParams(query).get('section');
+    if (pathname === '/settings') expect(settingsSection(section ?? undefined)).not.toBeNull();
   }
 });

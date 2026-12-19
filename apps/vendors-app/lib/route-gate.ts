@@ -6,7 +6,7 @@
 const GUEST_ROUTES = ['/', '/login', '/verify-otp'];
 const ONBOARDING_CREATE_ROUTES = ['/onboarding/step-1', '/onboarding/step-2'];
 /** An operator's nav is Home and Bookings; the server refuses the rest anyway. */
-const OPERATOR_HIDDEN = ['/earnings', '/services', '/settings', '/agreement', '/guarantee', '/photos'];
+const OPERATOR_HIDDEN = ['/earnings', '/services', '/settings', '/agreement', '/guarantee', '/photos', '/setup'];
 
 const matches = (pathname: string, routes: string[]) =>
   routes.some((route) => pathname === route || pathname.startsWith(`${route}/`));

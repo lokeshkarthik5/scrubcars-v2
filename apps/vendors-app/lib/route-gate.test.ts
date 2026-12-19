@@ -45,7 +45,7 @@ test('onboarding: the wizard can hold the gate while it walks from step 2 to ste
 });
 
 test("an operator is kept off the owner's screens, not off the jobs", () => {
-  for (const path of ['/earnings', '/services', '/settings', '/settings/documents', '/settings/members', '/agreement', '/guarantee', '/photos']) {
+  for (const path of ['/earnings', '/services', '/settings', '/settings/documents', '/settings/members', '/agreement', '/guarantee', '/photos', '/setup']) {
     expect(gateRedirect(path, operator)).toBe('/home');
     expect(gateRedirect(path, owner)).toBeNull();
   }
