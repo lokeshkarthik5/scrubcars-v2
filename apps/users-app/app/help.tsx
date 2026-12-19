@@ -6,6 +6,7 @@ import { IconChevronDown, IconSearch } from '@repo/native-ui/icons';
 import { ScCard } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
+import { KeyboardLift } from '@repo/native-ui/keyboard-lift';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
@@ -85,7 +86,7 @@ export default function HelpScreen() {
   const found = countQuestions(groups);
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <KeyboardLift style={[styles.page, { paddingTop: insets.top }]}>
       <PageHeader title={t(HELP_INTRO.title)} backTo="/profile" />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
         {HELP_DRAFT ? (
@@ -161,7 +162,7 @@ export default function HelpScreen() {
         </ScCard>
       </ScrollView>
       <RaiseComplaintSheet open={raising} onClose={() => setRaising(false)} booking={null} />
-    </View>
+    </KeyboardLift>
   );
 }
 

@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { PEEK_PLANE_PX, peekZoom, planePoint, tiltProject } from '@/lib/map-3d';
+import { PEEK_PLANE_PX, peekFitZoom, peekZoom, planePoint, tiltProject } from '@/lib/map-3d';
 import type { LatLng } from '@/lib/map-view';
 
 /** The card's height, and where on it the customer stands (the plane's anchor). */
@@ -76,7 +76,18 @@ export function MapPeek({
     () => vendors.filter((v): v is Vendor & { lat: number; lng: number } => v.lat != null && v.lng != null),
     [vendors]
   );
-  const zoom = useMemo(() => peekZoom(centre, pinned), [centre, pinned]);
+  // Fitted through the tilt, so every counted garage shows on the card: clear of the faded top,
+  // and above the count and Map pills at the bottom (D-26: the dots are the garages counted).
+  const zoom = useMemo(
+    () =>
+      width > 0
+        ? peekFitZoom(centre, pinned, (offset) => {
+            const at = tiltProject(offset, { x: width / 2, y: ANCHOR_Y }, TILT, PERSPECTIVE, { x: width / 2, y: ANCHOR_Y });
+            return at.x >= 20 && at.x <= width - 20 && at.y >= 26 && at.y <= CARD_HEIGHT - 52;
+          })
+        : peekZoom(centre, pinned),
+    [centre, pinned, width]
+  );
   const nearestId = useMemo(() => {
     if (!origin) return null;
     let best: { id: string; km: number } | null = null;

@@ -52,6 +52,7 @@ import { coarse, isCitywide, useLocationStore } from '@/lib/location';
 import { shineOn, useShineConfig } from '@repo/core/api/hooks/use-shine-score';
 import { otpFlow } from '@/lib/otp-flow';
 import { usePendingCheckout } from '@/lib/pending-checkout';
+import { useBackToLeave } from '@/lib/use-back-to-leave';
 import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 
 /** "Good morning" before noon, "Good afternoon" until 5 pm, then "Good evening", in Chennai. */
@@ -119,6 +120,8 @@ export default function HomeScreen() {
   // Shine Score (0078): its tile only while the API says it is on.
   const shine = shineOn(useShineConfig(!!authUser).data);
   useRefreshOnFocus(['home']);
+  // Android: back on Home asks twice before leaving the app (B6).
+  useBackToLeave();
 
   const [selectedCar, setSelectedCar] = useState(0);
   const [addCarOpen, setAddCarOpen] = useState(false);

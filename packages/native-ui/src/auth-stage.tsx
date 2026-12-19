@@ -86,7 +86,7 @@ function Stage({
       <Glow id="glowTop" size={440} opacity={0.28} style={{ right: -128, top: 40 }} />
       <Glow id="glowLow" size={380} opacity={0.14} style={{ left: -160, bottom: 192 }} />
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.fill}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.column, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}

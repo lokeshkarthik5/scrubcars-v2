@@ -53,6 +53,21 @@ export function peekZoom(centre: LatLng, points: readonly LatLng[], reach = 0.36
   return 11;
 }
 
+/**
+ * The closest zoom, 15 down to 8, at which every garage lands where `shows` says it can be
+ * seen. The peek asks this with the tilt applied: tilted back, ground north of the customer
+ * rises towards the card's top, so peekZoom's square fit put the garages up there above the
+ * card, out of sight, while the count still named them. It goes further out than peekZoom
+ * because the card's plane is a drawn grid, not map tiles: zoom only spaces the dots, and a
+ * garage 10 km north needs about zoom 9 to clear the card's top.
+ */
+export function peekFitZoom(centre: LatLng, points: readonly LatLng[], shows: (offset: Point) => boolean): number {
+  for (let zoom = 15; zoom > 8; zoom -= 0.25) {
+    if (points.every((p) => shows(planePoint(p, centre, zoom, { x: 0, y: 0 })))) return zoom;
+  }
+  return 8;
+}
+
 /** Where a point sits on the plane, in plane pixels, with `centre` at `anchor`. */
 export function planePoint(point: LatLng, centre: LatLng, zoom: number, anchor: Point): Point {
   const p = worldPixel(point, zoom);

@@ -41,7 +41,7 @@ import { OutsideCityChip } from '@/components/garage/tier';
 import { useNavClearance } from '@/components/hub-nav';
 import { useCustomerPlace } from '@/lib/customer-place';
 import { coarse, isApproximate, isCitywide, useLocationStore } from '@/lib/location';
-import { mapAvailable } from '@/lib/location-picker-logic';
+import { androidMapsInBuild, mapAvailable } from '@/lib/location-picker-logic';
 import { framingBounds, hasMovedMeaningfully, mapMarks, pinLabel, regionToBounds, regionZoom, type LatLngBounds } from '@/lib/map-view';
 
 const PAGE_LIMIT = 50;
@@ -569,7 +569,7 @@ export default function MapScreen() {
 
   const goBack = () => (router.canGoBack() ? router.back() : router.navigate('/home' as Href));
 
-  const mapShown = mapAvailable(Platform.OS, Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+  const mapShown = mapAvailable(Platform.OS, androidMapsInBuild(Constants.expoConfig?.extra));
   // Opens on the customer's city's centre while there is no place (0070).
   const center = location ? { latitude: location.lat, longitude: location.lng } : { latitude: myCity.centre.lat, longitude: myCity.centre.lng };
   const chosen = vendors.find((v) => v.id === selectedId);
@@ -644,7 +644,8 @@ export default function MapScreen() {
           </Marker>
         ) : null}
       </MapView> : (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.noMap]}>
+        // Centred in the open space between the top bar and the garage pills, not behind the pills.
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.noMap, { paddingTop: insets.top + 64, paddingBottom: 460 }]}>
           <T size={13} lh={18} align="center" color={colors.textSecondary}>
             {t("The map isn't available in this version of the app. Garages near you are listed here.")}
           </T>

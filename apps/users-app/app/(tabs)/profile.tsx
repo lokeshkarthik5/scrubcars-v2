@@ -5,6 +5,7 @@ import { rewardsEnabled, useRewardsConfig, useRewardsSummary } from '@repo/core/
 import { useSlotAlerts } from '@repo/core/api/hooks/use-slot-alerts';
 import { getPushConfig } from '@repo/core/api/push';
 import { createAddress, createVehicle, deleteAddress, deleteVehicle, setDefaultAddress, setDefaultVehicle } from '@repo/core/api/users';
+import { withPincode } from '@repo/core/address-line';
 import { firstNameOf, initialOf } from '@repo/core/home-display';
 import { CUSTOMER_TAMIL, LANGUAGE_NAMES, LANGUAGE_OPTIONS, msg, useLang, useT, useTn } from '@repo/core/i18n';
 import { formatRupees } from '@repo/core/job-records';
@@ -46,7 +47,7 @@ import { errorText } from '@/lib/error-text';
 import { uploadAvatarPhoto } from '@/lib/photo-upload';
 import { NO_PIN_TEXT, type PinText, refillFromPin } from '@/lib/pin-autofill';
 import { RecommendSheet, useCustomerZone } from '@/components/reach/free-wash';
-import { AddressMapBand, BringGarageHubCard, CarCards, HubList, HubPill, HubRow, HubSectionHead, ProfileStats, ProfileTiles } from '@/components/profile/profile-hub';
+import { AddressMapBand, BringGarageHubCard, CarCards, HubList, HubPill, HubRow, HubSectionHead, ProfileHeadCard, ProfileStats, ProfileTiles } from '@/components/profile/profile-hub';
 import { useSavedGarages } from '@repo/core/api/hooks/use-favourites';
 import { bookingFigures } from '@repo/core/profile-figures';
 import { useBookingsStore } from '@repo/core/stores/bookings-store';
@@ -221,7 +222,7 @@ export default function ProfileScreen() {
   }
 
   const shown = profile ?? user;
-  const areaLine = profile?.area ? [profile.area, profile.pincode].filter(Boolean).join(' – ') : null;
+  const areaLine = profile?.area ? withPincode(profile.area, profile.pincode, ' – ') : null;
   const phone = user.phone.length === 10 ? `+91 ${user.phone.slice(0, 5)} ${user.phone.slice(5)}` : `+91 ${user.phone}`;
 
   const pickAvatar = async () => {
@@ -287,7 +288,8 @@ export default function ProfileScreen() {
     try {
       const created = await createAddress({
         label: addressForm.label,
-        address: `${addressForm.address}, ${addressForm.pincode}`,
+        // The pincode once: a picked pin may have put it in the street already (B7).
+        address: withPincode(addressForm.address, addressForm.pincode),
         city: addressForm.city,
         lat: addressForm.pin?.lat,
         lng: addressForm.pin?.lng,
@@ -381,7 +383,7 @@ export default function ProfileScreen() {
       {title}
       {/* You (22 Nov 2026, the Home look): the photo with its thin red ring, the name large,
           then three quiet figures. The website's Profile. */}
-      <HubCard style={styles.head}>
+      <ProfileHeadCard style={styles.head}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Edit name and email')} onPress={() => setEditingProfile(true)} style={styles.editDisc}>
           <IconPencil size={16} color={colors.textPrimary} />
         </Pressable>
@@ -429,13 +431,13 @@ export default function ProfileScreen() {
             ]}
           />
         ) : null}
-      </HubCard>
+      </ProfileHeadCard>
 
       <View onLayout={(e) => (sections.current.vehicles = e.nativeEvent.layout.y)} style={styles.section}>
         {vehicles.length === 0 && !showVehicleForm ? (
           <HubCard style={styles.emptyCard}>
             <T size={13} lh={18} color={colors.dim}>
-              {t('Your garage')}
+              {t('Your car')}
             </T>
             <T size={15} lh={20} color={colors.textSecondary}>
               {t('No vehicles added yet.')}
@@ -563,8 +565,9 @@ export default function ProfileScreen() {
                   <T size={15} lh={20} numberOfLines={1}>
                     {a.label}
                   </T>
-                  <T size={12} lh={16} color={colors.dim} numberOfLines={1}>
-                    {a.pincode ? `${a.address} · ${a.pincode}` : a.address}
+                  {/* "street, city" once, the pincode only if the line lacks it; two lines before it cuts off (B7). */}
+                  <T size={12} lh={16} color={colors.dim} numberOfLines={2}>
+                    {withPincode(a.address, a.pincode, ' · ')}
                   </T>
                 </View>
                 {a.isDefault ? (
@@ -747,7 +750,7 @@ const useStyles = createStyles((c) => ({
   head: { alignItems: 'center', paddingTop: 28, paddingBottom: 22, paddingHorizontal: 20 },
   editDisc: { position: 'absolute', top: 12, right: 12, height: 44, width: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
   avatar: { height: 88, width: 88 },
-  avatarRing: { height: 88, width: 88, borderRadius: 44, padding: 4, borderWidth: 1.5, borderColor: 'rgba(228,0,43,0.75)', shadowColor: '#E4002B', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } },
+  avatarRing: { height: 88, width: 88, borderRadius: 44, padding: 4, borderWidth: 1.5, borderColor: 'rgba(228,0,43,0.75)', shadowColor: '#E4002B', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, ...(c.scheme === 'light' ? { backgroundColor: '#FFE3E7', borderColor: '#F08A9C', shadowOpacity: 0.18 } : null) },
   avatarFill: { flex: 1, borderRadius: 40, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { height: '100%', width: '100%' },
   cameraDot: { position: 'absolute', right: -2, bottom: -2, height: 28, width: 28, borderRadius: 14, borderWidth: 2, borderColor: c.cardBottom, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },

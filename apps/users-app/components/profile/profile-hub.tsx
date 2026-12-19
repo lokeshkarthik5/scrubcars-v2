@@ -15,12 +15,12 @@ import {
 } from '@repo/native-ui/icons';
 import { Disc, HubCard, PressRow } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
-import { createStyles, useColors } from '@repo/native-ui/theme';
+import { createStyles, useColors, useTheme } from '@repo/native-ui/theme';
 import { ctaGradient } from '@repo/native-ui/tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, router } from 'expo-router';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { NumberPlate } from '@/components/moments/number-plate';
@@ -33,18 +33,35 @@ import { NumberPlate } from '@/components/moments/number-plate';
 
 type Icon = (props: IconProps) => ReactElement;
 
-/** Three quiet figures under the name: bookings, garages tried, cars. */
+/**
+ * The top card of Profile (photo, name, figures). Dark: the usual hub card. Light: a soft red
+ * wash from the top to white with a pale red edge (B5), so the page is not all white.
+ */
+export function ProfileHeadCard({ style, children }: { style?: ViewStyle; children: ReactNode }) {
+  const styles = useStyles();
+  if (useTheme().scheme !== 'light') return <HubCard style={style}>{children}</HubCard>;
+  return (
+    <View style={[styles.headLight, style]}>
+      <LinearGradient colors={['#FFE3E7', '#FFFFFF']} locations={[0, 0.7]} style={styles.fill} pointerEvents="none" />
+      {children}
+    </View>
+  );
+}
+
+/** Three quiet figures under the name: bookings, garages tried, cars. On light grey tiles in light (B5). */
 export function ProfileStats({ items }: { items: { value: number; label: string }[] }) {
   const colors = useColors();
   const styles = useStyles();
+  const light = useTheme().scheme === 'light';
   return (
-    <View style={styles.stats}>
+    <View style={[styles.stats, light && styles.statsLight]}>
       {items.map((item, i) => (
-        <View key={item.label} style={[styles.stat, i > 0 && styles.statLine]}>
-          <T num size={26} weight={300} lh={30} tracking={-0.02} align="center">
+        <View key={item.label} style={[styles.stat, light ? styles.statTile : i > 0 && styles.statLine]}>
+          {/* One line each, shrunk to fit rather than broken mid-word at large phone font sizes (B1). */}
+          <T num size={26} weight={300} lh={30} tracking={-0.02} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.statText}>
             {String(item.value)}
           </T>
-          <T size={12} lh={16} color={colors.dim} align="center" numberOfLines={1}>
+          <T size={12} lh={16} color={colors.dim} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.statText}>
             {item.label}
           </T>
         </View>
@@ -264,7 +281,7 @@ export function HubPill({ children, onPress, accessibilityLabel, grow = true }: 
 }
 
 /**
- * "Your garage": a card per car with its plate drawn large in place of a picture (owner,
+ * "Your car": a card per car with its plate drawn large in place of a picture (owner,
  * 22 Nov 2026: Home already shows the car). Two or more swipe sideways, with dots. A car with
  * no plate shows a dashed "Add number plate" that opens Edit. The website's CarCards.
  */
@@ -296,7 +313,7 @@ export function CarCards({
     <HubCard key={v.id} style={[styles.car, many && { width: cardWidth }]}>
       <View style={styles.carHead}>
         <T size={13} lh={18} color={colors.dim}>
-          {t('Your garage')}
+          {t('Your car')}
         </T>
         {v.isDefault ? (
           <View style={styles.defaultTag}>
@@ -393,13 +410,15 @@ export function CarCards({
 /** The faint street lines with a red pin, over the addresses. Decoration only. */
 export function AddressMapBand() {
   const styles = useStyles();
+  // Light: pale streets on a light band, not the dark one (B4). Dark is as it was.
+  const ink = useTheme().scheme === 'light' ? '10,10,11' : '255,255,255';
   return (
     <View style={styles.map} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <Svg width="100%" height="100%" viewBox="0 0 360 104" preserveAspectRatio="none">
         {['M0 28 C80 38 140 8 360 22', 'M0 78 C100 68 200 92 360 72', 'M60 0 C70 40 50 68 80 104', 'M200 0 C190 50 230 68 210 104', 'M300 0 L280 104', 'M120 0 L135 104'].map((d) => (
-          <Path key={d} d={d} stroke="rgba(255,255,255,0.08)" strokeWidth={1.2} fill="none" />
+          <Path key={d} d={d} stroke={`rgba(${ink},0.08)`} strokeWidth={1.2} fill="none" />
         ))}
-        <Path d="M0 52 L360 48" stroke="rgba(255,255,255,0.14)" strokeWidth={3} fill="none" />
+        <Path d="M0 52 L360 48" stroke={`rgba(${ink},0.14)`} strokeWidth={3} fill="none" />
       </Svg>
       <View style={styles.pinGlow} />
       <View style={styles.pin} />
@@ -416,26 +435,28 @@ export function BringGarageHubCard({ onPress }: { onPress: () => void }) {
   const colors = useColors();
   const styles = useStyles();
   const amount = referralAmountLabel();
+  // Light: a light card with a soft red tint and dark words (B4). Dark keeps the red-black card.
+  const light = useTheme().scheme === 'light';
   return (
     <PressRow onPress={onPress} accessibilityLabel={bringGarageRowLabel()}>
       <View style={styles.bring}>
         <LinearGradient
-          colors={['#2A0710', '#160609', '#141416']}
-          locations={[0, 0.55, 1]}
+          colors={light ? ['#FFE9EC', '#FFF6F7'] : ['#2A0710', '#160609', '#141416']}
+          locations={light ? [0, 1] : [0, 0.55, 1]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.fill}
           pointerEvents="none"
         />
         <View style={styles.bringText}>
-          <T size={13} lh={18} color="#FDA4B4">
+          <T size={13} lh={18} color={light ? colors.redText : '#FDA4B4'}>
             {t('Bring your garage')}
           </T>
-          {/* White on the red-black card in both themes: theme text turned dark on it in light (D-25). */}
-          <T size={22} lh={28} tracking={-0.01} color="#FFFFFF" style={styles.bringTitle}>
+          {/* White on the red-black card in dark (D-25); the theme's dark text on the light card. */}
+          <T size={22} lh={28} tracking={-0.01} color={light ? colors.textPrimary : '#FFFFFF'} style={styles.bringTitle}>
             {t('Get {amount} credit', { amount })}
           </T>
-          <T size={13} lh={18} color="rgba(255,255,255,0.72)">
+          <T size={13} lh={18} color={light ? colors.textSecondary : 'rgba(255,255,255,0.72)'}>
             {t('Know a good garage? Bring it to Detlio. You get it when they join and you book them.')}
           </T>
         </View>
@@ -456,6 +477,15 @@ const useStyles = createStyles((c) => ({
   stats: { flexDirection: 'row', alignSelf: 'stretch', marginTop: 22, paddingTop: 18, borderTopWidth: 1, borderTopColor: c.line },
   stat: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2 },
   statLine: { borderLeftWidth: 1, borderLeftColor: c.line },
+  statText: { alignSelf: 'stretch' },
+  statsLight: { gap: 8, paddingTop: 0, borderTopWidth: 0 },
+  statTile: { borderRadius: 16, backgroundColor: '#F4F4F6', paddingVertical: 12 },
+  headLight: {
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#F6C9D0',
+    overflow: 'hidden',
+  },
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12 },
   tileWrap: { flex: 1, minWidth: 0 },
@@ -488,10 +518,10 @@ const useStyles = createStyles((c) => ({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#444444' },
   dotOn: { width: 18, backgroundColor: '#DDDDDD' },
-  map: { height: 104, marginTop: -20, marginHorizontal: -20, marginBottom: 16, backgroundColor: '#101012', overflow: 'hidden', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  map: { height: 104, marginTop: -20, marginHorizontal: -20, marginBottom: 16, backgroundColor: c.scheme === 'light' ? '#F4F4F6' : '#101012', overflow: 'hidden', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   pinGlow: { position: 'absolute', top: 40, left: '50%', marginLeft: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(228,0,43,0.22)' },
   pin: { position: 'absolute', top: 44, left: '50%', marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: '#E4002B' },
-  bring: { minHeight: 132, borderRadius: 28, borderWidth: 1, borderColor: 'rgba(228,0,43,0.35)', overflow: 'hidden', paddingVertical: 18, paddingLeft: 20, paddingRight: 84 },
+  bring: { minHeight: 132, borderRadius: 28, borderWidth: 1, borderColor: c.scheme === 'light' ? '#F6C9D0' : 'rgba(228,0,43,0.35)', overflow: 'hidden', paddingVertical: 18, paddingLeft: 20, paddingRight: 84 },
   bringText: { gap: 4 },
   bringTitle: { marginTop: 2 },
   bringGo: { position: 'absolute', right: 18, bottom: 18, width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },

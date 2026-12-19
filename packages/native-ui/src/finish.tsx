@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -28,6 +29,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 
+import { androidGlassFill } from './glass-fill';
 import { EASE_SETTLE, Pop, PressScale, useReduceMotion } from './motion';
 import { T } from './text';
 import { useColors, useFinish } from './theme';
@@ -181,6 +183,7 @@ export function Glass({
   children?: ReactNode;
 }) {
   const { fx } = useFinish();
+  const fill = base ?? (heavy ? fx.glassSheet : fx.glassBase);
   return (
     <View
       style={[
@@ -193,7 +196,7 @@ export function Glass({
       <BlurView pointerEvents="none" intensity={intensity} tint={fx.glassTint} style={StyleSheet.absoluteFill} />
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: base ?? (heavy ? fx.glassSheet : fx.glassBase) }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: Platform.OS === 'android' ? androidGlassFill(fill) : fill }]}
       />
       <LinearGradient
         pointerEvents="none"
