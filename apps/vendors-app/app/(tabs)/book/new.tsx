@@ -101,6 +101,14 @@ function NewWalkInScreen() {
   }, [linked.data]);
 
   const match = chosen ?? (cleared ? null : linkedRow);
+  // A plan wash is one customer's (review fix): another customer, or none, starts with it off.
+  // Set while rendering, so the next customer's plan is never shown switched on for a frame.
+  const matchId = match?.id ?? null;
+  const [planWashFor, setPlanWashFor] = useState(matchId);
+  if (planWashFor !== matchId) {
+    setPlanWashFor(matchId);
+    setPlanWash(false);
+  }
   // The chosen own customer's page, for their monthly plans (the linked one is the same read).
   const chosenPage = useBookCustomer(match && match.id.startsWith('own:') ? match.id : null);
   // A wash from their plan pays for this job if the job falls in the plan's month (the API's rule).
