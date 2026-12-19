@@ -605,6 +605,8 @@ export const customerApp: Readonly<Record<string, string>> = {
     '{city}-இல் “{query}” என்ற இடம் இல்லை. அருகில் உள்ள பகுதியை முயற்சிக்கவும், அல்லது {city} முழுவதும்.',
   'Other places in {city}': '{city}-இல் மற்ற இடங்கள்',
   'Searching {city}…': '{city}-இல் தேடுகிறது…',
+  // Android back on Home asks twice before leaving (B6).
+  'Press back again to leave Detlio': 'Detlio-விலிருந்து வெளியேற மீண்டும் பின் அழுத்தவும்',
   // ─── Profile in the Home look (22 Nov 2026) ───
   'Garages tried': 'முயன்ற கேரேஜ்கள்',
   'Booking': 'புக்கிங்',
