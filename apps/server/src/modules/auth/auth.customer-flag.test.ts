@@ -102,3 +102,52 @@ describe('signing in to the customer app with a staff-first account', () => {
     expect(written).toEqual([{ phoneVerified: true }])
   })
 })
+
+// D-04: a phone that stayed signed in to the customer app from before the
+// sign-in rule never signs in again; it refreshes. The refresh must set the
+// flag too, or Home keeps answering 403 CUSTOMER_REQUIRED.
+describe('refreshing a customer-app session with a staff-first account', () => {
+  let revoked: string[] = []
+  beforeAll(() => {
+    const user = () => ({
+      id: STAFF_ID,
+      name: 'Staff Person',
+      phone: STAFF_PHONE,
+      email: null,
+      status: 'active',
+      phoneVerified: true,
+      deletedAt: null,
+      ...account,
+    })
+    patch(authRepository, 'findActiveRefreshToken', async () => ({ id: 'rt-1', userId: STAFF_ID }))
+    patch(authRepository, 'findUserById', async () => user())
+    patch(authRepository, 'revokeRefreshToken', async (id: string) => {
+      revoked.push(id)
+      return []
+    })
+  })
+  beforeEach(() => {
+    revoked = []
+  })
+
+  test('the customer app’s refresh marks the account as a customer', async () => {
+    const session = await authService.refreshSession('raw-token', 'customer')
+    expect(written).toEqual([{ isCustomer: true }])
+    expect(session.user.isCustomer).toBe(true)
+    expect(revoked).toEqual(['rt-1'])
+  })
+
+  test('an account that is already a customer writes nothing', async () => {
+    account = { isCustomer: true, isVendorOwner: false }
+    const session = await authService.refreshSession('raw-token', 'customer')
+    expect(written).toEqual([])
+    expect(session.user.isCustomer).toBe(true)
+  })
+
+  test('the garage app’s refresh and the websites’ never make anyone a customer', async () => {
+    account = { isCustomer: false, isVendorOwner: true }
+    await authService.refreshSession('raw-token', 'vendor')
+    await authService.refreshSession('raw-token')
+    expect(written).toEqual([])
+  })
+})
