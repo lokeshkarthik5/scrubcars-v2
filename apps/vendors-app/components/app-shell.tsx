@@ -78,8 +78,11 @@ export function AppShell({
   const navClearance = useNavClearance();
   return (
     // The inset is outside the scroll, so content never runs under the status bar.
+    // A docked footer (Save) stays above the keyboard on both phones (B13): iOS pads the page,
+    // Android takes the keyboard's height off it. With edge-to-edge the Android window no longer
+    // shrinks by itself; where it still does, the view already clears the keyboard and this is 0.
     <KeyboardAvoidingView
-      behavior={footer && Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={footer ? (Platform.OS === 'ios' ? 'padding' : 'height') : undefined}
       style={[styles.page, { paddingTop: insets.top }]}
     >
       {/* The customer app's faint red light at the top, behind everything (dark theme). */}
