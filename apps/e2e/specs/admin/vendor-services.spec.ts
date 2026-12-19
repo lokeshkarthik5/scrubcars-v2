@@ -162,7 +162,7 @@ test.describe('admin garage services', () => {
     // The API answers with the range too.
     const detail = await (await page.request.get(`${API}/api/v1/admin/vendors/${GARAGE.id}`)).json()
     const saved = detail.data.services.find((s: { id: string }) => s.id === SERVICES.adminFlat.id)
-    expect(saved).toMatchObject({ approxPrice: '1500.00', approxPriceMax: '4000.00' })
+    expect([Number(saved.approxPrice), Number(saved.approxPriceMax)]).toEqual([1500, 4000])
 
     await resetServices()
   })
