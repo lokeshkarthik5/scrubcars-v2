@@ -379,5 +379,5 @@ export const garageApp: Readonly<Record<string, string>> = {
   'Customers will see': 'வாடிக்கையாளர்கள் பார்ப்பது',
   'What’s included · one point per line, start with -': 'என்ன அடங்கும் · ஒரு வரிக்கு ஒரு அம்சம், - உடன் தொடங்கவும்',
   '- Foam wash and rinse\n- Interior vacuum\n- Tyre shine': '- ஃபோம் வாஷ், கழுவுதல்\n- உட்புற வாக்யூம்\n- டயர் ஷைன்',
-  'last visit {date}, {time}': 'கடைசி வருகை {date}, {time}',
+  'Last visit {date}, {time}': 'கடைசி வருகை {date}, {time}',
 }

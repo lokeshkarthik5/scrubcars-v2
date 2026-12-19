@@ -5,7 +5,8 @@ import { type ScrollView, View } from 'react-native';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { GarageStatus } from '@/components/garage-status';
-import { HubTitle } from '@/components/hub/parts';
+import { TabPageTitle } from '@/components/nav/screen-header';
+import { useGarageBookOn } from '@/lib/garage-book';
 import { GraphiteSwitch } from '@repo/native-ui/finish';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { PackagesPanel } from '@/components/services/packages-panel';
@@ -30,6 +31,8 @@ const TABS: { value: Tab; label: string }[] = [
  */
 function ServicesScreen() {
   const t = useT();
+  // Off, a tab of its own under the brand row; on, a Business page that starts with its header.
+  const book = useGarageBookOn();
   const styles = useStyles();
   const [tab, setTab] = useState<Tab>('services');
   const [services, setServices] = useState<Service[]>([]);
@@ -75,16 +78,16 @@ function ServicesScreen() {
 
   if (loading || failed) {
     return (
-      <AppShell showBrand brandRight={<GarageStatus />} gap={12}>
-        <HubTitle>{t('Services')}</HubTitle>
+      <AppShell showBrand={!book} brandRight={<GarageStatus />} gap={12}>
+        <TabPageTitle title={t('Services')} />
         {failed ? <LoadError what={t('your services')} onRetry={load} /> : <SkeletonList count={3} height={112} />}
       </AppShell>
     );
   }
 
   return (
-    <AppShell showBrand brandRight={<GarageStatus />} scrollRef={scroll} gap={12}>
-      {!formOpen ? <HubTitle>{t('Services')}</HubTitle> : null}
+    <AppShell showBrand={!book} brandRight={<GarageStatus />} scrollRef={scroll} gap={12}>
+      {!formOpen ? <TabPageTitle title={t('Services')} /> : null}
 
       {/* Tabs root: gap-4 between the tab list and the open panel. */}
       <View style={styles.tabsRoot}>

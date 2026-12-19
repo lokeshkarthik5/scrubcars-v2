@@ -9,6 +9,7 @@ import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
 import { bookPlace } from '@/components/book/book-nav';
+import { HubTitle } from '@/components/hub/parts';
 import { useGarageBookOn } from '@/lib/garage-book';
 import { PLACE_HOME } from '@/lib/nav';
 
@@ -121,6 +122,16 @@ export function ScreenHeader({
       ) : null}
     </View>
   );
+}
+
+/**
+ * The title of a screen that is a tab of its own while Garage Book is off (Services,
+ * Earnings) and a Business page while it is on: off, the tab's big title as before; on,
+ * the one page header with its Back, like every other Business page (1.0.1 P-04).
+ */
+export function TabPageTitle({ title, parent = '/book/business' }: { title: string; parent?: string }) {
+  const book = useGarageBookOn();
+  return book ? <ScreenHeader title={title} parent={parent} /> : <HubTitle>{title}</HubTitle>;
 }
 
 const useStyles = createStyles((c) => ({

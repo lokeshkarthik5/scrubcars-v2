@@ -102,7 +102,7 @@ function SettingsScreen() {
 
   if (loading) {
     return (
-      <AppShell showBrand brandRight={<GarageStatus />} gap={12}>
+      <AppShell showBrand={!book} brandRight={<GarageStatus />} gap={12}>
         {title}
         {/* The garage card, then a list card's worth. */}
         <Skeleton height={176} radius={28} />
@@ -112,7 +112,7 @@ function SettingsScreen() {
   }
 
   return (
-    <AppShell showBrand brandRight={<GarageStatus />} gap={12}>
+    <AppShell showBrand={!book} brandRight={<GarageStatus />} gap={12}>
       {title}
       {section === null ? (
         <SettingsMenu vendor={vendor} hours={hours} closures={closures} onOpen={open} />

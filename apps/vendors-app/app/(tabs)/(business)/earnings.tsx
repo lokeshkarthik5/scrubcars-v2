@@ -7,7 +7,9 @@ import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { GarageStatus } from '@/components/garage-status';
-import { BigFigure, Dim, HubList, HubPill, HubTag, HubTile, HubTitle, TileRow } from '@/components/hub/parts';
+import { BigFigure, Dim, HubList, HubPill, HubTag, HubTile, TileRow } from '@/components/hub/parts';
+import { TabPageTitle } from '@/components/nav/screen-header';
+import { useGarageBookOn } from '@/lib/garage-book';
 import { DateField } from '@/components/form-controls';
 import { GraphiteSwitch } from '@repo/native-ui/finish';
 import { IconChevronDown, IconChevronUp, IconDownload, IconReceipt, IconSparkles, IconWallet } from '@repo/native-ui/icons';
@@ -193,6 +195,8 @@ function Money({ value }: { value: string }) {
 /** apps/vendors/app/earnings/page.tsx: what Detlio owes the garage, each booking and each payout. */
 function EarningsScreen() {
   const t = useT();
+  // Off, a tab of its own under the brand row; on, a Business page that starts with its header.
+  const book = useGarageBookOn();
   const colors = useColors();
   const styles = useStyles();
   const vendor = useAuth((s) => s.vendor);
@@ -299,8 +303,8 @@ function EarningsScreen() {
       : '';
 
   return (
-    <AppShell showBrand brandRight={<GarageStatus />} gap={12} scrollRef={scroll}>
-      <HubTitle>{t('Earnings')}</HubTitle>
+    <AppShell showBrand={!book} brandRight={<GarageStatus />} gap={12} scrollRef={scroll}>
+      <TabPageTitle title={t('Earnings')} />
 
       {!statement && loading ? (
         <>

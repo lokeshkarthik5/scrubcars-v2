@@ -230,7 +230,8 @@ function NewWalkInScreen() {
               <BookInput
                 value={name}
                 onChangeText={setName}
-                placeholder={t("Customer's name (optional)")}
+                // Short, so it fits half the row (P-03); the field's name says whose.
+                placeholder={t('Name (optional)')}
                 accessibilityLabel={t("Customer's name")}
                 autoCapitalize="words"
                 style={styles.flex}

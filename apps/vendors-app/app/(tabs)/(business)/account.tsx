@@ -31,17 +31,9 @@ function AccountScreen() {
   const [busy, setBusy] = useState(false);
 
   return (
-    <AppShell
-      showBrand
-      brandRight={
-        vendorCount > 1 ? undefined : (
-          <T size={14} weight={500} color={colors.textSecondary} numberOfLines={1}>
-            {vendor?.businessName}
-          </T>
-        )
-      }
-    >
-      <ScreenHeader title={t('Your account')} />
+    <AppShell>
+      {/* The garage's name under the title (one garage; several have the switcher above). */}
+      <ScreenHeader title={t('Your account')} sub={vendorCount > 1 ? undefined : vendor?.businessName} />
       {user ? (
         <ScCard style={styles.card}>
           <T size={15} weight={600}>
