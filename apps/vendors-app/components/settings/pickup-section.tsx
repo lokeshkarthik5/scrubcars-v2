@@ -161,33 +161,30 @@ export function PickupSection({
               )}
             </T>
             <ScCheckbox label={t(PICKUP_TERMS_GARAGE)} checked={accepted} onChange={setAccepted} />
-            <View style={styles.buttons}>
-              <View style={styles.flex}>
-                <ScButton
-                  variant="outline"
-                  onPress={() => {
-                    setTurningOn(false);
-                    setAccepted(false);
-                  }}
-                >
-                  {t('Not now')}
-                </ScButton>
-              </View>
-              <View style={styles.flex}>
-                <ScButton
-                  variant="outline"
-                  disabled={!accepted || !parsed.ok || saving !== null}
-                  onPress={() =>
-                    void save('switch', {
-                      pickupEnabled: true,
-                      pickupTermsAccepted: true,
-                      pickupRadiusKm: radiusKm,
-                    })
-                  }
-                >
-                  {saving === 'switch' ? t('Saving...') : t('Turn on pickup & drop')}
-                </ScButton>
-              </View>
+            {/* Stacked, full width (B8): side by side, "Turn on pickup & drop" was cut off. */}
+            <View style={styles.stack}>
+              <ScButton
+                variant="main"
+                disabled={!accepted || !parsed.ok || saving !== null}
+                onPress={() =>
+                  void save('switch', {
+                    pickupEnabled: true,
+                    pickupTermsAccepted: true,
+                    pickupRadiusKm: radiusKm,
+                  })
+                }
+              >
+                {saving === 'switch' ? t('Saving...') : t('Turn on pickup & drop')}
+              </ScButton>
+              <ScButton
+                variant="outline"
+                onPress={() => {
+                  setTurningOn(false);
+                  setAccepted(false);
+                }}
+              >
+                {t('Not now')}
+              </ScButton>
             </View>
           </View>
         ) : null}
@@ -232,5 +229,5 @@ const useStyles = createStyles((colors) => ({
   part: { gap: 8 },
   divided: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  buttons: { flexDirection: 'row', gap: 8 },
+  stack: { gap: 8 },
 }));
