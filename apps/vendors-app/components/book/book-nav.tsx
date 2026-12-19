@@ -11,6 +11,7 @@ import { createStyles, useColors } from '@repo/native-ui/theme';
 import { msg, useT } from '@repo/core/i18n';
 
 import { tick } from '@/lib/haptics';
+import { openTab } from '@/lib/nav';
 
 import { NavTab, useNavLight } from '../nav/nav-tab';
 
@@ -69,7 +70,8 @@ const TABS: { place: Place; href: string; label: string; icon: (props: IconProps
  * Business on a floating glass pill; the lit tab in the graphite orb with its ring of light
  * (F), the others brushed silver (H), a small red light sliding under the lit one; the pearl
  * + adds a walk-in, with a light tick. Tapping the tab you are on, deep in its pages, takes
- * you back to its first page.
+ * you back to its first page; tapping another tab opens it at its first page too (openTab),
+ * never on a copy of it.
  */
 export function BookNav() {
   const t = useT();
@@ -91,7 +93,7 @@ export function BookNav() {
         maxWidth={68}
         onLayout={measure(item.place)}
         onPress={() => {
-          if (!active) router.navigate(item.href as Href);
+          if (!active) openTab(item.href);
           else if (pathname !== item.href) router.dismissTo(item.href as Href);
         }}
       />

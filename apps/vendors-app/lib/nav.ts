@@ -13,6 +13,25 @@ export function go(path: string) {
   router.push(path as Href, { withAnchor: garageBookOnNow() });
 }
 
+/** The router as it is at run time: `linkTo` is there but left out of Expo Router's public type. */
+type LinkingRouter = {
+  linkTo?: (href: string, options: { event: 'NAVIGATE'; __internal__popToNavigator: true }) => void;
+};
+
+/**
+ * Opens a tab at its first page (review fix). In Expo Router 58 a plain NAVIGATE pushes inside a
+ * tab's mounted stack unless that page is already on top, so Business › Settings, Home, then
+ * Business again left Business, Settings, Business, and grew on every round trip. This is the
+ * NAVIGATE a deep link sends (fork/useLinking.native): it switches tab and pops that tab's stack
+ * back to the page when it is in it (pushing it only when it isn't), so swipe-back and Android's
+ * back see the stack as it was, without copies.
+ */
+export function openTab(href: string) {
+  const linkTo = (router as unknown as LinkingRouter).linkTo;
+  if (linkTo) linkTo(href, { event: 'NAVIGATE', __internal__popToNavigator: true });
+  else router.navigate(href as Href);
+}
+
 type Place = 'home' | 'jobs' | 'customers' | 'business';
 
 /** Each place's own first page: where a page with nothing under it goes back to. */

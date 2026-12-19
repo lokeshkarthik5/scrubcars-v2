@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { type Href, router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useIsVendorAdmin } from '@/lib/auth';
 import { useGarageBookOn } from '@/lib/garage-book';
+import { openTab } from '@/lib/nav';
 import { BookNav } from './book/book-nav';
 import { Glass } from '@repo/native-ui/finish';
 import { NavTab, useNavLight } from './nav/nav-tab';
@@ -80,7 +81,7 @@ function GarageTabs() {
                 active={active}
                 onLayout={measure(href)}
                 onPress={() => {
-                  if (!active) router.navigate(href as Href);
+                  if (!active) openTab(href);
                 }}
               />
             );
