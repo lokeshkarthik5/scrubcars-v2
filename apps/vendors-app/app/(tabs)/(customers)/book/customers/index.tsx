@@ -4,15 +4,17 @@ import { carName, customerTag, plateText, type BookFilter } from '@repo/core/gar
 import { useDebounced } from '@repo/core/hooks/use-debounced';
 import { msg, useT, useTn } from '@repo/core/i18n';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Edge } from '@repo/native-ui/finish';
 import { IconBell, IconSearch } from '@repo/native-ui/icons';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
 import { garageScreen } from '@/components/app-shell';
+import { lastVisitLine } from '@/lib/customer-line';
 import { BookScreen } from '@/components/book/book-screen';
 import { FILTERS } from '@/components/book/day-list';
 import { AddButton, BookInput, Disc, Empty, Footnote, go, IconWell, Plate, RaisedButton, Seg, Tag } from '@/components/book/parts';
@@ -104,9 +106,11 @@ function CustomerRow({ row }: { row: BookCustomerRow }) {
   const tag = customerTag(row);
   const car = row.cars[0];
   const plate = plateText(car?.plate);
+  // When they last came, always (P-11), on India's day and clock.
+  const visit = lastVisitLine(row.lastVisitAt);
   const sub = row.cars.length > 1 ? t('{count} cars', { count: row.cars.length }) : car ? car.model || carName(car) : '';
   return (
-    <Pressable accessibilityRole="link" onPress={() => go(`/book/customers/${encodeURIComponent(row.id)}`)} style={styles.row}>
+    <Tap feel="row" accessibilityRole="link" onPress={() => go(`/book/customers/${encodeURIComponent(row.id)}`)} style={styles.row}>
       <Disc name={row.name} />
       <View style={styles.rowText}>
         <View style={styles.rowName}>
@@ -121,11 +125,16 @@ function CustomerRow({ row }: { row: BookCustomerRow }) {
             {sub}
           </T>
         </View>
+        {visit ? (
+          <T num size={12} lh={16} color={colors.textMuted} numberOfLines={1}>
+            {visit}
+          </T>
+        ) : null}
       </View>
       <T size={12} weight={600} align="right" color={tag.tone === 'due' ? '#F5A524' : tag.tone === 'owed' ? '#FF8A95' : colors.textMuted} style={styles.tag}>
         {tag.text}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 

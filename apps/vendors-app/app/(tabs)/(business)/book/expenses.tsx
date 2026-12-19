@@ -14,11 +14,11 @@ import {
 import { msg, useT } from '@repo/core/i18n';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { Edge, Raised, Recessed, RedButton } from '@repo/native-ui/finish';
-import { IconChevronDown, IconPlus } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { IconChevronDown, IconChevronRight, IconPlus } from '@repo/native-ui/icons';
+import { PressScale, Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -113,8 +113,17 @@ function ExpensesScreen() {
           ) : (
             <View>
               {data.expenses.map((expense) => (
-                <Pressable key={expense.id} accessibilityRole="button" onPress={() => setEditing(expense)}>
-                  <Row>
+                // The whole row opens the expense (1.0.1 P-05): a full-width target, 56 pt tall at least.
+                <Tap
+                  key={expense.id}
+                  feel="row"
+                  accessibilityRole="button"
+                  accessibilityLabel={`${expenseTitle(expense)}, ${rupees(expense.amountPaise) ?? ''}, ${dayMonth(expense.spentOn)}`}
+                  accessibilityHint={t('Opens it to change or delete')}
+                  hitSlop={{ top: 4, bottom: 4 }}
+                  onPress={() => setEditing(expense)}
+                >
+                  <Row style={styles.expenseRow}>
                     <T size={12} color={colors.textSecondary} style={styles.date}>
                       {dayMonth(expense.spentOn)}
                     </T>
@@ -134,8 +143,9 @@ function ExpensesScreen() {
                     <T num size={15} weight={600}>
                       {rupees(expense.amountPaise) ?? ''}
                     </T>
+                    <IconChevronRight size={16} color={colors.textMuted} />
                   </Row>
-                </Pressable>
+                </Tap>
               ))}
             </View>
           )}
@@ -275,6 +285,7 @@ export default garageScreen(ExpensesScreen);
 
 const useStyles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0 },
+  expenseRow: { minHeight: 56 },
   shrink: { flexShrink: 1 },
   monthButton: { height: 40 },
   monthInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },

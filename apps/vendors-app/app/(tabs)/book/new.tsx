@@ -20,6 +20,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { Edge, RedButton, RedLight } from '@repo/native-ui/finish';
+import { tick } from '@/lib/haptics';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
@@ -169,7 +170,10 @@ function NewWalkInScreen() {
               </T>
             ) : null}
           </View>
-          <RedButton onPress={() => void save()} disabled={!ready || saving} height={52} radius={18} style={styles.save}>
+          <RedButton onPress={() => {
+            tick();
+            void save();
+          }} disabled={!ready || saving} height={52} radius={18} style={styles.save}>
             {saving ? t('Saving…') : t('Save job')}
           </RedButton>
         </View>
@@ -217,14 +221,26 @@ function NewWalkInScreen() {
               setCleared(true);
             }}
           />
-        ) : suggestion ? (
-          <CustomerMatch row={suggestion} chosen={false} onPress={() => setChosen(suggestion)} />
-        ) : typed.trim().length >= 3 ? (
-          <View style={styles.pair}>
-            <BookInput value={name} onChangeText={setName} placeholder={t("Customer's name")} accessibilityLabel={t("Customer's name")} style={styles.flex} />
-            <BookInput value={car} onChangeText={setCar} placeholder={t('Car (Hyundai Creta)')} accessibilityLabel={t('Car')} style={styles.flex} />
-          </View>
-        ) : null}
+        ) : (
+          <>
+            {suggestion ? <CustomerMatch row={suggestion} chosen={false} onPress={() => setChosen(suggestion)} /> : null}
+            {/* Always there until a saved customer is chosen (1.0.1 P-03): a walk-in's name is optional. */}
+            <View style={styles.pair}>
+              <BookInput
+                value={name}
+                onChangeText={setName}
+                placeholder={t("Customer's name (optional)")}
+                accessibilityLabel={t("Customer's name")}
+                autoCapitalize="words"
+                style={styles.flex}
+              />
+              <BookInput value={car} onChangeText={setCar} placeholder={t('Car (Hyundai Creta)')} accessibilityLabel={t('Car')} style={styles.flex} />
+            </View>
+            <T size={12} lh={16} color={colors.textSecondary}>
+              {t('Shown in Customers, on the bill and in WhatsApp reminders.')}
+            </T>
+          </>
+        )}
       </View>
 
       <View style={styles.group}>
