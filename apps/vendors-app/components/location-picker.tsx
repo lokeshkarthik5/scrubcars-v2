@@ -35,6 +35,7 @@ import {
   LOOKUP_FAILED,
   makeSessionToken,
   MAP_UNAVAILABLE_NOTE,
+  androidMapsInBuild,
   mapAvailable,
   OPEN_ZOOM,
   type PickedLocation,
@@ -155,7 +156,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   onChangeRef.current = onChange;
 
   const mapRef = useRef<MapView>(null);
-  const mapShown = mapAvailable(Platform.OS, Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+  const mapShown = mapAvailable(Platform.OS, androidMapsInBuild(Constants.expoConfig?.extra));
   const { width: windowWidth } = useWindowDimensions();
   const mapWidth = useRef(Math.max(windowWidth - 64, 200));
   const zoom = useRef<number | null>(null);
