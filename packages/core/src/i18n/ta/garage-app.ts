@@ -505,4 +505,5 @@ export const garageApp: Readonly<Record<string, string>> = {
   'Type the job under “Other”': '“மற்றவை”-இல் வேலையை டைப் செய்யவும்',
   'Add a price for the “Other” job': '“மற்றவை” வேலைக்கு விலையைச் சேர்க்கவும்',
   'Its service was removed; it now counts any wash.': 'அதன் சேவை நீக்கப்பட்டது; இப்போது எந்த வாஷும் கணக்கில் வரும்.',
+  '“Up to” can be at most ₹1,00,00,000.': '“வரை” அதிகபட்சம் ₹1,00,00,000 ஆக இருக்கலாம்.',
 }

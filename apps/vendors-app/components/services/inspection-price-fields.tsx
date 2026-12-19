@@ -48,11 +48,13 @@ export function InspectionPriceFields({
     ? t('Enter an approx price above ₹0, or leave it empty.')
     : topProblem === 'invalid'
       ? t('Enter an “Up to” price above ₹0, or leave it empty.')
-      : topProblem === 'needs_from'
-        ? t('Add the “From” price first.')
-        : topProblem === 'below'
-          ? t('“Up to” can’t be less than “From”.')
-          : null;
+      : topProblem === 'too_big'
+        ? t('“Up to” can be at most ₹1,00,00,000.')
+        : topProblem === 'needs_from'
+          ? t('Add the “From” price first.')
+          : topProblem === 'below'
+            ? t('“Up to” can’t be less than “From”.')
+            : null;
   const feeValue = Number(fee) > 0 ? Number(fee) : 0;
   const range = inspectionApproxAmount({
     pricingType: 'on_inspection',

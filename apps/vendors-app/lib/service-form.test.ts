@@ -195,6 +195,9 @@ test('P-09: "Up to" is empty, or above ₹0 with a "From", and never below it', 
   expect(approxMaxProblem('1500', '4000')).toBeNull();
   expect(approxMaxProblem('1500', '1500')).toBeNull();
   expect(approxMaxProblem('1500', '0')).toBe('invalid');
+  // The server's cap (approxPriceSchema, ₹1,00,00,000).
+  expect(approxMaxProblem('1500', '10000000')).toBeNull();
+  expect(approxMaxProblem('1500', '10000001')).toBe('too_big');
   expect(approxMaxProblem('1500', 'abc')).toBe('invalid');
   expect(approxMaxProblem('', '4000')).toBe('needs_from');
   expect(approxMaxProblem('1500', '1000')).toBe('below');

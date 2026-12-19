@@ -81,15 +81,20 @@ export function approxInvalid(approx: string): boolean {
   return !(Number.isFinite(value) && value > 0);
 }
 
+/** The server's top for an approx price and its "Up to" (approxPriceSchema): ₹1,00,00,000. */
+export const APPROX_PRICE_MAX_RUPEES = 10_000_000;
+
 /**
  * What's wrong with the "Up to" box (0090, P-09), or null, as the portal's
  * apps/vendors/lib/inspection-price.ts: empty is fine; typed, it must be above
- * ₹0, have a "From" with it, and not be below it (equal is saved as one price).
+ * ₹0 and at most ₹1,00,00,000 (the server's cap), have a "From" with it, and not be below
+ * it (equal is saved as one price).
  */
-export function approxMaxProblem(approx: string, top: string): 'invalid' | 'needs_from' | 'below' | null {
+export function approxMaxProblem(approx: string, top: string): 'invalid' | 'too_big' | 'needs_from' | 'below' | null {
   if (top.trim() === '') return null;
   const value = Number(top);
   if (!(Number.isFinite(value) && value > 0)) return 'invalid';
+  if (value > APPROX_PRICE_MAX_RUPEES) return 'too_big';
   const from = positive(approx);
   if (from === undefined) return 'needs_from';
   return value < from ? 'below' : null;
