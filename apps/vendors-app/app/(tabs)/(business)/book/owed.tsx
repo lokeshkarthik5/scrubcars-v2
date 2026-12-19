@@ -107,7 +107,7 @@ function MarkPaidSheet({ row, onClose }: { row: BookOwed['customers'][number] | 
     <ScSheet open onClose={onClose} accessibilityLabel={t('{name} paid', { name: row.name })} horizontalPadding={16}>
       <View style={{ gap: 16, paddingBottom: 8 }}>
         <T variant="t2">{t('{name} paid', { name: row.name })}</T>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('How much (₹)')}
         </T>
         <BookInput value={amount} onChangeText={(text) => setAmount(text.replace(/[^\d.]/g, ''))} placeholder={String(row.balancePaise / 100)} keyboardType="numeric" accessibilityLabel={t('How much')} />

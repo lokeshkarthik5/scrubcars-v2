@@ -20,7 +20,7 @@ function Label({ children, optional }: { children: string; optional?: boolean })
   const t = useT();
   const colors = useColors();
   return (
-    <T variant="t4" weight={600} color="#D4D4DA">
+    <T variant="t4" weight={600} ink="label">
       {children}
       {optional ? (
         <T variant="t4" weight={500} color={colors.textMuted}>

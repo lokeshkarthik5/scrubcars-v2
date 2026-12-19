@@ -280,7 +280,7 @@ function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: Enquiry
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Time')}
           <T variant="t4" weight={400} color={QUIETER}>
             {` · ${t('crossed out = already booked')}`}

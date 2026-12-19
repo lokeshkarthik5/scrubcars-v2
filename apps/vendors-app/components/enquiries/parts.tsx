@@ -108,7 +108,7 @@ export function Pill({ children }: { children: string }) {
   const styles = useStyles();
   return (
     <View style={styles.pill}>
-      <T size={11.5} color="#D4D4DA" numberOfLines={1}>
+      <T size={11.5} ink="label" numberOfLines={1}>
         {children}
       </T>
     </View>

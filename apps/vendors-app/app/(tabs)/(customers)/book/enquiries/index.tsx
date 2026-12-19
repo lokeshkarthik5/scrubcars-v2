@@ -1,3 +1,4 @@
+import { LabelIcon } from '@/components/label-icon';
 import { useEnquiries } from '@repo/core/api/hooks/use-enquiries';
 import { CHANNELS_KEY, useEnquiryChannels } from '@repo/core/api/hooks/use-enquiry-channels';
 import { ENQUIRY_TABS, SOURCE_CHIP_LABELS, SOURCE_GROUPS, TAB_LABELS, type EnquiryTab, type SourceGroup } from '@repo/core/enquiries';
@@ -175,14 +176,14 @@ function InboxScreen() {
       <ScSheet open={menu} onClose={() => setMenu(false)} accessibilityLabel={t('More')} horizontalPadding={16}>
         <View style={styles.sheet}>
           <MenuLink
-            icon={<IconPlugConnected size={20} color="#D4D4DA" />}
+            icon={<LabelIcon icon={IconPlugConnected} size={20} />}
             title={t('Connect accounts')}
             sub={t('Instagram and WhatsApp Business')}
             onPress={() => open('/book/enquiries/connect')}
           />
           {isOwner ? (
             <MenuLink
-              icon={<IconMessageBolt size={20} color="#D4D4DA" />}
+              icon={<LabelIcon icon={IconMessageBolt} size={20} />}
               title={t('Automatic replies')}
               sub={t('When you’re closed, price comments, reminders')}
               onPress={() => open('/book/enquiries/automations')}
@@ -190,13 +191,13 @@ function InboxScreen() {
           ) : null}
           {isOwner ? (
             <MenuLink
-              icon={<IconFileImport size={20} color="#D4D4DA" />}
+              icon={<LabelIcon icon={IconFileImport} size={20} />}
               title={t('Bring in a list')}
               sub={t('Enquiries from Excel or CSV')}
               onPress={() => open('/book/enquiries/import')}
             />
           ) : null}
-          <MenuLink icon={<IconChartBar size={20} color="#D4D4DA" />} title={t('Stats')} sub={t('What enquiries brought in')} onPress={() => open('/book/enquiries/stats')} />
+          <MenuLink icon={<LabelIcon icon={IconChartBar} size={20} />} title={t('Stats')} sub={t('What enquiries brought in')} onPress={() => open('/book/enquiries/stats')} />
         </View>
       </ScSheet>
     </EnquiryScreen>

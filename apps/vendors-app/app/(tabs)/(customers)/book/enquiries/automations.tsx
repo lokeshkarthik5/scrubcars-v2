@@ -232,7 +232,7 @@ function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => 
         {rule.variables.map((variable) => (
           <Tap feel="card" key={variable} accessibilityRole="button" accessibilityLabel={t('Add {detail}', { detail: t(VARIABLE_WORDS[variable]) })} onPress={() => chip(variable)}>
             <Raised radius={999} style={styles.chip} innerStyle={styles.chipInner}>
-              <T num size={12.5} weight={600} color="#D4D4DA">
+              <T num size={12.5} weight={600} ink="label">
                 {`{${variable}}`}
               </T>
               <T size={12.5} color={QUIETER}>
@@ -262,7 +262,7 @@ function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => 
       {isPrice ? (
         <View style={styles.publicBlock}>
           <View style={styles.cardHead}>
-            <T size={13} color="#D4D4DA" style={styles.flex}>
+            <T size={13} ink="label" style={styles.flex}>
               {t('Also reply publicly under the comment')}
             </T>
             <Switch checked={publicOn} label={t('Also reply publicly under the comment')} onChange={setPublicOn} />

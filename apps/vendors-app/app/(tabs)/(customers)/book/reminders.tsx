@@ -140,7 +140,7 @@ function Rules({ message, interval }: { message: string; interval: number }) {
   const daysOk = Number.isInteger(daysNumber) && daysNumber >= 1 && daysNumber <= 365;
   return (
     <View style={{ gap: 12 }}>
-      <T variant="t4" weight={600} color="#D4D4DA">
+      <T variant="t4" weight={600} ink="label">
         {t('The message')}
       </T>
       <Recessed radius={18} innerStyle={styles.messageBox}>
@@ -166,7 +166,7 @@ function Rules({ message, interval }: { message: string; interval: number }) {
           {refusal}
         </T>
       ) : null}
-      <T variant="t4" weight={600} color="#D4D4DA">
+      <T variant="t4" weight={600} ink="label">
         {t('Remind to wash again after (days)')}
       </T>
       <BookInput value={days} onChangeText={(text) => setDays(text.replace(/\D/g, '').slice(0, 3))} keyboardType="number-pad" accessibilityLabel={t('Days')} style={{ width: 112 }} />

@@ -1,3 +1,4 @@
+import { LabelIcon } from '@/components/label-icon';
 import type { EnquiryDetail, EnquiryMessage, EnquiryPatch } from '@repo/core/api/enquiries';
 import { useAddEnquiryNote, useDeleteEnquiry, useEnquiry, useUpdateEnquiry } from '@repo/core/api/hooks/use-enquiries';
 import { ENQUIRY_LIMITS, STATUS_LABELS, enquiryWho, isOpen, phoneLooksRight, prefillPhone, slotLine, spacedTen } from '@repo/core/enquiries';
@@ -184,18 +185,18 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
           {suggested.size > 0 ? (
             <View style={styles.aiRead} testID="ai-read">
               <IconSparkles size={14} color="#FF8A95" />
-              <T size={12} weight={600} color="#D4D4DA">
+              <T size={12} weight={600} ink="label">
                 {t('Detlio read it')}
               </T>
             </View>
           ) : (
-            <T size={12} weight={600} color="#D4D4DA">
+            <T size={12} weight={600} ink="label">
               {t('Details')}
             </T>
           )}
           <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Edit details')} onPress={() => setSheet('edit')} style={styles.edit}>
-            <IconPencil size={15} color="#D4D4DA" />
-            <T size={13} weight={600} color="#D4D4DA">
+            <LabelIcon icon={IconPencil} size={15} />
+            <T size={13} weight={600} ink="label">
               {t('Edit')}
             </T>
           </Tap>

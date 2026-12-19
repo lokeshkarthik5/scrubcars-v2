@@ -1,3 +1,4 @@
+import { LabelIcon } from '@/components/label-icon';
 import type { ChannelConnection, ChannelName, EnquiryChannels } from '@repo/core/api/enquiry-channels';
 import {
   CHANNELS_KEY,
@@ -102,7 +103,7 @@ function ConnectScreen() {
             </T>
           </View>
           <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('OK')} onPress={back.dismiss} style={styles.ok}>
-            <T variant="t4" weight={600} color="#D4D4DA">
+            <T variant="t4" weight={600} ink="label">
               {t('OK')}
             </T>
           </Tap>
@@ -212,7 +213,7 @@ function ConnectedLine({ channel, connection, isOwner }: { channel: ChannelName;
           }}
           style={styles.ok}
         >
-          <T size={12.5} weight={600} color="#D4D4DA">
+          <T size={12.5} weight={600} ink="label">
             {t('Disconnect')}
           </T>
         </Tap>
@@ -288,7 +289,7 @@ function InstagramCard({ data, isOwner, onReturn }: { data: EnquiryChannels; isO
   return (
     <ChannelCard
       channel="instagram"
-      icon={<IconBrandInstagram size={19} color="#D4D4DA" />}
+      icon={<LabelIcon icon={IconBrandInstagram} size={19} />}
       title="Instagram"
       sub={username ? t('@{username} · DMs and comments', { username }) : t('DMs and comments')}
       connection={connection}
@@ -371,7 +372,7 @@ function WhatsAppCard({ data, isOwner }: { data: EnquiryChannels; isOwner: boole
     });
 
   return (
-    <ChannelCard channel="whatsapp" icon={<IconBrandWhatsapp size={19} color="#D4D4DA" />} title={t('WhatsApp Business')} sub={sub} connection={connection}>
+    <ChannelCard channel="whatsapp" icon={<LabelIcon icon={IconBrandWhatsapp} size={19} />} title={t('WhatsApp Business')} sub={sub} connection={connection}>
       {!connection.available ? (
         <Note>{t('Connecting WhatsApp isn’t switched on yet.')}</Note>
       ) : connection.status === 'connected' ? (

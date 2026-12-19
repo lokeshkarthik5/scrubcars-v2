@@ -117,7 +117,7 @@ export function JobSheet({ job, open, onClose, onDone }: { job: OwnJob | null; o
         ) : null}
         {onPlan ? (
           <View style={styles.planLine} accessible accessibilityLabel={t('Payment: plan')}>
-            <T variant="t4" weight={600} color="#D4D4DA">
+            <T variant="t4" weight={600} ink="label">
               {t('Payment')}
             </T>
             <T variant="t3" weight={600} numberOfLines={1} style={styles.shrink}>
@@ -126,7 +126,7 @@ export function JobSheet({ job, open, onClose, onDone }: { job: OwnJob | null; o
           </View>
         ) : live ? (
           <View style={styles.group}>
-            <T variant="t4" weight={600} color="#D4D4DA">
+            <T variant="t4" weight={600} ink="label">
               {t('Payment')}
             </T>
             <Seg<JobPayment> label={msg('Payment')} value={job.payment} options={PAYMENTS} onChange={(payment) => change({ payment })} />
@@ -159,7 +159,7 @@ export function JobSheet({ job, open, onClose, onDone }: { job: OwnJob | null; o
         ) : null}
         {!job.pending && job.status !== 'cancelled' && team.data && team.data.members.length > 0 ? (
           <View style={styles.group}>
-            <T variant="t4" weight={600} color="#D4D4DA">
+            <T variant="t4" weight={600} ink="label">
               {t('Done by')}
             </T>
             <View accessibilityLabel={t('Done by')} style={styles.chips}>

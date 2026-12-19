@@ -233,7 +233,7 @@ function NewWalkInScreen() {
       />
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Number plate or phone')}
         </T>
         <BookInput
@@ -283,7 +283,7 @@ function NewWalkInScreen() {
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Services, from your price list')}
         </T>
         <View style={styles.grid}>
@@ -314,7 +314,7 @@ function NewWalkInScreen() {
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('When')}
         </T>
         <Seg<WhenChoice>
@@ -347,7 +347,7 @@ function NewWalkInScreen() {
       </View>
 
       <View style={styles.group}>
-        <T variant="t4" weight={600} color="#D4D4DA">
+        <T variant="t4" weight={600} ink="label">
           {t('Payment')}
         </T>
         {plan ? (

@@ -46,6 +46,8 @@ interface TProps extends TextProps {
   size?: number;
   weight?: Weight;
   color?: string;
+  /** A theme colour by name, for text that must change with light and dark. */
+  ink?: 'label' | 'dim' | 'textSecondary' | 'textMuted';
   /** The web's `font-numeric`: Space Grotesk, the brand's face for figures. */
   num?: boolean;
   /** Line height in px. Default 1.5 × size, the web's body line height. */
@@ -70,6 +72,7 @@ export function T({
   size: sizeGiven,
   weight: weightGiven,
   color,
+  ink,
   num,
   lh: lhGiven,
   tracking: trackingGiven,
@@ -95,7 +98,7 @@ export function T({
           fontFamily: font(weight, num),
           fontSize: size,
           lineHeight: tamil ? Math.max(lh ?? 0, Math.round(size * 1.5)) : (lh ?? Math.round(size * 1.5)),
-          color: color ?? colors.textPrimary,
+          color: color ?? (ink ? colors[ink] : colors.textPrimary),
           ...(tracking !== undefined ? { letterSpacing: tracking * size } : {}),
           ...(align ? { textAlign: align } : {}),
           ...(uppercase ? { textTransform: 'uppercase' as const } : {}),

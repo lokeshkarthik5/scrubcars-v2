@@ -1,3 +1,4 @@
+import { LabelIcon } from '@/components/label-icon';
 import type { BookJob } from '@repo/core/api/garage-book';
 import { carName, detlioJobStatus, initials, jobTime, ownJobStatus, type StatusTone } from '@repo/core/garage-book';
 import { t as translateNow, useT } from '@repo/core/i18n';
@@ -234,7 +235,7 @@ export function Disc({ name, size = 40 }: { name: string; size?: number }) {
   const styles = useStyles();
   return (
     <View style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }]}>
-      <T size={13} weight={600} color="#D4D4DA">
+      <T size={13} weight={600} ink="label">
         {initials(name)}
       </T>
     </View>
@@ -355,7 +356,7 @@ export function Chip({ label, figure, on, onPress }: { label: string; figure?: s
         {label}
       </T>
       {figure ? (
-        <T num size={13} weight={600} color="#D4D4DA">
+        <T num size={13} weight={600} ink="label">
           {figure}
         </T>
       ) : null}
@@ -405,13 +406,13 @@ export function Stepper({
   return (
     <Recessed radius={12} innerStyle={styles.stepper}>
       <Tap feel="card" accessibilityRole="button" accessibilityLabel={lessLabel} disabled={disabled} onPress={onLess} hitSlop={6} style={styles.stepButton}>
-        <IconMinus size={16} color="#D4D4DA" />
+        <LabelIcon icon={IconMinus} size={16} />
       </Tap>
       <T num size={14} weight={600} align="center" style={styles.stepValue}>
         {value}
       </T>
       <Tap feel="card" accessibilityRole="button" accessibilityLabel={moreLabel} disabled={disabled} onPress={onMore} hitSlop={6} style={styles.stepButton}>
-        <IconPlus size={16} color="#D4D4DA" />
+        <LabelIcon icon={IconPlus} size={16} />
       </Tap>
     </Recessed>
   );
@@ -447,7 +448,7 @@ export function SwitchRow({ title, sub, checked, onChange }: { title: string; su
 /** A form field's name above it. */
 export function FieldLabel({ children }: { children: string }) {
   return (
-    <T variant="t4" weight={600} color="#D4D4DA">
+    <T variant="t4" weight={600} ink="label">
       {children}
     </T>
   );
