@@ -41,10 +41,11 @@ export function ProfileStats({ items }: { items: { value: number; label: string 
     <View style={styles.stats}>
       {items.map((item, i) => (
         <View key={item.label} style={[styles.stat, i > 0 && styles.statLine]}>
-          <T num size={26} weight={300} lh={30} tracking={-0.02} align="center">
+          {/* One line each, shrunk to fit rather than broken mid-word at large phone font sizes (B1). */}
+          <T num size={26} weight={300} lh={30} tracking={-0.02} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.statText}>
             {String(item.value)}
           </T>
-          <T size={12} lh={16} color={colors.dim} align="center" numberOfLines={1}>
+          <T size={12} lh={16} color={colors.dim} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.statText}>
             {item.label}
           </T>
         </View>
@@ -456,6 +457,7 @@ const useStyles = createStyles((c) => ({
   stats: { flexDirection: 'row', alignSelf: 'stretch', marginTop: 22, paddingTop: 18, borderTopWidth: 1, borderTopColor: c.line },
   stat: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2 },
   statLine: { borderLeftWidth: 1, borderLeftColor: c.line },
+  statText: { alignSelf: 'stretch' },
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12 },
   tileWrap: { flex: 1, minWidth: 0 },
