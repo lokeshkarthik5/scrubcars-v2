@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScButton } from './button';
+import { androidGlassFill } from './glass-fill';
 import { closesOnRelease, panelMayCapture, sheetOffset } from './sheet-drag';
 import { Spinner } from './primitives';
 import { useT } from './lang';
@@ -54,6 +55,8 @@ export function ScSheet({
   const t = useT();
   const { scheme } = useTheme();
   const { on: finish, fx } = useFinish();
+  // No blur on Android (glass-fill.ts): the sheet's glass is denser there so the page behind stays out of the words.
+  const sheetFill = Platform.OS === 'android' ? androidGlassFill(fx.glassSheet) : fx.glassSheet;
   const styles = useStyles();
   const [visible, setVisible] = useState(open);
   const progress = useRef(new Animated.Value(0)).current;
@@ -134,7 +137,7 @@ export function ScSheet({
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => {
         if (dismissible) onClose();
       }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.fill}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
           <BlurView intensity={8} tint={scheme} style={StyleSheet.absoluteFill} />
           <Pressable
@@ -165,7 +168,7 @@ export function ScSheet({
               // shows through it, blurred, under the heavier glass that keeps words legible.
               <>
                 <BlurView pointerEvents="none" intensity={50} tint={fx.glassTint} style={StyleSheet.absoluteFill} />
-                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fx.glassSheet }]} />
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: sheetFill }]} />
                 <LinearGradient pointerEvents="none" colors={[...fx.glassWash] as [string, string]} style={StyleSheet.absoluteFill} />
               </>
             ) : null}
@@ -216,6 +219,8 @@ export function ScModal({
   const t = useT();
   const styles = useStyles();
   const { on: finish, fx } = useFinish();
+  // No blur on Android (glass-fill.ts): the sheet's glass is denser there so the page behind stays out of the words.
+  const sheetFill = Platform.OS === 'android' ? androidGlassFill(fx.glassSheet) : fx.glassSheet;
   if (!open) return null;
   return (
     <Modal
@@ -241,7 +246,7 @@ export function ScModal({
           {finish ? (
             <>
               <BlurView pointerEvents="none" intensity={50} tint={fx.glassTint} style={StyleSheet.absoluteFill} />
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fx.glassSheet }]} />
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: sheetFill }]} />
               <LinearGradient pointerEvents="none" colors={[...fx.glassWash] as [string, string]} style={StyleSheet.absoluteFill} />
             </>
           ) : null}
