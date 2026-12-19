@@ -21,7 +21,7 @@ import { AddButton, BookInput, Chip, Empty, FieldLabel, Footnote, RaisedButton, 
 import { ScreenHeader } from '@/components/nav/screen-header';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { moneyTyping } from '@/lib/garage-book-2';
-import { PLAN_FORM_LIMITS, planError, planInput, planLine, planSavings, type PlanForm } from '@/lib/plans-view';
+import { PLAN_FORM_LIMITS, planError, planFormService, planInput, planLine, planSavings, type PlanForm } from '@/lib/plans-view';
 
 /**
  * Monthly plans (0091, Partner 1.0.1 P-12; the owner's): the garage's plans, each with what
@@ -127,8 +127,14 @@ function PlanSheet({ plan, onClose }: { plan: GaragePlan | null; onClose: () => 
   const [error, setError] = useState<string | null>(null);
   const change = (patch: Partial<PlanForm>) => setForm((current) => ({ ...current, ...patch }));
   const choices = (services.data ?? []).filter((service) => !service.isAddon);
-  const service = choices.find((s) => s.id === form.serviceId);
-  const input = planInput(form);
+  // A plan whose service was deleted is "Any wash" here, and says so (review fix).
+  const { serviceId, gone: serviceGone } = planFormService(
+    plan?.serviceId,
+    form.serviceId,
+    services.data ? choices.map((s) => s.id) : undefined
+  );
+  const service = choices.find((s) => s.id === serviceId);
+  const input = planInput({ ...form, serviceId });
   const savings = planSavings(input?.visitsPerPeriod ?? 0, service?.pricePaise, input?.pricePaise ?? null);
   const busy = create.isPending || update.isPending || archive.isPending;
   const failed = (failure: unknown) => setError(planError(failure, t('Couldn’t save the plan. Try again.')));
@@ -173,17 +179,22 @@ function PlanSheet({ plan, onClose }: { plan: GaragePlan | null; onClose: () => 
         />
         <FieldLabel>{t('Service (optional)')}</FieldLabel>
         <View style={styles.wrap}>
-          <Chip label={t('Any wash')} on={form.serviceId === null} onPress={() => change({ serviceId: null })} />
+          <Chip label={t('Any wash')} on={serviceId === null} onPress={() => change({ serviceId: null })} />
           {choices.map((option) => (
             <Chip
               key={option.id}
               label={option.name}
               figure={rupees(option.pricePaise) ?? undefined}
-              on={form.serviceId === option.id}
+              on={serviceId === option.id}
               onPress={() => change({ serviceId: option.id })}
             />
           ))}
         </View>
+        {serviceGone && serviceId === null ? (
+          <T size={12} lh={17} color={colors.textSecondary}>
+            {t('Its service was removed; it now counts any wash.')}
+          </T>
+        ) : null}
         <View style={styles.pair}>
           <View style={styles.field}>
             <FieldLabel>{t('Washes a month')}</FieldLabel>

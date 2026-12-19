@@ -56,6 +56,17 @@ export function planInput(form: PlanForm): { name: string; serviceId: string | n
   return { name, serviceId: form.serviceId, visitsPerPeriod: visits, pricePaise: price };
 }
 
+/**
+ * The service the plan form works with (review fix). A plan whose service was deleted can't
+ * be saved with that id (the API says UNKNOWN_SERVICE), so while it is still the one chosen
+ * it counts as "Any wash" (null), and `gone` tells the form to say so. `serviceIds` is the
+ * garage's services, undefined while they load (nothing is decided then).
+ */
+export function planFormService(planServiceId: string | null | undefined, chosen: string | null, serviceIds: readonly string[] | undefined): { serviceId: string | null; gone: boolean } {
+  const gone = Boolean(planServiceId) && serviceIds !== undefined && !serviceIds.includes(planServiceId as string);
+  return { serviceId: gone && chosen === planServiceId ? null : chosen, gone };
+}
+
 /** The last day of a sale's month ("31 Dec"): its end is the next month's 1st, 00:00 IST. */
 export function planEndDay(sale: Pick<PlanSale, 'periodEnd'>): string {
   return dayMonth(istDateKey(new Date(Date.parse(sale.periodEnd) - 1)));

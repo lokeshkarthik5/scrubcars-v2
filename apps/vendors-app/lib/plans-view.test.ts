@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { ApiError } from '@repo/core/api/client';
 import type { PlanSale } from '@repo/core/api/garage-plans';
 
-import { canCancelSale, planEndDay, planError, planForJob, planInput, planLine, planSavings, planUseLine, sellMonthWord } from './plans-view';
+import { canCancelSale, planEndDay, planError, planForJob, planFormService, planInput, planLine, planSavings, planUseLine, sellMonthWord } from './plans-view';
 
 // December 2026 in IST: 1 Dec 00:00 IST is 30 Nov 18:30 UTC.
 const DEC = { periodStart: '2026-11-30T18:30:00.000Z', periodEnd: '2026-12-31T18:30:00.000Z', month: '2026-12' };
@@ -101,5 +101,22 @@ describe('cancelling a sale and the refusals', () => {
     expect(planError(new ApiError(409, 'x', 'PLAN_ALREADY_SOLD'), 'f')).toBe('They already have this plan for that month.');
     expect(planError(new ApiError(500, 'Something broke.', 'X'), 'f')).toBe('Something broke.');
     expect(planError(new TypeError('Network request failed'), 'Try again.')).toBe('Try again.');
+  });
+});
+
+describe('a plan whose service was deleted (review fix)', () => {
+  test('counts as Any wash while it is still the one chosen, and says so', () => {
+    expect(planFormService('svc-gone', 'svc-gone', ['svc-a'])).toEqual({ serviceId: null, gone: true });
+  });
+
+  test('another service picked after that is kept', () => {
+    expect(planFormService('svc-gone', 'svc-a', ['svc-a'])).toEqual({ serviceId: 'svc-a', gone: true });
+  });
+
+  test('a service still there, a new plan, or services still loading: as chosen', () => {
+    expect(planFormService('svc-a', 'svc-a', ['svc-a'])).toEqual({ serviceId: 'svc-a', gone: false });
+    expect(planFormService(null, null, ['svc-a'])).toEqual({ serviceId: null, gone: false });
+    expect(planFormService(undefined, 'svc-a', ['svc-a'])).toEqual({ serviceId: 'svc-a', gone: false });
+    expect(planFormService('svc-gone', 'svc-gone', undefined)).toEqual({ serviceId: 'svc-gone', gone: false });
   });
 });
