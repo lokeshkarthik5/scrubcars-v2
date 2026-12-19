@@ -203,16 +203,18 @@ function NewWalkInScreen() {
               setCleared(true)
             }}
           />
-        ) : suggestion ? (
-          <CustomerMatch row={suggestion} chosen={false} onPick={() => setChosen(suggestion)} />
         ) : (
-          typed.trim().length >= 3 && (
+          // P-03: the name (and car) boxes are always here, optional, until
+          // an existing customer is chosen. A close match is only offered
+          // above them ("tap to use"), never hiding them.
+          <>
+            {suggestion && <CustomerMatch row={suggestion} chosen={false} onPick={() => setChosen(suggestion)} />}
             <div className="grid grid-cols-2 gap-2">
               <input
                 aria-label={t("Customer's name")}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder={t("Customer's name")}
+                placeholder={t("Customer's name (optional)")}
                 className="fx-recessed h-12 min-w-0 rounded-control px-3 text-t3 text-text-primary outline-none placeholder:text-[#8A8A94]"
               />
               <input
@@ -223,7 +225,7 @@ function NewWalkInScreen() {
                 className="fx-recessed h-12 min-w-0 rounded-control px-3 text-t3 text-text-primary outline-none placeholder:text-[#8A8A94]"
               />
             </div>
-          )
+          </>
         )}
       </div>
 
