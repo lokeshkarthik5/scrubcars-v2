@@ -20,3 +20,11 @@ opsRoutes.post('/pending-digest', zValidator('query', pendingDigestQuerySchema),
 opsRoutes.post('/booking-ring', zValidator('query', pendingDigestQuerySchema), (c) =>
   opsController.bookingRing(c, c.req.valid('query'))
 )
+
+// The weekly "finish your profile" push to garage owners
+// (modules/vendors/profile-nudges.service.ts): an outside timer, weekly
+// (Tuesday 11:00 IST). At most one per garage per 7 days however often it
+// is called. `?dryRun=1` counts what would go without sending.
+opsRoutes.post('/profile-nudges', zValidator('query', pendingDigestQuerySchema), (c) =>
+  opsController.profileNudges(c, c.req.valid('query'))
+)

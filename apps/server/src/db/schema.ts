@@ -618,6 +618,9 @@ export const vendors = pgTable(
     // money on it is kept: only its name and address remain, for receipts.
     // A garage with nothing kept is deleted outright instead.
     purgedAt: timestamp('purged_at', { withTimezone: true }),
+    // The last weekly "finish your profile" push to the owner (0092,
+    // lib/profile-nudge.ts): at most one every 7 days. Null: never sent.
+    profileNudgeSentAt: timestamp('profile_nudge_sent_at', { withTimezone: true }),
     // Who on the team brought the garage in (0059). Set by hand in admin,
     // never filled in automatically: whoever adds the garage may not be the
     // one who onboarded it. Usually a team login's name, or free text.
