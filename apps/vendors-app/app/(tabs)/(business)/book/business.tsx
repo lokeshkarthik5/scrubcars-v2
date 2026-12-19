@@ -183,7 +183,7 @@ function BusinessScreen() {
             group: t('With Detlio'),
             items: [
               { icon: IconReceipt, title: t('Payouts'), line: t('Earnings and payouts'), href: '/earnings' },
-              { icon: IconTool, title: t('Services & prices'), line: services.data ? t('{count} services', { count: services.data.filter((s) => !s.isAddon).length }) : ' ', href: '/services' },
+              { icon: IconTool, title: t('Services & prices'), line: services.data ? tn(services.data.filter((s) => !s.isAddon).length, '{count} service', '{count} services') : ' ', href: '/services' },
             ],
           },
         ]
