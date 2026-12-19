@@ -63,6 +63,15 @@ describe('serviceApproxNote', () => {
     expect(serviceApproxNote(inspection)).toBeNull()
   })
 
+  test('shows a range as "₹1,500–₹4,000" (0090)', () => {
+    expect(serviceApproxNote({ ...inspection, approxPrice: 1500, approxPriceMax: 4000 })).toBe(
+      'Approx ₹1,500–₹4,000 · price after inspection'
+    )
+    expect(
+      servicePriceText({ ...inspection, price: 0, priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: 1500, approxPriceMax: 4000 })
+    ).toBe('Approx ₹1,500–₹4,000 · price after inspection')
+  })
+
   test('is nothing for a no-fee inspection (its price says it) or another type', () => {
     expect(
       serviceApproxNote({ ...inspection, price: 0, approxPrice: 1500 })

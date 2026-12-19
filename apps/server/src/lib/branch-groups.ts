@@ -87,6 +87,7 @@ export interface ServiceValues {
   priceSedan?: number
   priceSuv?: number
   approxPrice?: number | null
+  approxPriceMax?: number | null
   durationMins?: number | null
   commissionRate?: number | null
   /** "Not this" on the category hint (0080): this garage's own, never the other branches'. */
@@ -106,6 +107,7 @@ export interface GroupService {
   priceSedan: string | null
   priceSuv: string | null
   approxPrice: string | null
+  approxPriceMax: string | null
   durationMins: number | null
   commissionRate: string | null
   isActive: boolean
@@ -144,6 +146,7 @@ export interface ServiceColumns {
   priceSedan?: string | null
   priceSuv?: string | null
   approxPrice?: string | null
+  approxPriceMax?: string | null
   durationMins?: number | null
   commissionRate?: string | null
 }
@@ -156,6 +159,7 @@ export interface PriceView {
   priceSedan: number | null
   priceSuv: number | null
   approxPrice: number | null
+  approxPriceMax: number | null
   durationMins: number | null
 }
 
@@ -213,7 +217,7 @@ export type BranchPlanResult =
 
 const money = (value: string | null): number | null => (value === null ? null : Number(value))
 
-function viewOf(service: Pick<GroupService, 'pricingType' | 'price' | 'priceHatchback' | 'priceSedan' | 'priceSuv' | 'approxPrice' | 'durationMins'>): PriceView {
+function viewOf(service: Pick<GroupService, 'pricingType' | 'price' | 'priceHatchback' | 'priceSedan' | 'priceSuv' | 'approxPrice' | 'approxPriceMax' | 'durationMins'>): PriceView {
   return {
     pricingType: service.pricingType,
     price: money(service.price),
@@ -221,6 +225,7 @@ function viewOf(service: Pick<GroupService, 'pricingType' | 'price' | 'priceHatc
     priceSedan: money(service.priceSedan),
     priceSuv: money(service.priceSuv),
     approxPrice: money(service.approxPrice),
+    approxPriceMax: money(service.approxPriceMax),
     durationMins: service.durationMins,
   }
 }
@@ -239,7 +244,11 @@ export function columnsFor(fields: readonly ChangeField[], values: ServiceValues
     if (field === 'price') {
       const pricing: ServiceColumns = resolveServicePricing(values)
       // As the editor's own save: an approx price left out keeps what is stored.
-      if (values.pricingType === 'on_inspection' && values.approxPrice === undefined) delete pricing.approxPrice
+      if (values.pricingType === 'on_inspection' && values.approxPrice === undefined) {
+        delete pricing.approxPrice
+        // Its range's top (0090) is kept with it, as a pair.
+        if (values.approxPriceMax === undefined) delete pricing.approxPriceMax
+      }
       Object.assign(columns, pricing)
     }
   }
@@ -262,7 +271,7 @@ function insertColumns(values: ServiceValues) {
 function applied(service: GroupService | null, columns: ServiceColumns): PriceView {
   const base: GroupService = service ?? {
     id: '', vendorId: '', name: '', description: null, category: 'others', pricingType: 'flat', price: '0',
-    priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: null, durationMins: null,
+    priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: null, approxPriceMax: null, durationMins: null,
     commissionRate: null, isActive: true, packageNames: [],
   }
   return viewOf({ ...base, ...(columns as Partial<GroupService>) })

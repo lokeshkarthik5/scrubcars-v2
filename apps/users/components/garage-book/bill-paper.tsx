@@ -89,5 +89,6 @@ function paidWords(method: PublicBill['method']): string {
   if (method === 'upi') return 'Paid by UPI ✓'
   if (method === 'cash') return 'Paid in cash ✓'
   if (method === 'online') return 'Paid online ✓'
+  if (method === 'plan') return 'Paid with monthly plan ✓'
   return 'Paid ✓'
 }

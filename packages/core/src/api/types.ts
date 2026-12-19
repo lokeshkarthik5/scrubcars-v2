@@ -390,6 +390,8 @@ export interface ApiService {
   priceSuv: string | null
   /** On inspection only (0073): the optional approx price. Absent from an older API. */
   approxPrice?: string | null
+  /** Its top as a range (0090), or null. Absent from an older API. */
+  approxPriceMax?: string | null
   /** Null when the garage set none (0064). */
   durationMins: number | null
   isActive: boolean

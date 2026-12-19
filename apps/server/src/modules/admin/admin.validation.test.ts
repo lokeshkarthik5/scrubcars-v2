@@ -398,6 +398,13 @@ describe('an admin service priced on inspection', () => {
     expect(serviceInputSchema.safeParse({ ...base, approxPrice: 0 }).success).toBe(false)
   })
 
+  test('an approx price range (0090): at least the From, and only with one', () => {
+    expect(serviceInputSchema.safeParse({ ...base, approxPrice: 1500, approxPriceMax: 4000 }).success).toBe(true)
+    expect(serviceInputSchema.safeParse({ ...base, approxPrice: 1500, approxPriceMax: 1000 }).success).toBe(false)
+    expect(serviceInputSchema.safeParse({ ...base, approxPriceMax: 4000 }).success).toBe(false)
+    expect(serviceInputSchema.safeParse({ ...base, pricingType: 'flat', price: 499, approxPrice: 1500, approxPriceMax: 4000 }).success).toBe(false)
+  })
+
   test('a flat price still needs to be above ₹0', () => {
     expect(serviceInputSchema.safeParse({ ...base, pricingType: 'flat', price: 0 }).success).toBe(false)
     expect(serviceInputSchema.safeParse({ ...base, pricingType: 'flat' }).success).toBe(false)

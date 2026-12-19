@@ -107,6 +107,7 @@ export const BACKUP_SOURCES: Record<BackupTableKey, BackupSource> = {
       price_sedan: money('s.price_sedan'),
       price_suv: money('s.price_suv'),
       approx_price: money('s.approx_price'),
+      approx_price_max: money('s.approx_price_max'),
       duration_mins: 's.duration_mins',
       commission_rate: money('s.commission_rate'),
       package_contains: `(select string_agg(m.name, '; ' order by pi.sort_order, m.name)

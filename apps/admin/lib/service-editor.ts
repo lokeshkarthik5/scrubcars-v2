@@ -223,6 +223,7 @@ export function emptyServiceRow(category: PlainCategory = 'car_wash'): ServiceRo
     durationUnit: 'min',
     commissionRate: '',
     approxPrice: '',
+    approxPriceMax: '',
     categoryHintDismissed: false,
   }
 }
@@ -275,6 +276,11 @@ export function toServiceRow(
       s.pricingType === 'on_inspection' && Number(s.approxPrice ?? 0) > 0
         ? decToInput(s.approxPrice ?? null)
         : '',
+    // Its top as a range (0090): only with an approx price.
+    approxPriceMax:
+      s.pricingType === 'on_inspection' && Number(s.approxPrice ?? 0) > 0 && Number(s.approxPriceMax ?? 0) > 0
+        ? decToInput(s.approxPriceMax ?? null)
+        : '',
     categoryHintDismissed: Boolean(s.categoryHintDismissedAt),
   }
 }
@@ -310,7 +316,12 @@ export function toServicePayload(row: ServiceRow): UpdateVendorServiceInput {
       : row.pricingType === 'on_inspection'
         ? // The fee is optional (0073): left out is a free inspection. The
           // approx price is always sent, so emptying the box clears it.
-          { price: pos(row.price), approxPrice: pos(row.approxPrice ?? '') ?? null }
+          // So is its top (0090): only with an approx price, null clears it.
+          {
+            price: pos(row.price),
+            approxPrice: pos(row.approxPrice ?? '') ?? null,
+            approxPriceMax: pos(row.approxPrice ?? '') ? (pos(row.approxPriceMax ?? '') ?? null) : null,
+          }
         : { price: pos(row.price) }),
   }
 }

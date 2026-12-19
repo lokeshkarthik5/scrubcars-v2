@@ -37,6 +37,11 @@ export interface ServiceRowFields {
    * is none. Optional: a row from the add page's import may have none.
    */
   approxPrice?: string
+  /**
+   * Its top as a range (0090, P-09), "Up to", as typed. Empty is no range.
+   * Optional, as approxPrice.
+   */
+  approxPriceMax?: string
 }
 
 /** A field a row still needs, for marking that one input. */
@@ -48,6 +53,7 @@ export type ServiceRowField =
   | 'priceSuv'
   | 'commissionRate'
   | 'approxPrice'
+  | 'approxPriceMax'
 
 /** The most a service's own commission may be, as the API holds it. */
 export const COMMISSION_RATE_MAX = 50
@@ -84,6 +90,19 @@ export function approxPriceInvalid(typed: string | undefined): boolean {
 }
 
 /**
+ * An "Up to" that cannot be sent (0090): typed, but not above ₹0, with no
+ * approx price ("From") to go with, or below it. Empty is fine; equal is
+ * saved as one price.
+ */
+export function approxPriceMaxInvalid(approx: string | undefined, top: string | undefined): boolean {
+  const text = (top ?? '').trim()
+  if (text === '') return false
+  if (!isPrice(text)) return true
+  const from = (approx ?? '').trim()
+  return !isPrice(from) || Number(text) < Number(from)
+}
+
+/**
  * A row the admin added and never typed into. Nothing exists for it on the
  * server, so leaving it out of a save loses nothing; flagging it would only
  * block the save over an empty card.
@@ -96,6 +115,7 @@ export function isUntouchedNewRow(row: ServiceRowFields): boolean {
     !row.durationValue.trim() &&
     !(row.commissionRate ?? '').trim() &&
     !(row.approxPrice ?? '').trim() &&
+    !(row.approxPriceMax ?? '').trim() &&
     [row.price, row.priceHatchback, row.priceSedan, row.priceSuv].every(
       (value) => !value.trim()
     )
@@ -119,6 +139,7 @@ export function missingServiceFields(row: ServiceRowFields): ServiceRowField[] {
     // The inspection fee is optional (0073): empty is a free inspection.
     // Only a typed approx price that is not above ₹0 holds the save.
     if (approxPriceInvalid(row.approxPrice)) missing.push('approxPrice')
+    else if (approxPriceMaxInvalid(row.approxPrice, row.approxPriceMax)) missing.push('approxPriceMax')
   } else if (!isPrice(row.price)) {
     missing.push('price')
   }
@@ -165,8 +186,16 @@ export function serviceRowProblem(row: ServiceRowFields): string | null {
       ? `Enter an approx price above ₹0, or leave it empty, and fix the commission (0 to ${COMMISSION_RATE_MAX}%)`
       : 'Enter an approx price above ₹0, or leave it empty.'
   }
+  if (parts.length === 0 && missing.includes('approxPriceMax')) {
+    return missing.includes('commissionRate')
+      ? `Enter an "Up to" price at least the approx price, or leave it empty, and fix the commission (0 to ${COMMISSION_RATE_MAX}%)`
+      : 'Enter an "Up to" price at least the approx price, or leave it empty.'
+  }
   if (missing.includes('approxPrice')) {
     parts.push('an approx price above ₹0 (or leave it empty)')
+  }
+  if (missing.includes('approxPriceMax')) {
+    parts.push('an "Up to" price at least the approx price (or leave it empty)')
   }
   if (parts.length === 0 && missing.includes('commissionRate')) {
     return `Commission must be a percent from 0 to ${COMMISSION_RATE_MAX}, or empty`
@@ -190,10 +219,13 @@ export function servicesSaveBlock(rows: ServiceRowFields[]): string | null {
   const needsName = blocked.some((missing) => missing.includes('name'))
   const needsPrice = blocked.some((missing) =>
     missing.some(
-      (field) => field !== 'name' && field !== 'commissionRate' && field !== 'approxPrice'
+      (field) =>
+        field !== 'name' && field !== 'commissionRate' && field !== 'approxPrice' && field !== 'approxPriceMax'
     )
   )
-  const needsApprox = blocked.some((missing) => missing.includes('approxPrice'))
+  const needsApprox = blocked.some(
+    (missing) => missing.includes('approxPrice') || missing.includes('approxPriceMax')
+  )
   const needsCommission = blocked.some((missing) =>
     missing.includes('commissionRate')
   )
@@ -271,6 +303,8 @@ export interface StoredServicePricing {
   priceSuv: string | null
   /** On inspection only (0073). Absent from an older server. */
   approxPrice?: string | null
+  /** Its top as a range (0090). Absent from an older server. */
+  approxPriceMax?: string | null
 }
 
 const rupees = (value: string) => `₹${Number(value)}`
@@ -282,10 +316,13 @@ const rupees = (value: string) => `₹${Number(value)}`
  */
 export function storedPriceSummary(service: StoredServicePricing): string {
   if (service.pricingType === 'on_inspection') {
-    const approx =
-      service.approxPrice != null && Number(service.approxPrice) > 0
-        ? rupees(service.approxPrice)
+    const from = service.approxPrice != null && Number(service.approxPrice) > 0 ? service.approxPrice : null
+    const top =
+      from !== null && service.approxPriceMax != null && Number(service.approxPriceMax) > Number(from)
+        ? service.approxPriceMax
         : null
+    // A range (0090): "₹1500–₹4000", the en dash of the by-car-size span.
+    const approx = from === null ? null : top === null ? rupees(from) : `${rupees(from)}–${rupees(top)}`
     // No fee (0073): never "₹0 inspection fee".
     if (!(Number(service.price) > 0)) {
       return approx ? `Approx ${approx} · price after inspection` : 'Price on inspection'
