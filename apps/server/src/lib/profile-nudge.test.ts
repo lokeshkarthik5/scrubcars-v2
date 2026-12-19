@@ -55,7 +55,7 @@ describe('the one item a weekly nudge asks for', () => {
       GARAGE_NUDGE_ORDER: readonly string[]
       GARAGE_NUDGE_REASONS: Record<string, string>
     }
-    expect([...NUDGE_ORDER]).toEqual([...core.GARAGE_NUDGE_ORDER])
+    expect<string[]>([...NUDGE_ORDER]).toEqual([...core.GARAGE_NUDGE_ORDER])
     for (const key of NUDGE_ORDER) expect(PROFILE_NUDGE_WORDS[key].body).toBe(core.GARAGE_NUDGE_REASONS[key]!)
   })
 })
