@@ -1,5 +1,5 @@
 import { useNow } from '@repo/core/hooks/use-now';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, type ScrollView, View } from 'react-native';
 
@@ -38,6 +38,8 @@ import {
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import type { Tokens } from '@repo/native-ui/tokens';
 import { useVendorBookings } from '@/lib/use-vendor-bookings';
+import { useGarageBookOn } from '@/lib/garage-book';
+import { jobsPathFor } from '@/lib/jobs-link';
 import { fill, msg, useT, useTn } from '@repo/core/i18n';
 
 const TAB_LABELS: Record<ListTab, string> = {
@@ -77,6 +79,17 @@ function BookingsScreen() {
   const colors = useColors();
   const styles = useStyles();
   const params = useLocalSearchParams<{ tab?: string; job?: string }>();
+  // With Garage Book on, Jobs is the one jobs screen (P-02): an old link or push lands there.
+  const bookOn = useGarageBookOn();
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!bookOn || !focused) return;
+    const query = new URLSearchParams();
+    if (params.tab) query.set('tab', params.tab);
+    if (params.job) query.set('job', params.job);
+    const asked = query.toString();
+    router.replace(jobsPathFor(`/bookings${asked ? `?${asked}` : ''}`, true) as Href);
+  }, [bookOn, focused, params.tab, params.job]);
   // The list follows ?tab= whenever it changes (a link or a notification while
   // it is open), including the server's old names; a tap sets it at once.
   const queryTab = bookingsTabFromQuery(params.tab ?? null) ?? 'today';

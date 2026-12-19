@@ -1,3 +1,5 @@
+import { garageBookOnNow } from './garage-book';
+import { jobsPathFor } from './jobs-link';
 import { go } from './nav';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
@@ -36,7 +38,8 @@ export function useNotificationTaps(ready: boolean) {
     const open = (response: Notifications.NotificationResponse) => {
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
       const path = pathFromPushUrl(response.notification.request.content.data?.url);
-      go(path);
+      // Bookings' addresses open the one Jobs screen when Garage Book is on (P-02).
+      go(jobsPathFor(path, garageBookOnNow()));
       void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
     void Notifications.getLastNotificationResponseAsync()

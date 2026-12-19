@@ -1,6 +1,7 @@
 import { type Href, router } from 'expo-router';
 
 import { garageBookOnNow } from './garage-book';
+import { jobsPathFor } from './jobs-link';
 
 /**
  * Opens a page (P-01). A page in Business, Jobs or Customers opens inside that tab's stack
@@ -27,7 +28,5 @@ export const PLACE_HOME: Record<Place, string> = {
  * with the Detlio filter (the job lit up when given); off, Bookings › New as before.
  */
 export function detlioRequestsPath(job?: string | null, bookOn = garageBookOnNow()): string {
-  const id = job ? encodeURIComponent(job) : null;
-  if (bookOn) return `/book/jobs?filter=detlio${id ? `&job=${id}` : ''}`;
-  return `/bookings?tab=new${id ? `&job=${id}` : ''}`;
+  return jobsPathFor(`/bookings?tab=new${job ? `&job=${encodeURIComponent(job)}` : ''}`, bookOn);
 }
