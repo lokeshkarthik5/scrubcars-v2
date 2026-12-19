@@ -10,7 +10,7 @@ import {
   useMilestone,
 } from '@repo/core/api/hooks/use-garage-book';
 import type { Milestone } from '@repo/core/api/garage-book';
-import { monthName, rupees, teamTileLine } from '@repo/core/garage-book';
+import { initials, monthName, rupees, teamTileLine } from '@repo/core/garage-book';
 import { useT, useTn } from '@repo/core/i18n';
 import { useCallback, useState, type ReactElement } from 'react';
 import { Pressable, View } from 'react-native';
@@ -35,7 +35,7 @@ import {
   IconUsers,
   type IconProps,
 } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { PressScale, Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
@@ -198,6 +198,26 @@ function BusinessScreen() {
         ) : null}
       </View>
 
+      {/* The garage as customers see it (1.0.1 P-07): opens Garage profile. */}
+      <Tap feel="card" accessibilityRole="link" accessibilityLabel={t('Garage profile')} onPress={() => go('/profile')}>
+        <Edge radius={22} innerStyle={styles.profile}>
+          <View style={styles.avatar}>
+            <T size={15} weight={500}>
+              {initials(garage)}
+            </T>
+          </View>
+          <View style={styles.flex}>
+            <T variant="t3" weight={600} numberOfLines={1}>
+              {garage}
+            </T>
+            <T size={12} color={colors.textSecondary} numberOfLines={1}>
+              {t('Garage profile · photos, hours, services')}
+            </T>
+          </View>
+          <IconChevronRight size={20} color={colors.textMuted} />
+        </Edge>
+      </Tap>
+
       {isOwner && shown ? <MilestoneCard milestone={shown} garage={garage} onSeen={seen} /> : null}
 
       {isOwner ? (
@@ -286,7 +306,9 @@ function Spark({ counts }: { counts: number[] }) {
 
 export default garageScreen(BusinessScreen);
 
-const useStyles = createStyles(() => ({
+const useStyles = createStyles((c) => ({
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.disc, borderWidth: 1, borderColor: 'rgba(228,0,43,0.6)' },
   flex: { flex: 1, minWidth: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   square: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

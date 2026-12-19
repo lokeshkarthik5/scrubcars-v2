@@ -51,7 +51,9 @@ function SettingsScreen() {
   const open = useCallback((next: SettingsSection) => router.setParams({ section: next, tab: undefined }), []);
   // Opened straight at a section (Garage profile's rows), its Back goes back there, not to the menu.
   const openedAt = useRef(section);
-  const leave = useBack('/book/business');
+  // With Garage Book on, Settings is a Business page with a Back; off, it is a tab of its own.
+  const book = useGarageBookOn();
+  const leave = useBack(book ? '/book/business' : '/home');
   const back = useCallback(() => {
     if (section !== null && section === openedAt.current) {
       openedAt.current = null;
@@ -60,8 +62,6 @@ function SettingsScreen() {
     }
     router.setParams({ section: undefined, tab: undefined });
   }, [section, leave]);
-  // With Garage Book on, Settings is a Business page with a Back; off, it is a tab of its own.
-  const book = useGarageBookOn();
 
   const [vendor, setVendor] = useState<ApiVendorProfile | null>(null);
   const [hours, setHours] = useState<ApiWorkingHours[]>([]);
