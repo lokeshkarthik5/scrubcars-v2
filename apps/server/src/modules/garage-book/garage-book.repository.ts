@@ -77,6 +77,8 @@ export interface JobRow {
   holdsDetlioSlot: boolean
   durationMins: number | null
   enquiryId: string | null
+  /** 0091: paid with this monthly plan's wash, or null. */
+  plan: { subscriptionId: string; name: string } | null
 }
 
 export interface DetlioJobRow {
@@ -182,17 +184,23 @@ async function readJobs(executor: Tx | typeof db, where: ReturnType<typeof sql>)
     holds_detlio_slot: boolean
     duration_mins: number | null
     enquiry_id: string | null
+    plan_subscription_id: string | null
+    plan_name: string | null
   }>(sql`
     SELECT j.id, j.client_id, j.garage_customer_id, c.name AS customer_name, c.phone AS customer_phone,
            j.car_id, car.plate, car.make, car.model, j.scheduled_at, j.status, j.payment_method,
            j.total_paise, j.remind_in_days, j.done_at, j.created_at, j.origin,
            j.holds_detlio_slot, j.duration_mins, j.enquiry_id,
+           pr.subscription_id AS plan_subscription_id, pp.name AS plan_name,
            (SELECT count(*) FROM garage_jobs v
              WHERE v.garage_customer_id = j.garage_customer_id AND v.status = 'done'
                AND v.scheduled_at <= j.scheduled_at) AS visit_number
       FROM garage_jobs j
       JOIN garage_customers c ON c.id = j.garage_customer_id
       LEFT JOIN garage_customer_cars car ON car.id = j.car_id
+      LEFT JOIN garage_plan_redemptions pr ON pr.garage_job_id = j.id
+      LEFT JOIN garage_plan_subscriptions ps ON ps.id = pr.subscription_id
+      LEFT JOIN garage_plans pp ON pp.id = ps.plan_id
      WHERE ${where}
      ORDER BY j.scheduled_at, j.created_at
   `)
@@ -224,6 +232,7 @@ async function readJobs(executor: Tx | typeof db, where: ReturnType<typeof sql>)
     holdsDetlioSlot: Boolean(row.holds_detlio_slot),
     durationMins: row.duration_mins === null || row.duration_mins === undefined ? null : num(row.duration_mins),
     enquiryId: row.enquiry_id ?? null,
+    plan: row.plan_subscription_id ? { subscriptionId: row.plan_subscription_id, name: row.plan_name ?? '' } : null,
   }))
 }
 
@@ -261,9 +270,10 @@ export const garageBookRepository = {
   },
 
   /** The garage's own services, for a walk-in's lines: id, name and flat price. */
-  async servicesById(vendorId: string, ids: string[]) {
+  /** In a transaction, pass it: on the API's one connection a read on `db` inside one waits forever. */
+  async servicesById(vendorId: string, ids: string[], executor: Tx | typeof db = db) {
     if (ids.length === 0) return []
-    return db
+    return executor
       .select({ id: services.id, name: services.name, price: services.price })
       .from(services)
       .where(and(eq(services.vendorId, vendorId), inArray(services.id, ids), sql`${services.deletedAt} is null`))
@@ -675,6 +685,22 @@ export const garageBookRepository = {
       .where(and(eq(garageCustomers.vendorId, vendorId), eq(garageCustomers.id, customerId)))
   },
 
+  /** P-11: the garage deletes its own customer. Soft: old jobs, bills and reminders keep their name. */
+  async softDeleteCustomer(tx: Tx, vendorId: string, customerId: string, now: Date) {
+    const rows = await tx
+      .update(garageCustomers)
+      .set({ deletedAt: now })
+      .where(
+        and(
+          eq(garageCustomers.vendorId, vendorId),
+          eq(garageCustomers.id, customerId),
+          sql`${garageCustomers.deletedAt} is null`
+        )
+      )
+      .returning({ id: garageCustomers.id })
+    return rows.length > 0
+  },
+
   // ─── Money owed ────────────────────────────────────────────────────────────
 
   async owed(vendorId: string) {
@@ -815,7 +841,15 @@ export const garageBookRepository = {
   async takings(vendorId: string, start: Date, end: Date) {
     const from = sql`${start.toISOString()}::timestamptz`
     const to = sql`${end.toISOString()}::timestamptz`
-    const rows = await db.execute<{ own_jobs: number | string; paid_back: number | string; detlio: string | number; upi: number | string; cash: number | string }>(sql`
+    const rows = await db.execute<{
+      own_jobs: number | string
+      paid_back: number | string
+      detlio: string | number
+      upi: number | string
+      cash: number | string
+      plans_upi: number | string
+      plans_cash: number | string
+    }>(sql`
       SELECT
         (SELECT coalesce(sum(total_paise), 0) FROM garage_jobs
           WHERE vendor_id = ${vendorId} AND status = 'done' AND payment_method IN ('upi', 'cash')
@@ -828,16 +862,26 @@ export const garageBookRepository = {
             AND done_at >= ${from} AND done_at < ${to}) AS cash,
         (SELECT coalesce(sum(amount_paise), 0) FROM garage_payments
           WHERE vendor_id = ${vendorId} AND kind = 'paid' AND created_at >= ${from} AND created_at < ${to}) AS paid_back,
+        (SELECT coalesce(sum(price_paise), 0) FROM garage_plan_subscriptions
+          WHERE vendor_id = ${vendorId} AND paid_via = 'upi' AND cancelled_at IS NULL
+            AND created_at >= ${from} AND created_at < ${to}) AS plans_upi,
+        (SELECT coalesce(sum(price_paise), 0) FROM garage_plan_subscriptions
+          WHERE vendor_id = ${vendorId} AND paid_via = 'cash' AND cancelled_at IS NULL
+            AND created_at >= ${from} AND created_at < ${to}) AS plans_cash,
         (SELECT coalesce(sum(${DETLIO_TAKEN}), 0) FROM bookings b
           WHERE b.vendor_id = ${vendorId} AND b.status = 'completed' AND ${PAID}
             AND coalesce(b.completed_at, b.scheduled_at) >= ${from} AND coalesce(b.completed_at, b.scheduled_at) < ${to}) AS detlio
     `)
     const row = Array.from(rows)[0]
+    // Monthly plans sold (0091) are money taken the day of the sale, like a
+    // paid walk-in: in the garage's own takings and in UPI or cash.
+    const plansPaise = num(row?.plans_upi) + num(row?.plans_cash)
     return {
-      ownPaise: num(row?.own_jobs) + num(row?.paid_back),
-      upiPaise: num(row?.upi),
-      cashPaise: num(row?.cash),
+      ownPaise: num(row?.own_jobs) + num(row?.paid_back) + plansPaise,
+      upiPaise: num(row?.upi) + num(row?.plans_upi),
+      cashPaise: num(row?.cash) + num(row?.plans_cash),
       paidBackPaise: num(row?.paid_back),
+      plansPaise,
       detlioPaise: Math.round(num(row?.detlio) * 100),
     }
   },
@@ -883,10 +927,12 @@ export const garageBookRepository = {
   // ─── Excel and admin ──────────────────────────────────────────────────────
 
   async exportRows(vendorId: string) {
+    // Deleted customers too (P-11): their old jobs and payments keep their
+    // name. The Customers and Cars sheets leave them out (exportBook).
     const customers = await db
       .select()
       .from(garageCustomers)
-      .where(and(eq(garageCustomers.vendorId, vendorId), sql`${garageCustomers.deletedAt} is null`))
+      .where(eq(garageCustomers.vendorId, vendorId))
       .orderBy(garageCustomers.createdAt)
     const cars = await db
       .select()

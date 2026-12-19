@@ -5820,7 +5820,8 @@ export const garageDetlioCustomerNotes = pgTable(
 )
 
 export type GarageJobStatus = 'booked' | 'in_progress' | 'done' | 'cancelled'
-export type GarageJobPayment = 'upi' | 'cash' | 'later'
+// 'plan' (0091): paid with a monthly plan's wash, its lines priced 0.
+export type GarageJobPayment = 'upi' | 'cash' | 'later' | 'plan'
 export type GarageJobOrigin = 'walk_in' | 'link' | 'import'
 
 /** A walk-in job. `client_id` makes a resend from a phone that was offline a no-op. */
@@ -5860,7 +5861,7 @@ export const garageJobs = pgTable(
     index('garage_jobs_vendor_scheduled_idx').on(table.vendorId, table.scheduledAt),
     index('garage_jobs_customer_idx').on(table.garageCustomerId),
     check('garage_jobs_status_check', sql`${table.status} in ('booked', 'in_progress', 'done', 'cancelled')`),
-    check('garage_jobs_payment_check', sql`${table.paymentMethod} in ('upi', 'cash', 'later')`),
+    check('garage_jobs_payment_check', sql`${table.paymentMethod} in ('upi', 'cash', 'later', 'plan')`),
     check('garage_jobs_total_check', sql`${table.totalPaise} >= 0`),
     check(
       'garage_jobs_remind_check',
@@ -6356,6 +6357,100 @@ export const garageMilestonesSeen = pgTable(
     seenAt: timestamp('seen_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.vendorId, table.key] })]
+)
+
+// ─── Garage Book: monthly plans (0091, Partner 1.0.1 P-12) ──────────────────
+
+/**
+ * A garage's monthly plan, sold at the counter to its own customers only
+ * ("Monthly wash club: 4 Foam washes a month for ₹1,599"). `active` false:
+ * not on sale now; `deleted_at`: archived. What was sold keeps running.
+ */
+export const garagePlans = pgTable(
+  'garage_plans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 80 }).notNull(),
+    // Optional link to the garage's own service: the wash it covers.
+    serviceId: uuid('service_id').references(() => services.id, { onDelete: 'set null' }),
+    visitsPerPeriod: smallint('visits_per_period').notNull(),
+    pricePaise: integer('price_paise').notNull(),
+    active: boolean('active').default(true).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('garage_plans_vendor_idx').on(table.vendorId),
+    check('garage_plans_name_check', sql`char_length(btrim(${table.name})) between 1 and 80`),
+    check('garage_plans_visits_check', sql`${table.visitsPerPeriod} between 1 and 31`),
+    check('garage_plans_price_check', sql`${table.pricePaise} between 100 and 10000000`),
+  ]
+)
+
+/**
+ * One sale of a plan: one calendar month (IST) of one own customer,
+ * [period_start, period_end). No auto-renew: the garage sells it again.
+ * Visits and price are the plan's at the sale. Money taken that day
+ * (Garage Book takings, by created_at) unless cancelled, which is allowed
+ * only while no wash is used.
+ */
+export const garagePlanSubscriptions = pgTable(
+  'garage_plan_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => garagePlans.id, { onDelete: 'cascade' }),
+    garageCustomerId: uuid('garage_customer_id')
+      .notNull()
+      .references(() => garageCustomers.id, { onDelete: 'cascade' }),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    visitsTotal: smallint('visits_total').notNull(),
+    pricePaise: integer('price_paise').notNull(),
+    paidVia: text('paid_via').$type<'upi' | 'cash'>().notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('garage_plan_subscriptions_customer_idx').on(table.garageCustomerId),
+    index('garage_plan_subscriptions_vendor_created_idx').on(table.vendorId, table.createdAt),
+    uniqueIndex('garage_plan_subscriptions_live_key')
+      .on(table.planId, table.garageCustomerId, table.periodStart)
+      .where(sql`${table.cancelledAt} is null`),
+    check('garage_plan_subscriptions_period_check', sql`${table.periodEnd} > ${table.periodStart}`),
+    check('garage_plan_subscriptions_visits_check', sql`${table.visitsTotal} between 1 and 31`),
+    check('garage_plan_subscriptions_price_check', sql`${table.pricePaise} between 100 and 10000000`),
+    check('garage_plan_subscriptions_paid_via_check', sql`${table.paidVia} in ('upi', 'cash')`),
+  ]
+)
+
+/** One plan wash used on a job (one per job). Goes when the job is cancelled or deleted. */
+export const garagePlanRedemptions = pgTable(
+  'garage_plan_redemptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subscriptionId: uuid('subscription_id')
+      .notNull()
+      .references(() => garagePlanSubscriptions.id, { onDelete: 'cascade' }),
+    garageJobId: uuid('garage_job_id')
+      .notNull()
+      .references(() => garageJobs.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('garage_plan_redemptions_job_key').on(table.garageJobId),
+    index('garage_plan_redemptions_subscription_idx').on(table.subscriptionId),
+  ]
 )
 
 // ─── Enquiries (0088, modules/enquiries) ─────────────────────────────────────

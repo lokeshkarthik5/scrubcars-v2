@@ -24,6 +24,8 @@ export const garage: Readonly<Record<string, string>> = {
   'Set how far you pick up cars': 'எவ்வளவு தூரம் வரை கார்களை பிக்கப் செய்வீர்கள் என்று அமைக்கவும்',
   'Add how long each service takes': 'ஒவ்வொரு சர்வீஸுக்கும் எவ்வளவு நேரம் ஆகும் என்று சேர்க்கவும்',
   'Upload your documents': 'உங்கள் ஆவணங்களை அப்லோட் செய்யவும்',
+  // Partner 1.0.1: monthly plans (P-12), a job paid with a plan wash (payWord)
+  Plan: 'பிளான்',
   // ─── Garage Book ───
   Jobs: 'வேலைகள்',
   Customers: 'வாடிக்கையாளர்கள்',
