@@ -77,6 +77,8 @@ export interface BranchPriceView {
   priceSedan: number | null
   priceSuv: number | null
   approxPrice: number | null
+  /** Its top as a range (0090). Absent from an older server. */
+  approxPriceMax?: number | null
   durationMins: number | null
 }
 

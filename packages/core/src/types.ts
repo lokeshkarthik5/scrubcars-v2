@@ -229,6 +229,12 @@ export interface Service {
    */
   approxPrice?: number | null
   /**
+   * The top of that rough price as a range (0090, P-09): "₹1,500–₹4,000".
+   * Null (or absent, from an older API) when there is no range; only ever
+   * above `approxPrice`. A guide, never charged.
+   */
+  approxPriceMax?: number | null
+  /**
    * The garage's own duration, or null when it set none (0064): a slot then
    * holds DEFAULT_SERVICE_DURATION_MINS (./service-duration), but screens
    * show no duration for it.

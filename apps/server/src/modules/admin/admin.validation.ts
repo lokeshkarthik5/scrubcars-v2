@@ -7,6 +7,7 @@ import {
 import { AT_GARAGE_ADDRESS_MESSAGE, atGarageAddressMissing } from '../../lib/garage-address.js'
 import { MAX_DOORSTEP_RADIUS_KM } from '../../lib/doorstep.js'
 import { MAX_PICKUP_RADIUS_KM, MIN_PICKUP_RADIUS_KM } from '../../lib/pickup.js'
+import { approxRangeProblem } from '../../lib/pricing.js'
 
 const phoneSchema = z
   .string()
@@ -53,6 +54,10 @@ const serviceBaseSchema = z.object({
   // On inspection only (0073): the optional approx price, a guide never
   // charged. Null clears it; left out keeps what is stored on an edit.
   approxPrice: approxPriceSchema.optional(),
+  // Its top as a range (0090, P-09): "Up to", at least the approx price
+  // (equal is stored as one price). Null clears it; left out with the approx
+  // price left out keeps what is stored on an edit.
+  approxPriceMax: approxPriceSchema.optional(),
   // Optional (0064): left out or null, the service has no duration, shows
   // "Duration not set" in admin and holds the default 60 minutes in the slot
   // calendar (lib/service-duration.ts). Stored in minutes (the UI offers
@@ -109,6 +114,8 @@ const refineServicePricing = (data: ServiceBase, ctx: z.RefinementCtx) => {
       }
     }
   }
+  const range = approxRangeProblem(data, { requireBottom: true })
+  if (range) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['approxPriceMax'], message: range })
 }
 
 // Exported for the garage import, which checks each service it read against

@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   formatServicePrice,
   inspectionApprox,
+  inspectionApproxAmount,
   inspectionApproxLine,
+  inspectionApproxMax,
   inspectionNoteUnderPrice,
   isNoFeeInspection,
   noFeeInspectionText,
@@ -60,6 +62,37 @@ describe('the customer wording', () => {
 
   test('the approx line takes the screen’s money format', () => {
     expect(inspectionApproxLine(service(0, 1500.5), (n) => `Rs ${n}`)).toBe('Approx Rs 1500.5 · price after inspection')
+  })
+})
+
+// A price range (0090, P-09).
+describe('the approx price range', () => {
+  const ranged = (price: number, approxPrice: number | null, approxPriceMax: number | null) => ({
+    ...service(price, approxPrice),
+    approxPriceMax,
+  })
+
+  test('a top only above the bottom, and only with one', () => {
+    expect(inspectionApproxMax(ranged(0, 1500, 4000))).toBe(4000)
+    expect(inspectionApproxMax(ranged(0, 1500, 1500))).toBeNull()
+    expect(inspectionApproxMax(ranged(0, null, 4000))).toBeNull()
+    expect(inspectionApproxMax({ pricingType: 'flat', price: 499, approxPrice: 1500, approxPriceMax: 4000 })).toBeNull()
+    // Absent, from an API older than 0090.
+    expect(inspectionApproxMax(service(0, 1500))).toBeNull()
+  })
+
+  test('"₹1,500–₹4,000" with the en dash of a per-vehicle span', () => {
+    expect(inspectionApproxAmount(ranged(0, 1500, 4000))).toBe('₹1,500–₹4,000')
+    expect(inspectionApproxAmount(service(0, 1500))).toBe('₹1,500')
+    expect(inspectionApproxAmount(service(0))).toBeNull()
+  })
+
+  test('no fee: the range is the price slot; with a fee, the line under it', () => {
+    expect(formatServicePrice(ranged(0, 1500, 4000))).toBe('Approx ₹1,500–₹4,000 · price after inspection')
+    expect(noFeeInspectionText(ranged(0, 1500, 4000))).toBe('Approx ₹1,500–₹4,000 · price after inspection')
+    expect(formatServicePrice(ranged(299, 1500, 4000))).toBe('₹299 inspection')
+    expect(inspectionNoteUnderPrice(ranged(299, 1500, 4000))).toBe('Approx ₹1,500–₹4,000 · price after inspection')
+    expect(inspectionApproxLine(ranged(0, 1500, 4000), (n) => `Rs ${n}`)).toBe('Approx Rs 1500–Rs 4000 · price after inspection')
   })
 })
 

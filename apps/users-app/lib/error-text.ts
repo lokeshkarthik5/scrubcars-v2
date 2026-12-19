@@ -9,3 +9,17 @@ export function errorText(error: unknown, fallback: string): string {
   if (!(error instanceof Error) || error instanceof TypeError || NETWORK.test(error.message)) return fallback;
   return error.message;
 }
+
+/**
+ * D-04: the session isn't a customer's (403 CUSTOMER_REQUIRED). A phone first
+ * signed in as garage staff or an owner can still hold one; signing in again
+ * fixes it, so Home offers that rather than "check your connection".
+ */
+export function needsCustomerSignIn(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { status?: unknown }).status === 403 &&
+    (error as { code?: unknown }).code === 'CUSTOMER_REQUIRED'
+  );
+}

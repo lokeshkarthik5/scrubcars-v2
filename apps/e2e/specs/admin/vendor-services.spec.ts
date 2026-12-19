@@ -25,7 +25,8 @@ async function resetServices() {
      where id = ${SERVICES.adminTiered.id}
   `
   await sql`
-    update services set is_active = true, pricing_type = 'flat', price = ${SERVICES.adminFlat.price}
+    update services set is_active = true, pricing_type = 'flat', price = ${SERVICES.adminFlat.price},
+           approx_price = null, approx_price_max = null
      where id = ${SERVICES.adminFlat.id}
   `
   await sql`update services set is_active = false where id = ${SERVICES.adminHidden.id}`
@@ -118,6 +119,50 @@ test.describe('admin garage services', () => {
       'true'
     )
     expect((await service(SERVICES.adminFlat.id)).is_active).toBe(true)
+
+    await resetServices()
+  })
+
+  // A price range on inspection (0090, P-09): "From" and "Up to".
+  test('an on-inspection service takes an approx price range, Up to at least From @p0', async ({
+    page,
+  }) => {
+    await resetServices()
+    await page.goto(`/vendors/${GARAGE.id}/edit`)
+    await page.getByRole('tab', { name: 'Services' }).click()
+    await page.getByRole('button', { name: `More for ${SERVICES.adminFlat.name}` }).click()
+    await page.getByLabel('Service 1 pricing').selectOption('on_inspection')
+    // The other seeded row still needs its SUV price; give it one so only the range holds the save.
+    await page.getByLabel('Service 2 SUV price in rupees').fill('900')
+
+    const from = page.getByLabel('Service 1 approx price in rupees, optional')
+    const upTo = page.getByLabel('Service 1 approx price up to, in rupees, optional')
+    await from.fill('1500')
+    await upTo.fill('1000')
+    await expect(page.getByText('Enter an "Up to" price at least the approx price, or leave it empty.')).toBeVisible()
+    await expect(upTo).toHaveAttribute('aria-invalid', 'true')
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await expect(save).toBeDisabled()
+    await expect(page.getByRole('status').filter({ hasText: 'approx price fixed' })).toHaveText(
+      '1 service needs its approx price fixed (Services)'
+    )
+
+    await upTo.fill('4000')
+    await expect(save).toBeEnabled()
+    await save.click()
+    await expect
+      .poll(async () => {
+        const [row] = await sql<{ pricing_type: string; approx_price: string | null; approx_price_max: string | null }[]>`
+          select pricing_type, approx_price, approx_price_max from services where id = ${SERVICES.adminFlat.id}
+        `
+        return row
+      })
+      .toEqual({ pricing_type: 'on_inspection', approx_price: '1500.00', approx_price_max: '4000.00' })
+
+    // The API answers with the range too.
+    const detail = await (await page.request.get(`${API}/api/v1/admin/vendors/${GARAGE.id}`)).json()
+    const saved = detail.data.services.find((s: { id: string }) => s.id === SERVICES.adminFlat.id)
+    expect([Number(saved.approxPrice), Number(saved.approxPriceMax)]).toEqual([1500, 4000])
 
     await resetServices()
   })

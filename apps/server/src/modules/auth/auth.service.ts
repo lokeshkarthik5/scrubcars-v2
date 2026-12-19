@@ -588,8 +588,21 @@ export const authService = {
     // rather than being bounced to the customer one mid-signup.
     const audience: TokenAudience =
       app !== 'customer' && (await canOpenVendorApp(user)) ? 'vendor' : 'customer'
+
+    // The customer app's own refresh makes the account a customer, as its
+    // sign-in does (verifyOtp). A phone that stayed signed in from before
+    // the sign-in rule kept minting tokens from the unchanged row, so Home
+    // and every customer route answered 403 CUSTOMER_REQUIRED (D-04).
+    let session = user
+    if (app === 'customer' && !user.isCustomer) {
+      const [updated] = await authRepository.updateUser(user.id, {
+        isCustomer: true,
+      })
+      session = updated ?? { ...user, isCustomer: true }
+      log.info({ userId: user.id }, 'session:refresh_made_customer')
+    }
     log.info({ userId: user.id, audience }, 'session:refreshed')
-    return createSession(user, audience)
+    return createSession(session, audience)
   },
 
   async logout(refreshToken: string | undefined) {

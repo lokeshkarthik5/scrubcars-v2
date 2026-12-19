@@ -46,8 +46,26 @@ export const DETLIO_PUSH_EVERY_DAYS = 7
 export const JOB_STATUSES = ['booked', 'in_progress', 'done', 'cancelled'] as const
 export type JobStatus = (typeof JOB_STATUSES)[number]
 
+/** What a job can be marked paid by in a request. */
 export const JOB_PAYMENTS = ['upi', 'cash', 'later'] as const
-export type JobPayment = (typeof JOB_PAYMENTS)[number]
+
+/**
+ * Why deleting an own customer (P-11, DELETE /vendors/me/book/customers/:id)
+ * can be refused, as error codes: a Detlio customer (400), money still owed,
+ * a job booked or in progress, a monthly plan running (409 each).
+ */
+export const DELETE_CUSTOMER_REFUSALS = [
+  'DETLIO_CUSTOMER',
+  'CUSTOMER_OWES',
+  'CUSTOMER_HAS_OPEN_JOBS',
+  'CUSTOMER_HAS_PLAN',
+] as const
+export type DeleteCustomerRefusal = (typeof DELETE_CUSTOMER_REFUSALS)[number]
+/**
+ * How a job is paid, as stored. 'plan' (0091) is never sent: a job becomes
+ * a plan wash only by using one of the customer's monthly plans.
+ */
+export type JobPayment = (typeof JOB_PAYMENTS)[number] | 'plan'
 
 export const CUSTOMER_FILTERS = ['all', 'detlio', 'own'] as const
 export type CustomerFilter = (typeof CUSTOMER_FILTERS)[number]

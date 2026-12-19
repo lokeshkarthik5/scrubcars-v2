@@ -3,6 +3,7 @@ import type { BookFilter } from '../../garage-book'
 import {
   addWalkIn,
   createBookCustomer,
+  deleteBookCustomer,
   type NewBookCustomer,
   getAdminBook,
   getBookCustomer,
@@ -150,6 +151,17 @@ export function useUpdateBookCustomer() {
     mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof updateBookCustomer>[1] }) => updateBookCustomer(id, patch),
     onSuccess: refresh,
   })
+}
+
+/**
+ * P-11: deletes one of the garage's own customers (owner only): mutate(id),
+ * the customer's ref ("own:<uuid>"). Soft; old jobs keep their name. Refused
+ * with 400 DETLIO_CUSTOMER, 409 CUSTOMER_OWES, 409 CUSTOMER_HAS_OPEN_JOBS or
+ * 409 CUSTOMER_HAS_PLAN (DELETE_CUSTOMER_REFUSALS; see deleteBookCustomer).
+ */
+export function useDeleteGarageCustomer() {
+  const refresh = useRefreshBook()
+  return useMutation({ mutationFn: (id: string) => deleteBookCustomer(id), onSuccess: refresh })
 }
 
 export function useSendReminder() {

@@ -203,6 +203,22 @@ describe('a service priced on inspection', () => {
     expect(updateServiceSchema.safeParse({ pricingType: 'flat', price: 0 }).success).toBe(false)
   })
 
+  test('an approx price range (0090): on inspection, with a From, at least it', () => {
+    expect(createServiceSchema.safeParse({ ...base, approxPrice: 1500, approxPriceMax: 4000 }).success).toBe(true)
+    expect(createServiceSchema.safeParse({ ...base, approxPrice: 1500, approxPriceMax: 1500 }).success).toBe(true)
+    expect(createServiceSchema.safeParse({ ...base, approxPrice: 1500, approxPriceMax: null }).success).toBe(true)
+    expect(createServiceSchema.safeParse({ ...base, approxPrice: 1500, approxPriceMax: 1000 }).success).toBe(false)
+    expect(createServiceSchema.safeParse({ ...base, approxPriceMax: 4000 }).success).toBe(false)
+    expect(createServiceSchema.safeParse({ ...base, approxPrice: null, approxPriceMax: 4000 }).success).toBe(false)
+    expect(
+      createServiceSchema.safeParse({ ...base, pricingType: 'flat', price: 499, approxPrice: 1500, approxPriceMax: 4000 }).success
+    ).toBe(false)
+    // An update may send the top alone: checked against the stored From by the service.
+    expect(updateServiceSchema.safeParse({ approxPriceMax: 4000 }).success).toBe(true)
+    expect(updateServiceSchema.safeParse({ approxPrice: 2000, approxPriceMax: 1000 }).success).toBe(false)
+    expect(updateServiceSchema.safeParse({ pricingType: 'flat', price: 499, approxPriceMax: 4000 }).success).toBe(false)
+  })
+
   test('a package and an add-on keep their positive price', () => {
     expect(
       createPackageSchema.safeParse({ name: 'Bundle', pricingType: 'on_inspection', durationMins: 60, serviceIds: [crypto.randomUUID(), crypto.randomUUID()] })

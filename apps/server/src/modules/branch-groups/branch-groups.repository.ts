@@ -102,6 +102,7 @@ export const branchGroupsRepository = {
         priceSedan: services.priceSedan,
         priceSuv: services.priceSuv,
         approxPrice: services.approxPrice,
+        approxPriceMax: services.approxPriceMax,
         durationMins: services.durationMins,
         commissionRate: services.commissionRate,
         isActive: services.isActive,

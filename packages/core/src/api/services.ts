@@ -14,6 +14,12 @@ export interface ServiceMutationInput {
   priceSuv?: number | null
   /** On inspection only (0073): the optional approx price; empty clears it. */
   approxPrice?: number | null
+  /**
+   * Its top as a range (0090, P-09), "Up to"; empty clears it. Sent only
+   * with an approx price, and dropped when not above it (the API stores an
+   * equal pair as one price).
+   */
+  approxPriceMax?: number | null
   durationMins: number
 }
 
@@ -34,10 +40,17 @@ function pricingPayload(data: ServiceMutationInput) {
     }
   }
   if (data.pricingType === 'on_inspection') {
+    const approx = positive(data.approxPrice) ?? null
+    const top = positive(data.approxPriceMax)
     return {
       pricingType: data.pricingType,
       price: positive(data.price) ?? 0,
-      approxPrice: positive(data.approxPrice) ?? null,
+      approxPrice: approx,
+      // Left out by a form that has no "Up to" (the garage app before
+      // 0090): the API then keeps the stored range rather than clearing it.
+      ...(data.approxPriceMax !== undefined && {
+        approxPriceMax: approx !== null && top !== undefined && top > approx ? top : null,
+      }),
     }
   }
   // flat carries a single positive price.

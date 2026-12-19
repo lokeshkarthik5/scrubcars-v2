@@ -53,6 +53,7 @@ import { expensesRepository } from './garage-book-expenses.repository.js'
 import { expensesService } from './garage-book-expenses.service.js'
 import { momentsService } from './garage-book-moments.service.js'
 import { paymentDetailsService } from './garage-book-pay.service.js'
+import { plansService } from './garage-book-plans.service.js'
 import { stockRepository } from './garage-book-stock.repository.js'
 import { stockService } from './garage-book-stock.service.js'
 import { teamRepository } from './garage-book-team.repository.js'
@@ -127,6 +128,8 @@ function ownJobView(viewer: Viewer, job: JobRow) {
     enquiryId: job.enquiryId,
     holdsDetlioSlot: job.holdsDetlioSlot,
     durationMins: job.durationMins,
+    // 0091: paid with this monthly plan's wash ("Plan"), or null.
+    plan: job.plan,
   }
 }
 
@@ -162,10 +165,14 @@ async function settingsFor(vendorId: string) {
   }
 }
 
-/** The garage's own price list turned into a walk-in's lines. A service not on it is refused. */
-async function resolveLines(vendorId: string, lines: LineInput[]) {
+/**
+ * The garage's own price list turned into a walk-in's lines. A service not on
+ * it is refused. Read in the caller's transaction: on the API's one
+ * connection (PG_POOL_MAX unset) a read on `db` inside it never returns.
+ */
+async function resolveLines(tx: Tx, vendorId: string, lines: LineInput[]) {
   const ids = Array.from(new Set(lines.flatMap((line) => (line.serviceId ? [line.serviceId] : []))))
-  const found = new Map((await repo.servicesById(vendorId, ids)).map((service) => [service.id, service]))
+  const found = new Map((await repo.servicesById(vendorId, ids, tx)).map((service) => [service.id, service]))
   return lines.map((line) => {
     if (line.serviceId) {
       const service = found.get(line.serviceId)
@@ -339,7 +346,9 @@ export const garageBookService = {
     const finished = (row: (typeof list)[number]) =>
       row.source === 'own' ? row.status === 'done' : row.status === 'completed'
 
-    let taken: undefined | { ownPaise: number; detlioPaise: number; upiPaise: number; cashPaise: number; totalPaise: number }
+    let taken:
+      | undefined
+      | { ownPaise: number; detlioPaise: number; upiPaise: number; cashPaise: number; plansPaise: number; totalPaise: number }
     let closing: undefined | { jobsDone: number; owing: Array<{ customerId: string; name: string; amountPaise: number }> }
     if (isOwner(viewer)) {
       const t = await repo.takings(viewer.vendorId, start, end)
@@ -348,6 +357,8 @@ export const garageBookService = {
         detlioPaise: t.detlioPaise,
         upiPaise: t.upiPaise,
         cashPaise: t.cashPaise,
+        // 0091: monthly plans sold today, already inside ownPaise.
+        plansPaise: t.plansPaise,
         totalPaise: t.ownPaise + t.detlioPaise,
       }
       closing = {
@@ -419,13 +430,19 @@ export const garageBookService = {
       // A walk-in is only ever for the garage's own customer: a Detlio
       // customer coming in off Detlio would go round the booking.
       if (!ref || ref.kind !== 'own') notFound()
+      // Locked before it is read, so a delete (P-11) can't land between the
+      // two and leave this job, or a Pay later debt, on a deleted customer.
+      await repo.lockCustomer(tx, ref.id)
       const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
       if (!customer) notFound()
       customerId = customer.id
     } else {
       const typedPhone = normalisePhone(input.customer.phone)
       if (typedPhone) await repo.lockPhone(tx, viewer.vendorId, typedPhone)
-      const known = typedPhone ? await repo.ownCustomerByPhone(tx, viewer.vendorId, typedPhone) : null
+      const found = typedPhone ? await repo.ownCustomerByPhone(tx, viewer.vendorId, typedPhone) : null
+      if (found) await repo.lockCustomer(tx, found.id)
+      // Deleted while it was locked for: then the number is free, and this is a new customer.
+      const known = found && (await repo.ownCustomer(viewer.vendorId, found.id, tx))
       if (known) customerId = known.id
       else {
         const plate = cleanPlate(input.customer.plate)
@@ -463,9 +480,12 @@ export const garageBookService = {
       carId = cars[0]!.id
     }
 
-    const lines = await resolveLines(viewer.vendorId, input.lines)
+    // Paid with a monthly plan's wash (0091): nothing is due on it.
+    const onPlan = input.planSubscriptionId !== undefined
+    const lines = (await resolveLines(tx, viewer.vendorId, input.lines)).map((line) => (onPlan ? { ...line, pricePaise: 0 } : line))
     const totalPaise = total(lines)
     const status: JobStatus = input.status
+    const payment: JobPayment = onPlan ? 'plan' : input.payment
     const job = await repo.insertJob(
       tx,
       {
@@ -475,7 +495,7 @@ export const garageBookService = {
         carId,
         scheduledAt,
         status,
-        paymentMethod: input.payment,
+        paymentMethod: payment,
         totalPaise,
         remindInDays: input.remindInDays ?? null,
         createdBy: viewer.userId,
@@ -484,7 +504,10 @@ export const garageBookService = {
       },
       lines
     )
-    await syncOwed(tx, viewer, { id: job.id, garageCustomerId: customerId, status, payment: input.payment, totalPaise })
+    if (input.planSubscriptionId) {
+      await plansService.redeemInTx(tx, viewer.vendorId, { id: job.id, garageCustomerId: customerId, scheduledAt }, input.planSubscriptionId)
+    }
+    await syncOwed(tx, viewer, { id: job.id, garageCustomerId: customerId, status, payment, totalPaise })
     return { jobId: job.id, created: true, garageCustomerId: customerId }
   },
 
@@ -520,12 +543,16 @@ export const garageBookService = {
       if (settled && ((patch.payment && patch.payment !== job.paymentMethod) || patch.lines)) {
         throw new AppError(400, 'This job is finished, so its services and payment can’t change.', 'JOB_SETTLED')
       }
+      // A plan wash (0091) is paid by the plan: cancel the job to give the wash back.
+      if (job.paymentMethod === 'plan' && (patch.payment || patch.lines)) {
+        throw new AppError(400, 'This job is paid with a plan. Cancel it to give the wash back.', 'JOB_ON_PLAN')
+      }
 
       const status = patch.status ?? job.status
       if (!canMoveJob(job.status, status)) {
         throw new AppError(400, `A ${job.status.replace('_', ' ')} job can't be marked ${status.replace('_', ' ')}.`, 'INVALID_JOB_STATUS')
       }
-      const lines = patch.lines ? await resolveLines(viewer.vendorId, patch.lines) : job.lines
+      const lines = patch.lines ? await resolveLines(tx, viewer.vendorId, patch.lines) : job.lines
       const totalPaise = total(lines)
       const payment = patch.payment ?? job.paymentMethod
       let scheduledAt: Date | undefined
@@ -550,6 +577,11 @@ export const garageBookService = {
       }
       // After the day's room (lock order: job → vendor-day → customer, as "Book it" takes them).
       await repo.lockCustomer(tx, job.garageCustomerId)
+      // A plan job moved (0091): still inside its plan's month, or refused
+      // (the sale's row is locked after the job and customer locks).
+      if (job.plan && moved && status !== 'cancelled') {
+        await plansService.moveInTx(tx, viewer.vendorId, job.plan.subscriptionId, scheduledAt!)
+      }
       if (holding && (!stillHolding || moved)) {
         freed = { scheduledAt: job.scheduledAt, durationMins: job.durationMins ?? DEFAULT_JOB_MINS }
       }
@@ -559,6 +591,8 @@ export const garageBookService = {
         await repo.enquiryNote(tx, viewer.vendorId, job.enquiryId, jobMovedLine(scheduledAt!))
       }
       if (patch.lines) await repo.replaceLines(tx, job.id, lines)
+      // Cancelled: its plan wash (0091) goes back to the plan.
+      if (job.plan && status === 'cancelled' && job.status !== 'cancelled') await plansService.releaseInTx(tx, job.id)
       await repo.updateJob(tx, viewer.vendorId, job.id, {
         status,
         paymentMethod: payment,
@@ -578,6 +612,37 @@ export const garageBookService = {
     if (!job) notFound('Job')
     const finished = becameDone ? await this.afterDone(viewer, job) : {}
     return { ...ownJobView(viewer, job), ...finished }
+  },
+
+  /**
+   * Uses one wash of a customer's monthly plan on a job still open (0091):
+   * the job is then paid by 'plan', its lines priced 0. The same plan again
+   * is a no-op; another plan, or a finished job, is refused.
+   */
+  async redeemOnJob(viewer: Viewer, jobId: string, subscriptionId: string) {
+    await repo.transaction(async (tx) => {
+      await repo.lockJob(tx, jobId)
+      const job = await repo.job(viewer.vendorId, jobId, tx)
+      if (!job) notFound('Job')
+      if (job.plan) {
+        if (job.plan.subscriptionId === subscriptionId) return
+        throw new AppError(409, 'This job is already paid with a plan.', 'JOB_ON_PLAN')
+      }
+      if (job.status === 'done' || job.status === 'cancelled') {
+        throw new AppError(400, 'This job is finished, so its services and payment can’t change.', 'JOB_SETTLED')
+      }
+      await plansService.redeemInTx(tx, viewer.vendorId, job, subscriptionId)
+      await repo.replaceLines(
+        tx,
+        job.id,
+        job.lines.map((line) => ({ ...line, pricePaise: 0 }))
+      )
+      await repo.updateJob(tx, viewer.vendorId, job.id, { status: job.status, paymentMethod: 'plan', totalPaise: 0, doneAt: job.doneAt })
+      await syncOwed(tx, viewer, { id: job.id, garageCustomerId: job.garageCustomerId, status: job.status, payment: 'plan', totalPaise: 0 })
+    })
+    const job = await repo.job(viewer.vendorId, jobId)
+    if (!job) notFound('Job')
+    return ownJobView(viewer, job)
   },
 
   /** The price list a walk-in picks from. Prices are the garage's public ones, so every seat sees them. */
@@ -630,6 +695,8 @@ export const garageBookService = {
       const jobs = (await repo.jobsForCustomer(viewer.vendorId, base.id)).filter((job) => job.status !== 'cancelled')
       const done = jobs.filter((job) => job.status === 'done')
       const balance = await repo.balance(viewer.vendorId, base.id)
+      // 0091: their monthly plans still running, with washes used and left.
+      const plans = await plansService.forCustomer(viewer, base.id, now)
       return {
         id: customerRef(ref),
         source: 'own' as const,
@@ -654,6 +721,7 @@ export const garageBookService = {
         visits: done.length,
         spentPaise: money(viewer, done.reduce((sum, job) => sum + job.totalPaise, 0)),
         owesPaise: money(viewer, Math.max(0, balance)),
+        plans,
         history: jobs
           .slice()
           .reverse()
@@ -702,6 +770,8 @@ export const garageBookService = {
       visits: completed.length,
       spentPaise: money(viewer, row.spentPaise),
       owesPaise: money(viewer, 0),
+      // Plans are never sold to a Detlio customer (0091).
+      plans: [],
       history: bookings
         .slice()
         .reverse()
@@ -774,6 +844,48 @@ export const garageBookService = {
       }
     })
     return this.customer(viewer, refText)
+  },
+
+  /**
+   * P-11: the garage deletes one of its own customers. Soft (deleted_at): they
+   * leave the list, search and reminders, and their number can be added
+   * again, but their old jobs, bills and reminders keep their name. A Detlio
+   * customer is Detlio's and can't be deleted here. Refused while they owe
+   * money, have a job booked or in progress, or have a monthly plan running,
+   * so none of it is lost from view. Refusal codes: DELETE_CUSTOMER_REFUSALS
+   * (lib/garage-book.ts).
+   */
+  async deleteCustomer(viewer: Viewer, refText: string, now = new Date()) {
+    const ref = parseCustomerRef(refText) ?? parseCustomerRef(`own:${refText}`)
+    if (!ref) notFound()
+    if (ref.kind === 'detlio') {
+      throw new AppError(
+        400,
+        'This customer came from Detlio bookings, so they stay in your book. You can only delete your own customers.',
+        'DETLIO_CUSTOMER'
+      )
+    }
+    await repo.transaction(async (tx) => {
+      const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
+      if (!customer) notFound()
+      await repo.lockCustomer(tx, customer.id)
+      if ((await repo.balance(viewer.vendorId, customer.id, tx)) > 0) {
+        throw new AppError(409, 'They still owe you money. Mark it paid first, then delete them.', 'CUSTOMER_OWES')
+      }
+      // An open job could still become a Pay later debt on a deleted customer.
+      if (await repo.hasOpenJobs(tx, viewer.vendorId, customer.id)) {
+        throw new AppError(
+          409,
+          'They have a job booked or in progress. Finish or cancel it first, then delete them.',
+          'CUSTOMER_HAS_OPEN_JOBS'
+        )
+      }
+      if (await plansService.hasLive(tx, viewer.vendorId, customer.id, now)) {
+        throw new AppError(409, 'They have a monthly plan running. Delete them once it ends.', 'CUSTOMER_HAS_PLAN')
+      }
+      if (!(await repo.softDeleteCustomer(tx, viewer.vendorId, customer.id, now))) notFound()
+    })
+    return { deleted: true as const, id: customerRef(ref) }
   },
 
   // ─── Reminders ─────────────────────────────────────────────────────────────
@@ -920,7 +1032,8 @@ export const garageBookService = {
     const ref = parseCustomerRef(refText)
     if (!ref || ref.kind !== 'own') notFound()
     await repo.transaction(async (tx) => {
-      const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx)
+      // A deleted customer's old debt stays in Money owed (owed() lists it), so it can still be settled.
+      const customer = await repo.ownCustomer(viewer.vendorId, ref.id, tx, { withDeleted: true })
       if (!customer) notFound()
       await repo.lockCustomer(tx, customer.id)
       const balance = await repo.balance(viewer.vendorId, customer.id, tx)
@@ -1007,12 +1120,15 @@ export const garageBookService = {
     const rupees = (paise: number) => Math.round(paise) / 100
     const day = (date: Date | null) => (date ? istDateKey(date) : '')
     const names = new Map(rows.customers.map((customer) => [customer.id, customer.name]))
+    // A deleted customer (P-11) is named on their old jobs and payments only.
+    const live = rows.customers.filter((customer) => !customer.deletedAt)
+    const liveIds = new Set(live.map((customer) => customer.id))
     const bytes = buildXlsx([
       {
         name: 'Customers',
         header: ['Name', 'Phone', 'Source', 'Note', 'Added'],
         rows: [
-          ...rows.customers.map((c) => [c.name, c.phone ? spacedPhone(c.phone) : '', 'Your customer', c.note ?? '', day(c.createdAt)]),
+          ...live.map((c) => [c.name, c.phone ? spacedPhone(c.phone) : '', 'Your customer', c.note ?? '', day(c.createdAt)]),
           // Detlio customers: name only, never a phone number.
           ...detlio.map((c) => [c.name, '', 'Via Detlio', '', day(c.firstAt)]),
         ],
@@ -1021,7 +1137,7 @@ export const garageBookService = {
         name: 'Cars',
         header: ['Customer', 'Plate', 'Make', 'Model', 'Colour', 'Wash every (days)'],
         rows: [
-          ...rows.cars.map((car) => [names.get(car.garageCustomerId) ?? '', car.plate ?? '', car.make ?? '', car.model ?? '', car.colour ?? '', car.washIntervalDays ?? '']),
+          ...rows.cars.filter((car) => liveIds.has(car.garageCustomerId)).map((car) => [names.get(car.garageCustomerId) ?? '', car.plate ?? '', car.make ?? '', car.model ?? '', car.colour ?? '', car.washIntervalDays ?? '']),
           ...detlio.flatMap((c) => c.cars.map((car) => [c.name, car.plate ?? '', car.make, car.model, '', car.washIntervalDays ?? ''])),
         ],
       },
@@ -1035,7 +1151,7 @@ export const garageBookService = {
           [job.plate, carLabel(job)].filter(Boolean).join(' · '),
           job.lines.map((line) => (line.qty > 1 ? `${line.label} ×${line.qty}` : line.label)).join(', '),
           job.status.replace('_', ' '),
-          job.paymentMethod === 'later' ? 'Pay later' : job.paymentMethod.toUpperCase(),
+          job.paymentMethod === 'later' ? 'Pay later' : job.paymentMethod === 'plan' ? 'Plan' : job.paymentMethod.toUpperCase(),
           rupees(job.totalPaise),
         ]),
       },

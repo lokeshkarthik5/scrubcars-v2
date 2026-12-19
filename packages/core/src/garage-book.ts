@@ -32,8 +32,26 @@ export const DEFAULT_INTERVAL_DAYS = 30
 export const DETLIO_PUSH_EVERY_DAYS = 7
 
 export type JobStatus = 'booked' | 'in_progress' | 'done' | 'cancelled'
-export type JobPayment = 'upi' | 'cash' | 'later'
+/**
+ * How a walk-in is paid. 'plan' (0091) is never picked: a job becomes a plan
+ * wash by sending planSubscriptionId (or useRedeemPlan), and comes back
+ * with 'plan' and ₹0. Payment pickers offer upi, cash and later only.
+ */
+export type JobPayment = 'upi' | 'cash' | 'later' | 'plan'
 export type BookFilter = 'all' | 'detlio' | 'own'
+
+/**
+ * Why deleting an own customer (P-11, DELETE /vendors/me/book/customers/:id)
+ * can be refused, as error codes: a Detlio customer (400), money still owed,
+ * a job booked or in progress, a monthly plan running (409 each).
+ */
+export const DELETE_CUSTOMER_REFUSALS = [
+  'DETLIO_CUSTOMER',
+  'CUSTOMER_OWES',
+  'CUSTOMER_HAS_OPEN_JOBS',
+  'CUSTOMER_HAS_PLAN',
+] as const
+export type DeleteCustomerRefusal = (typeof DELETE_CUSTOMER_REFUSALS)[number]
 
 const NEXT: Record<JobStatus, readonly JobStatus[]> = {
   booked: ['in_progress', 'done', 'cancelled'],
@@ -246,6 +264,7 @@ export function remindLine(days: number, now: Date): string {
 /** How a walk-in is paid, as a job's line writes it: "UPI", "CASH", "Pay later". */
 export function payWord(payment: JobPayment | (string & {})): string {
   if (payment === 'later') return t('Pay later')
+  if (payment === 'plan') return t('Plan')
   if (payment === 'cash') return t('CASH')
   return payment.toUpperCase()
 }

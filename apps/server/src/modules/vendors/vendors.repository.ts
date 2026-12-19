@@ -1170,6 +1170,7 @@ export const vendorsRepository = {
       priceSedan?: string | null
       priceSuv?: string | null
       approxPrice?: string | null
+      approxPriceMax?: string | null
       durationMins: number
     }
   ) {
@@ -1186,6 +1187,7 @@ export const vendorsRepository = {
         priceSedan: data.priceSedan ?? null,
         priceSuv: data.priceSuv ?? null,
         approxPrice: data.approxPrice ?? null,
+        approxPriceMax: data.approxPriceMax ?? null,
         durationMins: data.durationMins,
       })
       .returning()
@@ -1204,6 +1206,7 @@ export const vendorsRepository = {
       priceSedan: string | null
       priceSuv: string | null
       approxPrice: string | null
+      approxPriceMax: string | null
       durationMins: number
       isActive: boolean
     }>
