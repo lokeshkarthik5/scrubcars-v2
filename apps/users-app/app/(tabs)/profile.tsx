@@ -435,7 +435,7 @@ export default function ProfileScreen() {
         {vehicles.length === 0 && !showVehicleForm ? (
           <HubCard style={styles.emptyCard}>
             <T size={13} lh={18} color={colors.dim}>
-              {t('Your garage')}
+              {t('Your car')}
             </T>
             <T size={15} lh={20} color={colors.textSecondary}>
               {t('No vehicles added yet.')}

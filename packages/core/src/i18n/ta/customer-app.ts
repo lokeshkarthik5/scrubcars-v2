@@ -612,6 +612,8 @@ export const customerApp: Readonly<Record<string, string>> = {
   'Car': 'கார்',
   'Cars': 'கார்கள்',
   'Your garage': 'உங்கள் கேரேஜ்',
+  // The eyebrow above each car on Profile (B2).
+  'Your car': 'உங்கள் கார்',
   'Add number plate': 'நம்பர் பிளேட்டைச் சேர்க்கவும்',
   'Edit car': 'காரைத் திருத்து',
   'Next: {when}': 'அடுத்தது: {when}',

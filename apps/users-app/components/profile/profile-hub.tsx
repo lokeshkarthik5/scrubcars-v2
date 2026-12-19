@@ -265,7 +265,7 @@ export function HubPill({ children, onPress, accessibilityLabel, grow = true }: 
 }
 
 /**
- * "Your garage": a card per car with its plate drawn large in place of a picture (owner,
+ * "Your car": a card per car with its plate drawn large in place of a picture (owner,
  * 22 Nov 2026: Home already shows the car). Two or more swipe sideways, with dots. A car with
  * no plate shows a dashed "Add number plate" that opens Edit. The website's CarCards.
  */
@@ -297,7 +297,7 @@ export function CarCards({
     <HubCard key={v.id} style={[styles.car, many && { width: cardWidth }]}>
       <View style={styles.carHead}>
         <T size={13} lh={18} color={colors.dim}>
-          {t('Your garage')}
+          {t('Your car')}
         </T>
         {v.isDefault ? (
           <View style={styles.defaultTag}>
