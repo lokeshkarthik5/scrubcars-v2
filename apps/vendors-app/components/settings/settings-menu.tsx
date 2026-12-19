@@ -31,6 +31,8 @@ import {
   IconUser,
   IconUsers,
   type IconProps,
+  IconFileCertificate,
+  IconSteeringWheel,
 } from '@repo/native-ui/icons';
 import { LanguageSheet } from '@repo/native-ui/language-sheet';
 import { HubCard } from '@repo/native-ui/primitives';
@@ -46,7 +48,6 @@ import { hoursSummary, type SettingsSection } from '@/lib/settings-logic';
 import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 import { getMyPhotos } from '@/lib/vendor-api';
 
-import { IconFileCertificate, IconSteeringWheel } from './settings-icons';
 
 const go = (path: string) => router.push(path as Href);
 

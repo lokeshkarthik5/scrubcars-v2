@@ -13,11 +13,10 @@ import { documentsRowDescription } from '@/lib/documents-view';
 import { useAuth, useIsVendorAdmin } from '@/lib/auth';
 import { useGarageLuxury } from '@/lib/luxury-api';
 import { luxuryRowLine } from '@repo/core/luxury-form';
-import { IconLock } from '@repo/native-ui/icons';
+import { IconFileCertificate, IconFileText, IconLock, IconPhoto, IconSteeringWheel } from '@repo/native-ui/icons';
 import { updateVendorSettings } from '@/lib/vendor-api';
 import { digitsOnly, type ProfileForm, profileFromVendor, profilePayload } from '@/lib/settings-logic';
 
-import { IconFileCertificate, IconFileText, IconPhoto, IconSteeringWheel } from './settings-icons';
 import { useSaving } from './use-saving';
 import { useT } from '@repo/core/i18n';
 

@@ -9,7 +9,6 @@ import { Image, Pressable, TextInput, View } from 'react-native';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { TopBar } from '@/components/rows';
-import { IconCircle } from '@/components/settings/settings-icons';
 import { TierMedalIcon } from '@/components/tier-card';
 import { ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
@@ -20,6 +19,7 @@ import {
   IconClock,
   IconInfoCircle,
   IconX,
+  IconCircle,
 } from '@repo/native-ui/icons';
 import { ScInput, ScTextarea } from '@repo/native-ui/inputs';
 import { LoadError, ScCard, SkeletonList } from '@repo/native-ui/primitives';

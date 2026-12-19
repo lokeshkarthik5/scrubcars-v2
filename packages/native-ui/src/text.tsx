@@ -1,7 +1,7 @@
-import { Text, type TextProps, type TextStyle } from 'react-native';
+import { Platform, Text, type TextProps, type TextStyle } from 'react-native';
 
 import { useUiLang } from './lang';
-import { useColors, useFinish } from './theme';
+import { useColors, useFinish, useTheme } from './theme';
 
 export type Weight = 300 | 400 | 500 | 600 | 700;
 
@@ -80,6 +80,7 @@ export function T({
 }: TProps) {
   const colors = useColors();
   const { on: finish } = useFinish();
+  const { tightText } = useTheme();
   const tamil = useUiLang() === 'ta';
   const step = variant ? TYPE_SCALE[variant] : null;
   const size = sizeGiven ?? step?.size ?? 15;
@@ -100,6 +101,8 @@ export function T({
           ...(uppercase ? { textTransform: 'uppercase' as const } : {}),
           // Under the finish, figures line up in columns and do not jiggle while they count.
           ...(num && finish ? { fontVariant: ['tabular-nums' as const] } : {}),
+          // An app that asks (the garage app): Android's font padding off, so a word sits level.
+          ...(tightText && Platform.OS === 'android' ? { includeFontPadding: false, textAlignVertical: 'center' as const } : {}),
         },
         style,
       ]}

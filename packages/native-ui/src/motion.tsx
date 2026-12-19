@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentRef,
+  type ComponentType,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -327,6 +328,94 @@ export function PressScale({
     >
       <Animated.View style={[inner, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
+  );
+}
+
+// ─── Tap: the one press feel (garage app 1.0.1) ──────────────────────────────
+
+/**
+ * How a pressed thing answers, by kind: a card or tile sinks to 97% and dims a touch, a
+ * solid button to 96%, a full-width list row dims with the smallest sink (a 3% shrink
+ * reads as a jump on a row the width of the phone), and a small icon or link dims more.
+ * `none` keeps the press for a surface that must not move (a sheet's backdrop).
+ */
+export type TapFeel = 'card' | 'button' | 'row' | 'icon' | 'none';
+
+const TAP_FEEL: Record<TapFeel, { scale: number; opacity: number }> = {
+  card: { scale: 0.97, opacity: 0.86 },
+  button: { scale: FINISH_PRESSED_SCALE, opacity: 0.92 },
+  row: { scale: 0.985, opacity: 0.7 },
+  icon: { scale: 0.92, opacity: 0.62 },
+  none: { scale: 1, opacity: 1 },
+};
+
+/** In quickly while the finger lands, back in about 160 ms: no spring overshoot, no bounce. */
+const TAP_IN_MS = 90;
+export const TAP_OUT_MS = 160;
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable) as unknown as ComponentType<
+  Omit<PressableProps, 'style'> & { style?: unknown }
+>;
+
+/**
+ * Tap: a drop-in Pressable that sinks and dims while held and settles back, on the native
+ * driver (the UI thread), so it answers even while the JS thread is busy. Same props and
+ * layout as a Pressable: the transform is on the pressable itself, so nothing around it
+ * moves. A `style` function gets `pressed` as usual. Under Reduce Motion there is no sink,
+ * only the dim. The customer app's parts keep their own press (PressRow, PressScale).
+ */
+export function Tap({
+  feel = 'card',
+  style,
+  onPressIn,
+  onPressOut,
+  disabled,
+  children,
+  ...props
+}: Omit<PressableProps, 'style'> & {
+  feel?: TapFeel;
+  style?: PressableProps['style'];
+}) {
+  const reduce = useReduceMotion();
+  const level = useRef(new Animated.Value(0)).current;
+  const [pressed, setPressed] = useState(false);
+  const styleIsFunction = typeof style === 'function';
+  const to = (value: number) =>
+    Animated.timing(level, {
+      toValue: value,
+      duration: value ? TAP_IN_MS : TAP_OUT_MS,
+      easing: value ? Easing.out(Easing.quad) : EASE_SETTLE,
+      useNativeDriver: true,
+    }).start();
+  const given = styleIsFunction ? style({ pressed, hovered: false } as never) : style;
+  const flat = (StyleSheet.flatten(given as StyleProp<ViewStyle>) ?? {}) as ViewStyle;
+  const rest = typeof flat.opacity === 'number' ? flat.opacity : 1;
+  const feelOf = TAP_FEEL[disabled ? 'none' : feel];
+  const own = Array.isArray(flat.transform) ? flat.transform : [];
+  return (
+    <AnimatedPressable
+      {...props}
+      disabled={disabled}
+      onPressIn={(event) => {
+        if (!disabled) to(1);
+        if (styleIsFunction) setPressed(true);
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        to(0);
+        if (styleIsFunction) setPressed(false);
+        onPressOut?.(event);
+      }}
+      style={[
+        given,
+        {
+          opacity: level.interpolate({ inputRange: [0, 1], outputRange: [rest, rest * feelOf.opacity] }),
+          transform: [...own, { scale: reduce ? 1 : level.interpolate({ inputRange: [0, 1], outputRange: [1, feelOf.scale] }) }],
+        },
+      ]}
+    >
+      {children}
+    </AnimatedPressable>
   );
 }
 
