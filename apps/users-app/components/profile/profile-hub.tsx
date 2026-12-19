@@ -20,7 +20,7 @@ import { ctaGradient } from '@repo/native-ui/tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, router } from 'expo-router';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { NumberPlate } from '@/components/moments/number-plate';
@@ -33,14 +33,30 @@ import { NumberPlate } from '@/components/moments/number-plate';
 
 type Icon = (props: IconProps) => ReactElement;
 
-/** Three quiet figures under the name: bookings, garages tried, cars. */
+/**
+ * The top card of Profile (photo, name, figures). Dark: the usual hub card. Light: a soft red
+ * wash from the top to white with a pale red edge (B5), so the page is not all white.
+ */
+export function ProfileHeadCard({ style, children }: { style?: ViewStyle; children: ReactNode }) {
+  const styles = useStyles();
+  if (useTheme().scheme !== 'light') return <HubCard style={style}>{children}</HubCard>;
+  return (
+    <View style={[styles.headLight, style]}>
+      <LinearGradient colors={['#FFE3E7', '#FFFFFF']} locations={[0, 0.7]} style={styles.fill} pointerEvents="none" />
+      {children}
+    </View>
+  );
+}
+
+/** Three quiet figures under the name: bookings, garages tried, cars. On light grey tiles in light (B5). */
 export function ProfileStats({ items }: { items: { value: number; label: string }[] }) {
   const colors = useColors();
   const styles = useStyles();
+  const light = useTheme().scheme === 'light';
   return (
-    <View style={styles.stats}>
+    <View style={[styles.stats, light && styles.statsLight]}>
       {items.map((item, i) => (
-        <View key={item.label} style={[styles.stat, i > 0 && styles.statLine]}>
+        <View key={item.label} style={[styles.stat, light ? styles.statTile : i > 0 && styles.statLine]}>
           {/* One line each, shrunk to fit rather than broken mid-word at large phone font sizes (B1). */}
           <T num size={26} weight={300} lh={30} tracking={-0.02} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.statText}>
             {String(item.value)}
@@ -462,6 +478,14 @@ const useStyles = createStyles((c) => ({
   stat: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2 },
   statLine: { borderLeftWidth: 1, borderLeftColor: c.line },
   statText: { alignSelf: 'stretch' },
+  statsLight: { gap: 8, paddingTop: 0, borderTopWidth: 0 },
+  statTile: { borderRadius: 16, backgroundColor: '#F4F4F6', paddingVertical: 12 },
+  headLight: {
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#F6C9D0',
+    overflow: 'hidden',
+  },
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12 },
   tileWrap: { flex: 1, minWidth: 0 },

@@ -46,7 +46,7 @@ import { errorText } from '@/lib/error-text';
 import { uploadAvatarPhoto } from '@/lib/photo-upload';
 import { NO_PIN_TEXT, type PinText, refillFromPin } from '@/lib/pin-autofill';
 import { RecommendSheet, useCustomerZone } from '@/components/reach/free-wash';
-import { AddressMapBand, BringGarageHubCard, CarCards, HubList, HubPill, HubRow, HubSectionHead, ProfileStats, ProfileTiles } from '@/components/profile/profile-hub';
+import { AddressMapBand, BringGarageHubCard, CarCards, HubList, HubPill, HubRow, HubSectionHead, ProfileHeadCard, ProfileStats, ProfileTiles } from '@/components/profile/profile-hub';
 import { useSavedGarages } from '@repo/core/api/hooks/use-favourites';
 import { bookingFigures } from '@repo/core/profile-figures';
 import { useBookingsStore } from '@repo/core/stores/bookings-store';
@@ -381,7 +381,7 @@ export default function ProfileScreen() {
       {title}
       {/* You (22 Nov 2026, the Home look): the photo with its thin red ring, the name large,
           then three quiet figures. The website's Profile. */}
-      <HubCard style={styles.head}>
+      <ProfileHeadCard style={styles.head}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Edit name and email')} onPress={() => setEditingProfile(true)} style={styles.editDisc}>
           <IconPencil size={16} color={colors.textPrimary} />
         </Pressable>
@@ -429,7 +429,7 @@ export default function ProfileScreen() {
             ]}
           />
         ) : null}
-      </HubCard>
+      </ProfileHeadCard>
 
       <View onLayout={(e) => (sections.current.vehicles = e.nativeEvent.layout.y)} style={styles.section}>
         {vehicles.length === 0 && !showVehicleForm ? (
@@ -747,7 +747,7 @@ const useStyles = createStyles((c) => ({
   head: { alignItems: 'center', paddingTop: 28, paddingBottom: 22, paddingHorizontal: 20 },
   editDisc: { position: 'absolute', top: 12, right: 12, height: 44, width: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
   avatar: { height: 88, width: 88 },
-  avatarRing: { height: 88, width: 88, borderRadius: 44, padding: 4, borderWidth: 1.5, borderColor: 'rgba(228,0,43,0.75)', shadowColor: '#E4002B', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } },
+  avatarRing: { height: 88, width: 88, borderRadius: 44, padding: 4, borderWidth: 1.5, borderColor: 'rgba(228,0,43,0.75)', shadowColor: '#E4002B', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, ...(c.scheme === 'light' ? { backgroundColor: '#FFE3E7', borderColor: '#F08A9C', shadowOpacity: 0.18 } : null) },
   avatarFill: { flex: 1, borderRadius: 40, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { height: '100%', width: '100%' },
   cameraDot: { position: 'absolute', right: -2, bottom: -2, height: 28, width: 28, borderRadius: 14, borderWidth: 2, borderColor: c.cardBottom, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
