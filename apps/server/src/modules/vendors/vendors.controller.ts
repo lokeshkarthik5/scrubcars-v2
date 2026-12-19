@@ -7,6 +7,7 @@ import {
 import { enquiriesRepository } from '../enquiries/enquiries.repository.js'
 import { reachService } from '../reach/reach.service.js'
 import { vendorsService } from './vendors.service.js'
+import { vendorReadinessService } from './vendors-readiness.service.js'
 import type {
   CreateClosureInput,
   ListClosuresQuery,
@@ -100,6 +101,15 @@ export async function getPublicVendor(c: VendorsContext, vendorId: string) {
     success: true,
     data: vendor,
   })
+}
+
+/**
+ * GET /vendors/me/readiness (P-08): the garage's own setup checklist, from
+ * the facts admin's checklist reads. Owner seat only.
+ */
+export async function getMyReadiness(c: VendorsContext) {
+  const data = await vendorReadinessService.garageChecklist(getVendorId(c))
+  return c.json({ success: true, data })
 }
 
 export async function getMyVendor(c: VendorsContext) {
