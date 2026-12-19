@@ -2,7 +2,8 @@ import { formatINR } from '@repo/core/format';
 import type { Booking, ExtraWork } from '@repo/core/types';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { useIsVendorAdmin } from '@/lib/auth';
 import { askExtraWork, withdrawExtraWork } from '@/lib/job-records-api';
@@ -279,18 +280,20 @@ function ExtraWorkSheet({ booking, onClose, onSent }: { booking: Booking; onClos
             {photos.map((photo, i) => (
               <View key={photo.uri}>
                 <Image source={{ uri: photo.uri }} style={styles.preview} />
-                <Pressable
+                <Tap
+                  feel="icon"
                   accessibilityRole="button"
                   accessibilityLabel={t('Remove photo {n}', { n: i + 1 })}
                   onPress={() => setPhotos((current) => current.filter((_, j) => j !== i))}
                   style={styles.removePhoto}
                 >
                   <IconX size={14} />
-                </Pressable>
+                </Tap>
               </View>
             ))}
             {photos.length < MAX_PHOTOS ? (
-              <Pressable
+              <Tap
+                feel="card"
                 accessibilityRole="button"
                 accessibilityLabel={t('Add photos of the extra work')}
                 disabled={preparing || sending}
@@ -298,7 +301,7 @@ function ExtraWorkSheet({ booking, onClose, onSent }: { booking: Booking; onClos
                 style={styles.addPhoto}
               >
                 <IconCameraPlus size={20} color={colors.textSecondary} />
-              </Pressable>
+              </Tap>
             ) : null}
           </View>
         </View>

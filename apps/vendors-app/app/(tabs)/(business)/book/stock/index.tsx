@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Edge } from '@repo/native-ui/finish';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -53,7 +53,7 @@ function StockScreen() {
           ) : (
             <View style={styles.grid}>
               {data.items.map((item) => (
-                <PressScale key={item.id} accessibilityRole="link" accessibilityLabel={`${item.name}, ${stockLeftLine(item)}`} onPress={() => go(`/book/stock/${item.id}`)} style={styles.cell}>
+                <Tap feel="card" key={item.id} accessibilityRole="link" accessibilityLabel={`${item.name}, ${stockLeftLine(item)}`} onPress={() => go(`/book/stock/${item.id}`)} style={styles.cell}>
                   <Edge radius={20} innerStyle={styles.item}>
                     <StockGauge share={item.share} low={item.low} width={96} label={t('{name} left', { name: item.name })} />
                     <T size={14} weight={600} align="center" numberOfLines={2} style={styles.name}>
@@ -68,7 +68,7 @@ function StockScreen() {
                       {stockLeftLine(item)}
                     </T>
                   </Edge>
-                </PressScale>
+                </Tap>
               ))}
             </View>
           )}

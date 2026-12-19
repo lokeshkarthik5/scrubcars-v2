@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Edge, Raised, RedLight } from '@repo/native-ui/finish';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -125,9 +125,9 @@ function MemberCard({ member, show, isOwner, onPress }: { member: TeamMember; sh
   );
   if (!onPress) return body;
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={t('Change {name}', { name: member.name })} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Change {name}', { name: member.name })} onPress={onPress}>
       {body}
-    </PressScale>
+    </Tap>
   );
 }
 

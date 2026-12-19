@@ -3,7 +3,8 @@ import { useBookReminders, useSaveReminderMessage, useSendReminder } from '@repo
 import { carName, fillReminder, GARAGE_BOOK_LIMITS, messageRefusal, reminderReason } from '@repo/core/garage-book';
 import { msg, useT } from '@repo/core/i18n';
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { Edge, Raised, Recessed, RedLight } from '@repo/native-ui/finish';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
@@ -56,14 +57,14 @@ function RemindersScreen() {
       ) : (
         <>
           <RemindersEarned cameBack={data.cameBack ?? 0} earnedPaise={data.earnedThisMonthPaise} />
-          <Pressable accessibilityRole="button" onPress={() => setView('rules')}>
+          <Tap feel="card" accessibilityRole="button" onPress={() => setView('rules')}>
             <Edge radius={22} innerStyle={{ paddingHorizontal: 16, paddingVertical: 14 }}>
               <Overline>{t('The message · you can edit it')}</Overline>
               <T size={14} lh={21} style={{ marginTop: 6 }}>
                 {fillReminder(data.message, { name: example?.name ?? 'Suresh', car: carName(example?.car) || null, garage, phone: null })}
               </T>
             </Edge>
-          </Pressable>
+          </Tap>
           {list.length === 0 ? (
             <Empty>{view === 'week' ? t('No one comes due this week.') : t('No one is due today.')}</Empty>
           ) : (

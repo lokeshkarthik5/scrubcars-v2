@@ -18,7 +18,7 @@ import { ScrollView, View } from 'react-native';
 
 import { Edge, Raised, Recessed, RedButton } from '@repo/native-ui/finish';
 import { IconChevronDown, IconChevronRight, IconPlus } from '@repo/native-ui/icons';
-import { PressScale, Tap } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -53,14 +53,14 @@ function ExpensesScreen() {
         title={t('Expenses')}
         right={
           isOwner ? (
-            <PressScale accessibilityRole="button" accessibilityLabel={t('Month: {month}', { month: monthName(month, now) })} onPress={() => setPicking(true)}>
+            <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Month: {month}', { month: monthName(month, now) })} onPress={() => setPicking(true)}>
               <Raised radius={12} style={styles.monthButton} innerStyle={styles.monthInner}>
                 <T size={13} weight={600} numberOfLines={1}>
                   {monthName(month, now)}
                 </T>
                 <IconChevronDown size={16} />
               </Raised>
-            </PressScale>
+            </Tap>
           ) : null
         }
       />

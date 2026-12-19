@@ -2,7 +2,8 @@ import type { OpeningDay } from '@repo/core/opening-hours';
 import { fill, useT } from '@repo/core/i18n';
 import type { Booking } from '@repo/core/types';
 import { type Href, router } from 'expo-router';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { ClosedCard, Dot, Hatch } from '@/components/calendar-parts';
 import {
@@ -129,7 +130,8 @@ function StripDay({
   const isToday = day === today;
   const ink = closed && !selected ? colors.dim : colors.textPrimary;
   return (
-    <Pressable
+    <Tap
+      feel="icon"
       accessibilityRole="button"
       accessibilityLabel={dayButtonLabel(day, { today, summary, closed, long: true })}
       accessibilityState={{ selected }}
@@ -189,7 +191,7 @@ function StripDay({
           </>
         ) : null}
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -365,7 +367,8 @@ function Block({
   const status = job.kind === 'answer' ? answerLine(b, now) : t(KIND_LABELS[job.kind]);
   const service = b.items[0]?.name ?? b.serviceSummary;
   return (
-    <Pressable
+    <Tap
+      feel="card"
       accessibilityRole="link"
       accessibilityLabel={blockLabel(job, now)}
       onPress={() => router.push(`/bookings/${b.id}` as Href)}
@@ -407,7 +410,7 @@ function Block({
           {service}
         </T>
       ) : null}
-    </Pressable>
+    </Tap>
   );
 }
 

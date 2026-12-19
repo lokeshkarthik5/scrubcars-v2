@@ -114,14 +114,14 @@ export function ProfileTab({
       {links ? (
         <>
           <LinkRow
-            icon={<IconPhoto size={18} />}
+            icon={<IconPhoto size={16} stroke={1.6} />}
             title={t('Garage photos')}
             description={t('Add photos customers see on your listing')}
             onPress={() => go('/photos')}
           />
           {documentsOn ? (
             <LinkRow
-              icon={<IconFileCertificate size={18} />}
+              icon={<IconFileCertificate size={16} stroke={1.6} />}
               title={t('Documents')}
               // A doorstep-only garage (no pickup either) has no shop, so no shop photo is asked for.
               description={t(documentsRowDescription(vendor))}
@@ -129,7 +129,7 @@ export function ProfileTab({
             />
           ) : null}
           <LinkRow
-            icon={<IconFileText size={18} />}
+            icon={<IconFileText size={16} stroke={1.6} />}
             title={t('Garage agreement')}
             description={t('Read and accept the Detlio garage agreement, for Bronze')}
             onPress={() => go('/agreement')}
@@ -153,7 +153,7 @@ function LuxuryRow() {
   const { line, locked } = luxuryRowLine(data);
   return (
     <LinkRow
-      icon={locked ? <IconLock size={18} /> : <IconSteeringWheel size={18} />}
+      icon={locked ? <IconLock size={16} stroke={1.6} /> : <IconSteeringWheel size={16} stroke={1.6} />}
       title={t('Luxury car specialist')}
       description={t(line)}
       onPress={() => go('/settings/luxury')}

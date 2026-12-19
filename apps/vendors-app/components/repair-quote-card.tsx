@@ -14,7 +14,8 @@ import { toast } from '@repo/native-ui/toast';
 import { type Href, router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Image, Modal, ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { ScBadge } from '@/components/form-controls';
 import { errorText } from '@/lib/error-text';
@@ -41,7 +42,8 @@ export function RepairMediaRow({ quote }: { quote: GarageRepairQuote }) {
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.media}>
         {quote.video ? (
-          <Pressable
+          <Tap
+            feel="card"
             accessibilityRole="button"
             accessibilityLabel={t('Play the video, {secs} seconds', { secs: quote.video.secs ?? 0 })}
             onPress={() => void WebBrowser.openBrowserAsync(quote.video!.url).catch(() => toast.error(t('Couldn’t open the video.')))}
@@ -56,20 +58,20 @@ export function RepairMediaRow({ quote }: { quote: GarageRepairQuote }) {
                 {`0:${String(quote.video.secs).padStart(2, '0')}`}
               </T>
             ) : null}
-          </Pressable>
+          </Tap>
         ) : null}
         {quote.photos.map((p, index) => (
-          <Pressable key={p.url || index} accessibilityRole="button" accessibilityLabel={t('Open picture {n}', { n: index + 1 })} onPress={() => setPhoto(p.url)} style={styles.thumb}>
+          <Tap feel="icon" key={p.url || index} accessibilityRole="button" accessibilityLabel={t('Open picture {n}', { n: index + 1 })} onPress={() => setPhoto(p.url)} style={styles.thumb}>
             <Image source={{ uri: p.url }} style={styles.fill} />
-          </Pressable>
+          </Tap>
         ))}
       </ScrollView>
       <Modal visible={photo !== null} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
         <View style={styles.viewer}>
           {photo ? <Image source={{ uri: photo }} accessibilityLabel={t('The damage')} resizeMode="contain" style={styles.big} /> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} onPress={() => setPhoto(null)} style={styles.close}>
+          <Tap feel="icon" accessibilityRole="button" accessibilityLabel={t('Close')} onPress={() => setPhoto(null)} style={styles.close}>
             <IconX size={18} color="#FFFFFF" />
-          </Pressable>
+          </Tap>
         </View>
       </Modal>
     </>
@@ -220,11 +222,11 @@ export function ClosedRepairQuoteCard({ quote }: { quote: GarageRepairQuote }) {
         {quote.state === 'quoted' && quote.priceFrom !== null && quote.priceTo !== null ? ` · ${priceRangeLabel(quote.priceFrom, quote.priceTo)}` : ''}
       </T>
       {booked ? (
-        <Pressable accessibilityRole="link" onPress={() => router.push('/bookings' as Href)} style={styles.link}>
+        <Tap feel="card" accessibilityRole="link" onPress={() => router.push('/bookings' as Href)} style={styles.link}>
           <T size={13} weight={500}>
             {t('See it on Bookings')}
           </T>
-        </Pressable>
+        </Tap>
       ) : null}
     </ScCard>
   );

@@ -6,7 +6,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { ScButton } from '@repo/native-ui/button';
@@ -128,7 +129,8 @@ function AgreementScreen() {
               </View>
             </View>
             {/* The web's link opens the PDF in a new tab; here it opens in the in-app browser. */}
-            <Pressable
+            <Tap
+              feel="card"
               accessibilityRole="link"
               accessibilityLabel={t('Read (PDF)')}
               onPress={() => void readPdf(latest.url)}
@@ -138,7 +140,7 @@ function AgreementScreen() {
                 {t('Read (PDF)')}
               </T>
               <IconExternalLink size={16} />
-            </Pressable>
+            </Tap>
           </ScCard>
 
           {data.accepted ? (
@@ -154,7 +156,8 @@ function AgreementScreen() {
                   </T>
                 </View>
               ) : null}
-              <Pressable
+              <Tap
+                feel="row"
                 accessibilityRole="checkbox"
                 accessibilityLabel={t(AGREEMENT_TICK)}
                 accessibilityState={{ checked: agreed }}
@@ -170,7 +173,7 @@ function AgreementScreen() {
                     {tickDetail(latest.title)}
                   </T>
                 </View>
-              </Pressable>
+              </Tap>
               <ScButton
                 onPress={confirm}
                 disabled={!agreed || accept.isPending}

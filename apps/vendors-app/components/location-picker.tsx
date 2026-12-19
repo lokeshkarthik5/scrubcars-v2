@@ -15,12 +15,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   ScrollView,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import MapView, { type MapPressEvent, Marker } from 'react-native-maps';
 import Svg, { Path } from 'react-native-svg';
 
@@ -413,7 +413,8 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
               accessibilityLabel={t('Place suggestions')}
             >
               {results.map((place, index) => (
-                <Pressable
+                <Tap
+                  feel="card"
                   key={place.providerPlaceId ?? `${place.label}-${index}`}
                   accessibilityRole="button"
                   accessibilityLabel={place.label}
@@ -433,7 +434,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
                       </T>
                     ) : null}
                   </View>
-                </Pressable>
+                </Tap>
               ))}
             </ScrollView>
           ) : null}

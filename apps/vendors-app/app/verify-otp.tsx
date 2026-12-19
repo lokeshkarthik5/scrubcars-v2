@@ -2,7 +2,8 @@ import { useNow } from '@repo/core/hooks/use-now';
 import { formatCountdown, otpDeadlines, otpErrorMessage, retryAt as retryMoment, secondsUntil } from '@repo/core/otp';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AuthStage } from '@repo/native-ui/auth-stage';
 import { Label, ScButton } from '@repo/native-ui/button';
@@ -139,7 +140,8 @@ function VerifyBody() {
             )}
           </View>
         ) : null}
-        <Pressable
+        <Tap
+          feel="card"
           accessibilityRole="button"
           accessibilityState={{ disabled: resendSeconds > 0 || resending }}
           disabled={resendSeconds > 0 || resending}
@@ -169,7 +171,7 @@ function VerifyBody() {
               </T>
             );
           })()}
-        </Pressable>
+        </Tap>
         <View style={styles.verify}>
           <ScButton variant="cta" glass disabled={disabled} onPress={() => void verify()}>
             <Label color={disabled ? colors.textSecondary : colors.textPrimary}>

@@ -1,6 +1,7 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { createStyles, useColors, useTheme } from '@repo/native-ui/theme';
 import type { Tokens } from '@repo/native-ui/tokens';
@@ -26,7 +27,8 @@ export function ScCheckbox({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Pressable
+    <Tap
+      feel="row"
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       accessibilityState={{ checked, disabled: Boolean(disabled) }}
@@ -40,7 +42,7 @@ export function ScCheckbox({
       <T size={12} style={styles.flex}>
         {label}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -110,7 +112,8 @@ export function ScSelect<V extends string>({
           {label}
         </T>
       ) : null}
-      <Pressable
+      <Tap
+        feel="card"
         accessibilityRole="button"
         accessibilityLabel={label ? `${label}: ${current?.label ?? ''}` : current?.label}
         disabled={disabled}
@@ -121,11 +124,12 @@ export function ScSelect<V extends string>({
           {current?.label ?? ''}
         </T>
         <IconChevronDown size={16} color={colors.textSecondary} />
-      </Pressable>
+      </Tap>
       <ScSheet open={open} onClose={() => setOpen(false)} accessibilityLabel={label ?? t('Choose')}>
         <View style={styles.options}>
           {options.map((o) => (
-            <Pressable
+            <Tap
+              feel="card"
               key={o.value}
               accessibilityRole="button"
               accessibilityState={{ selected: o.value === value }}
@@ -139,7 +143,7 @@ export function ScSelect<V extends string>({
                 {o.label}
               </T>
               {o.value === value ? <IconCheck size={18} /> : null}
-            </Pressable>
+            </Tap>
           ))}
         </View>
       </ScSheet>
@@ -200,7 +204,8 @@ function PickerField({
           {label}
         </T>
       ) : null}
-      <Pressable
+      <Tap
+        feel="card"
         accessibilityRole="button"
         accessibilityLabel={label ? `${label}: ${display || placeholder || t('not set')}` : display}
         disabled={disabled}
@@ -213,7 +218,7 @@ function PickerField({
         <T size={13} num style={styles.flex} color={display ? colors.textPrimary : colors.textMuted}>
           {display || placeholder || ''}
         </T>
-      </Pressable>
+      </Tap>
       <ScSheet open={open} onClose={() => setOpen(false)} accessibilityLabel={label ?? t('Choose')} horizontalPadding={16}>
         <View style={styles.pickerBody}>
           <View style={styles.pickerCentre}>

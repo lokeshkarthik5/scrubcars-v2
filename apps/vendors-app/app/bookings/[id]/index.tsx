@@ -9,7 +9,7 @@ import { bookingStatusTone } from '@repo/core/status-tone';
 import type { Booking } from '@repo/core/types';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { ScreenHeader } from '@/components/nav/screen-header';
@@ -198,7 +198,8 @@ function Job({ booking: b, now, onChanged }: { booking: Booking; now: number; on
           ) : null}
           {stage === 'after' ? (
             <View style={styles.fold}>
-              <Pressable
+              <Tap
+                feel="card"
                 accessibilityRole="button"
                 accessibilityState={{ expanded: beforeOpen }}
                 onPress={() => setBeforeOpen((value) => !value)}
@@ -214,7 +215,7 @@ function Job({ booking: b, now, onChanged }: { booking: Booking; now: number; on
                   })}
                 </T>
                 <IconChevronDown size={18} color={colors.textSecondary} />
-              </Pressable>
+              </Tap>
               {beforeOpen ? (
                 <JobPhotos booking={b} stage="before" onChanged={onChanged} readOnly={!photosOpen(b, 'before', now)} />
               ) : null}

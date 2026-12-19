@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { openLink } from '@/lib/open-link';
 import { createStyles, useColors } from '@repo/native-ui/theme';
-import { PRESSED_SCALE } from '@repo/native-ui/tokens';
 
-import { IconArrowLeft, IconBrandWhatsapp, IconChevronRight, IconPhone } from '@repo/native-ui/icons';
-import { PressRow, ScCard } from '@repo/native-ui/primitives';
+import { IconBrandWhatsapp, IconChevronRight, IconPhone } from '@repo/native-ui/icons';
+import { Tap } from '@repo/native-ui/motion';
+import { ScCard } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { useT } from '@repo/core/i18n';
 
@@ -16,24 +16,6 @@ export function SectionHeader({ title }: { title: string }) {
     <T accessibilityRole="header" size={15} weight={600}>
       {title}
     </T>
-  );
-}
-
-/** TopBar: a back arrow in a 44px target, and the screen's title. */
-export function TopBar({ title, onBack }: { title: string; onBack?: () => void }) {
-  const t = useT();
-  const styles = useStyles();
-  return (
-    <View style={styles.topBar}>
-      {onBack ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Go back')} onPress={onBack} style={styles.back}>
-          <IconArrowLeft size={22} stroke={1.5} />
-        </Pressable>
-      ) : null}
-      <T accessibilityRole="header" size={18} weight={700}>
-        {title}
-      </T>
-    </View>
   );
 }
 
@@ -53,7 +35,8 @@ export function ContactButtons({
   return (
     <View style={styles.contact}>
       {callHref ? (
-        <Pressable
+        <Tap
+          feel="card"
           accessibilityRole="link"
           accessibilityLabel={t('Call {who}', { who })}
           onPress={() => openLink(callHref)}
@@ -63,10 +46,11 @@ export function ContactButtons({
           <T size={13} weight={500}>
             {t('Call')}
           </T>
-        </Pressable>
+        </Tap>
       ) : null}
       {whatsAppHref ? (
-        <Pressable
+        <Tap
+          feel="card"
           accessibilityRole="link"
           accessibilityLabel={t('WhatsApp {who}', { who })}
           onPress={() => openLink(whatsAppHref)}
@@ -76,13 +60,13 @@ export function ContactButtons({
           <T size={13} weight={500}>
             WhatsApp
           </T>
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );
 }
 
-/** Settings' LinkRow: a graphite icon tile, a title, a line under it and a chevron. */
+/** Settings' LinkRow: the hub rows' icon box (give it a 16 pt icon), a title, a line under it and a chevron. */
 export function LinkRow({
   icon,
   title,
@@ -97,7 +81,7 @@ export function LinkRow({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <PressRow accessibilityLabel={title} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
       <ScCard style={styles.linkRow}>
         <View style={styles.linkIcon}>{icon}</View>
         <View style={styles.flex}>
@@ -110,7 +94,7 @@ export function LinkRow({
         </View>
         <IconChevronRight size={18} color={colors.textMuted} />
       </ScCard>
-    </PressRow>
+    </Tap>
   );
 }
 
@@ -132,7 +116,8 @@ export function ScSwitch({
   const styles = useStyles();
   const warning = tone === 'warning';
   return (
-    <Pressable
+    <Tap
+      feel="row"
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked, disabled: Boolean(disabled) }}
@@ -141,7 +126,6 @@ export function ScSwitch({
       style={({ pressed }) => [
         styles.switch,
         disabled && styles.switchOff,
-        pressed && { transform: [{ scale: PRESSED_SCALE }] },
       ]}
     >
       <View
@@ -159,14 +143,12 @@ export function ScSwitch({
           ]}
         />
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
-  topBar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  back: { width: 44, height: 44, marginLeft: -11, marginRight: -11, alignItems: 'center', justifyContent: 'center' },
   contact: { flexDirection: 'row', gap: 8 },
   contactLink: {
     flex: 1,
@@ -182,11 +164,12 @@ const useStyles = createStyles((colors) => ({
     paddingHorizontal: 12,
   },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // One icon box across Settings (1.0.1 P-04): the hub rows' 32 pt square.
   linkIcon: {
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 32,
     borderRadius: 10,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: colors.disc,
     alignItems: 'center',
     justifyContent: 'center',
   },

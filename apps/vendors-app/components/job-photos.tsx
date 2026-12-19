@@ -19,7 +19,8 @@ import type { Booking, JobPhoto } from '@repo/core/types';
 import * as Device from 'expo-device';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { ActivityIndicator, Dimensions, Image, Pressable, View } from 'react-native';
+import { ActivityIndicator, Dimensions, Image, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { inPairs, photoChecklist } from '@/lib/condition-view';
 import { deleteJobPhoto, uploadJobPhoto } from '@/lib/job-records-api';
@@ -243,14 +244,15 @@ export function JobPhotos({
   if (readOnly && own.length === 0 && customers.length === 0) return null;
 
   const thumb = (photo: JobPhoto, name: string, isOwn: boolean) => (
-    <Pressable
+    <Tap
+      feel="icon"
       accessibilityRole="button"
       accessibilityLabel={t('View {photo}', { photo: name })}
       onPress={() => setViewing({ photo, name, own: isOwn })}
       style={styles.thumb}
     >
       <Image source={{ uri: photo.url }} style={styles.fill} />
-    </Pressable>
+    </Tap>
   );
 
   // The two big tiles (garage mockup 03): Front and Back, with the next one to take
@@ -312,14 +314,15 @@ export function JobPhotos({
               const name = photoName(angle);
               return (
                 <View key={angle} style={styles.bigCell}>
-                  <Pressable
+                  <Tap
+                    feel="card"
                     accessibilityRole="button"
                     accessibilityLabel={t('View {photo}', { photo: name })}
                     onPress={() => setViewing({ photo, name, own: true })}
                     style={styles.bigPhoto}
                   >
                     <Image source={{ uri: photo.url }} style={styles.fill} />
-                  </Pressable>
+                  </Tap>
                   <View style={styles.check}>
                     <IconCheck size={16} stroke={3} color={colors.chosenText} />
                   </View>
@@ -333,7 +336,8 @@ export function JobPhotos({
             }
             const isNext = angle === nextAngle;
             return (
-              <Pressable
+              <Tap
+                feel="card"
                 key={angle}
                 accessibilityRole="button"
                 accessibilityLabel={addName(angle)}
@@ -349,7 +353,7 @@ export function JobPhotos({
                 <T size={16} weight={600} color={isNext ? colors.textPrimary : colors.textSecondary}>
                   {label}
                 </T>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -375,7 +379,8 @@ export function JobPhotos({
           }
           if (room <= 0) return null;
           return (
-            <Pressable
+            <Tap
+              feel="icon"
               key={angle}
               accessibilityRole="button"
               accessibilityLabel={addName(angle)}
@@ -385,7 +390,7 @@ export function JobPhotos({
             >
               {uploading === angle ? <ActivityIndicator size="small" color={colors.textPrimary} /> : <T size={16}>+</T>}
               <T size={16}>{shortLabel(angle)}</T>
-            </Pressable>
+            </Tap>
           );
         })}
 
@@ -405,7 +410,8 @@ export function JobPhotos({
         ))}
 
         {room > 0 ? (
-          <Pressable
+          <Tap
+            feel="icon"
             accessibilityRole="button"
             accessibilityLabel={before ? t('Add before photos for {who}', { who }) : t('Add after photos for {who}', { who })}
             disabled={busyAny}
@@ -418,7 +424,7 @@ export function JobPhotos({
               <IconCameraPlus size={18} />
             )}
             <T size={16}>{t('More')}</T>
-          </Pressable>
+          </Tap>
         ) : null}
       </View>
 

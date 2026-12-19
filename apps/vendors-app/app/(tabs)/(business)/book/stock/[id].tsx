@@ -8,7 +8,7 @@ import { View } from 'react-native';
 
 import { Edge, Raised, RedButton } from '@repo/native-ui/finish';
 import { IconPencil } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -45,11 +45,11 @@ function StockItemScreen() {
         sub={sub || undefined}
         right={
           isOwner && item ? (
-            <PressScale accessibilityRole="button" accessibilityLabel={t('Change {name}', { name: item.name })} onPress={() => setEditing(true)}>
+            <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Change {name}', { name: item.name })} onPress={() => setEditing(true)}>
               <Raised radius={12} style={styles.square}>
                 <IconPencil size={18} />
               </Raised>
-            </PressScale>
+            </Tap>
           ) : null
         }
       />

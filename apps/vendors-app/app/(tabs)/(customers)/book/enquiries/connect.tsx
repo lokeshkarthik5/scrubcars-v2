@@ -16,7 +16,7 @@ import { AppState, View } from 'react-native';
 
 import { Edge, Raised, Recessed, RedButton } from '@repo/native-ui/finish';
 import { IconAlertTriangle, IconBrandInstagram, IconBrandWhatsapp, IconShare } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { ConfirmSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -101,11 +101,11 @@ function ConnectScreen() {
               {error.body}
             </T>
           </View>
-          <PressScale accessibilityRole="button" accessibilityLabel={t('OK')} onPress={back.dismiss} style={styles.ok}>
+          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('OK')} onPress={back.dismiss} style={styles.ok}>
             <T variant="t4" weight={600} color="#D4D4DA">
               {t('OK')}
             </T>
-          </PressScale>
+          </Tap>
         </Edge>
       ) : null}
 
@@ -203,7 +203,7 @@ function ConnectedLine({ channel, connection, isOwner }: { channel: ChannelName;
         {last(connection.lastEventAt)}
       </T>
       {isOwner ? (
-        <PressScale
+        <Tap feel="card"
           accessibilityRole="button"
           accessibilityLabel={t('Disconnect {name}?', { name })}
           onPress={() => {
@@ -215,7 +215,7 @@ function ConnectedLine({ channel, connection, isOwner }: { channel: ChannelName;
           <T size={12.5} weight={600} color="#D4D4DA">
             {t('Disconnect')}
           </T>
-        </PressScale>
+        </Tap>
       ) : null}
       <ConfirmSheet
         open={confirm}
@@ -306,7 +306,7 @@ function InstagramCard({ data, isOwner, onReturn }: { data: EnquiryChannels; isO
             ? connection.choices.map((choice) => {
                 const label = choice.username ? `@${choice.username}` : choice.id;
                 return (
-                  <PressScale
+                  <Tap feel="card"
                     key={choice.id}
                     accessibilityRole="button"
                     accessibilityLabel={label}
@@ -323,7 +323,7 @@ function InstagramCard({ data, isOwner, onReturn }: { data: EnquiryChannels; isO
                         {label}
                       </T>
                     </Raised>
-                  </PressScale>
+                  </Tap>
                 );
               })
             : null}

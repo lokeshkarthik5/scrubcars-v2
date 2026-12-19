@@ -2,6 +2,7 @@ import { angleLabel } from '@repo/core/job-photo-standards';
 import type { JobPhoto } from '@repo/core/types';
 import { type ReactNode, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { garageStages, hasGaragePhotos } from '@/lib/guarantee-view';
@@ -29,9 +30,9 @@ function Thumb({ url, label, onOpen }: { url: string; label: string; onOpen: () 
   const t = useT();
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('View {photo}', { photo: label })} onPress={onOpen} style={styles.thumb}>
+    <Tap feel="icon" accessibilityRole="button" accessibilityLabel={t('View {photo}', { photo: label })} onPress={onOpen} style={styles.thumb}>
       <Image source={source(url)} style={styles.thumbImage} resizeMode="cover" />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -52,14 +53,15 @@ function PhotoViewer({ open, onClose }: { open: { url: string; label: string }; 
   const insets = useSafeAreaInsets();
   return (
     <Pressable accessibilityViewIsModal accessibilityLabel={open.label} onPress={onClose} style={styles.viewer}>
-      <Pressable
+      <Tap
+        feel="icon"
         accessibilityRole="button"
         accessibilityLabel={t('Close photo')}
         onPress={onClose}
         style={[styles.close, { top: insets.top + 16 }]}
       >
         <IconX size={20} />
-      </Pressable>
+      </Tap>
       <Image source={source(open.url)} accessibilityLabel={open.label} style={styles.full} resizeMode="contain" />
       <T size={13} color={colors.textSecondary}>
         {open.label}

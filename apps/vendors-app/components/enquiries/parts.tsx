@@ -32,7 +32,7 @@ import {
   IconUsers,
   type IconProps,
 } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -157,7 +157,7 @@ export function EnquiryCard({ enquiry, now }: { enquiry: Enquiry; now: Date }) {
   const note = statusNote(enquiry, now, t, when);
   const pills = [enquiry.car, enquiry.service, enquiry.wanted].filter((value): value is string => Boolean(value));
   return (
-    <PressScale
+    <Tap feel="card"
       accessibilityRole="link"
       accessibilityLabel={who}
       testID="enquiry-card"
@@ -193,7 +193,7 @@ export function EnquiryCard({ enquiry, now }: { enquiry: Enquiry; now: Date }) {
           </T>
         ) : null}
       </Edge>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -206,7 +206,7 @@ export function personName(person: EnquiryPerson, t: ReturnType<typeof useT>): s
 export function SheetChoice({ title, sub, on, onPress }: { title: string; sub?: string; on?: boolean; onPress: () => void }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityState={on === undefined ? undefined : { selected: on }} accessibilityLabel={title} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={on === undefined ? undefined : { selected: on }} accessibilityLabel={title} onPress={onPress}>
       <Raised radius={18} innerStyle={styles.choice}>
         <View style={styles.flex}>
           <T variant="t3" weight={600} numberOfLines={1}>
@@ -220,7 +220,7 @@ export function SheetChoice({ title, sub, on, onPress }: { title: string; sub?: 
         </View>
         {on !== undefined ? <RedLight state={on ? 'on' : 'dim'} width={18} /> : null}
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -285,14 +285,14 @@ export function usePersonName(ref: string | null): string {
 export function PickerButton({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel: string }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityValue={{ text: label }} onPress={onPress} hitSlop={5} style={styles.pickerCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityValue={{ text: label }} onPress={onPress} hitSlop={5} style={styles.pickerCell}>
       <Raised radius={12} style={styles.picker} innerStyle={styles.pickerInner}>
         <T size={13} weight={600} numberOfLines={1} style={styles.shrink}>
           {label}
         </T>
         <IconChevronDown size={14} stroke={1.8} />
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 

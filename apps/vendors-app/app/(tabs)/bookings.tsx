@@ -1,7 +1,8 @@
 import { useNow } from '@repo/core/hooks/use-now';
 import { type Href, router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, type ScrollView, View } from 'react-native';
+import { type ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { BookingsCalendar } from '@/components/bookings-calendar';
@@ -193,7 +194,7 @@ function BookingsScreen() {
       />
 
       {tab !== 'new' && waiting.count > 0 ? (
-        <Pressable accessibilityRole="button" onPress={() => pickTab('new')} style={styles.strip}>
+        <Tap feel="card" accessibilityRole="button" onPress={() => pickTab('new')} style={styles.strip}>
           <IconAlarm size={18} stroke={1.6} color={colors.red} />
           <T size={14} lh={20} style={styles.flex}>
             {tn(waiting.count, '{count} booking to answer', '{count} bookings to answer')}
@@ -211,7 +212,7 @@ function BookingsScreen() {
             ) : null}
           </T>
           <IconChevronRight size={16} color={colors.textMuted} />
-        </Pressable>
+        </Tap>
       ) : null}
 
       <View
@@ -304,7 +305,7 @@ function TomorrowRow({ count, onOpen }: { count: number; onOpen: () => void }) {
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" onPress={onOpen}>
+    <Tap feel="card" accessibilityRole="button" onPress={onOpen}>
       <HubCard style={styles.tomorrow}>
         <T size={15}>
           {fill(tn(count, 'Tomorrow · {num} job', 'Tomorrow · {num} jobs'), {
@@ -317,7 +318,7 @@ function TomorrowRow({ count, onOpen }: { count: number; onOpen: () => void }) {
         </T>
         <IconChevronRight size={16} color={colors.textMuted} />
       </HubCard>
-    </Pressable>
+    </Tap>
   );
 }
 

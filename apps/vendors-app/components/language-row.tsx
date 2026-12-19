@@ -17,7 +17,7 @@ export function LanguageRow() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <LinkRow icon={<IconLanguage size={18} />} title={t('Language')} description={LANGUAGE_NAMES[lang]} onPress={() => setOpen(true)} />
+      <LinkRow icon={<IconLanguage size={16} stroke={1.6} />} title={t('Language')} description={LANGUAGE_NAMES[lang]} onPress={() => setOpen(true)} />
       <LanguageSheet open={open} onClose={() => setOpen(false)} options={LANGUAGE_OPTIONS} value={lang} onChange={setLang} />
     </>
   );

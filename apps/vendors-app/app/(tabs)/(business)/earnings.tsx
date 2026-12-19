@@ -2,7 +2,8 @@ import { type EarningsStatement, type GarageStatementLine, getEarningsStatement 
 import { istDateLabel, LINE_STATUS_LABEL, PAYOUT_METHOD_LABEL, rupeesLabel } from '@repo/core/payouts';
 import { router, useFocusEffect } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, type ScrollView, View } from 'react-native';
+import { type ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { GarageStatus } from '@/components/garage-status';
@@ -104,7 +105,8 @@ function LineRow({ line, first }: { line: GarageStatementLine; first: boolean })
   const tone = TAG_TONE[LINE_TONE[line.status] ?? ''];
   return (
     <View style={[styles.lineRow, !first && styles.rowLine]}>
-      <Pressable
+      <Tap
+        feel="card"
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen((v) => !v)}
@@ -136,7 +138,7 @@ function LineRow({ line, first }: { line: GarageStatementLine; first: boolean })
             <IconChevronDown size={16} color={colors.textMuted} />
           )}
         </View>
-      </Pressable>
+      </Tap>
 
       {open ? (
         <View style={styles.breakdown}>

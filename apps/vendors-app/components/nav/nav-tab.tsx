@@ -1,9 +1,9 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, type LayoutChangeEvent, Pressable, View } from 'react-native';
+import { Animated, Easing, type LayoutChangeEvent, View } from 'react-native';
 
 import { NavOrb, RedLight } from '@repo/native-ui/finish';
 import type { IconProps } from '@repo/native-ui/icons';
-import { EASE_SETTLE, TAP_OUT_MS, useReduceMotion } from '@repo/native-ui/motion';
+import { EASE_SETTLE, TAP_OUT_MS, useReduceMotion, Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 
@@ -47,7 +47,8 @@ export function NavTab({
       useNativeDriver: true,
     }).start();
   return (
-    <Pressable
+    <Tap
+      feel="row"
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
@@ -88,7 +89,7 @@ export function NavTab({
           {label}
         </T>
       </Animated.View>
-    </Pressable>
+    </Tap>
   );
 }
 

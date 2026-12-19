@@ -1,6 +1,7 @@
 import { formatClock } from '@repo/core/format';
 import { useT, useTn } from '@repo/core/i18n';
-import { HubCard, PressRow } from '@repo/native-ui/primitives';
+import { HubCard } from '@repo/native-ui/primitives';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import type { Booking } from '@repo/core/types';
@@ -49,7 +50,7 @@ export function TodayCard({
   const next = today.next[0];
 
   return (
-    <PressRow
+    <Tap feel="card" accessibilityRole="button"
       accessibilityLabel={
         unknown ? t("Today's jobs: unknown. Open Today") : t("Today's jobs: {count}. Open Today", { count })
       }
@@ -92,7 +93,7 @@ export function TodayCard({
           </T>
         ) : null}
       </HubCard>
-    </PressRow>
+    </Tap>
   );
 }
 

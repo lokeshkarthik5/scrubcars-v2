@@ -20,7 +20,7 @@ import { TextInput, View } from 'react-native';
 
 import { Edge, Raised, Recessed, RedButton } from '@repo/native-ui/finish';
 import { IconPencil, IconSparkles } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -151,12 +151,12 @@ function RuleCard({ rule, templates }: { rule: AutomationRuleView; templates: Ch
         editing ? (
           <RuleEditor rule={rule} onDone={() => setEditing(false)} />
         ) : (
-          <PressScale accessibilityRole="button" accessibilityLabel={t('Change the words of {name}', { name: t(words.title) })} onPress={() => setEditing(true)} style={styles.say}>
+          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Change the words of {name}', { name: t(words.title) })} onPress={() => setEditing(true)} style={styles.say}>
             <T size={12.5} lh={17} color="#C8C8D0" style={styles.flex}>
               {previewAutomation(rule.text, previewValuesFor(garage, rule.key))}
             </T>
             <IconPencil size={15} color={QUIETER} />
-          </PressScale>
+          </Tap>
         )
       ) : null}
       {template ? (
@@ -230,7 +230,7 @@ function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => 
       </Recessed>
       <View accessibilityLabel={t('Add a detail')} style={styles.chips}>
         {rule.variables.map((variable) => (
-          <PressScale key={variable} accessibilityRole="button" accessibilityLabel={t('Add {detail}', { detail: t(VARIABLE_WORDS[variable]) })} onPress={() => chip(variable)}>
+          <Tap feel="card" key={variable} accessibilityRole="button" accessibilityLabel={t('Add {detail}', { detail: t(VARIABLE_WORDS[variable]) })} onPress={() => chip(variable)}>
             <Raised radius={999} style={styles.chip} innerStyle={styles.chipInner}>
               <T num size={12.5} weight={600} color="#D4D4DA">
                 {`{${variable}}`}
@@ -239,7 +239,7 @@ function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => 
                 {t(VARIABLE_WORDS[variable])}
               </T>
             </Raised>
-          </PressScale>
+          </Tap>
         ))}
       </View>
       {problem ? (
@@ -297,11 +297,11 @@ function RuleEditor({ rule, onDone }: { rule: AutomationRuleView; onDone: () => 
       ) : null}
       <View style={styles.actions}>
         {rule.defaultText && text !== rule.defaultText ? (
-          <PressScale accessibilityRole="button" accessibilityLabel={t('Use Detlio’s words')} onPress={() => setText(rule.defaultText ?? '')} style={styles.reset}>
+          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Use Detlio’s words')} onPress={() => setText(rule.defaultText ?? '')} style={styles.reset}>
             <T size={12.5} weight={600} color={QUIET}>
               {t('Use Detlio’s words')}
             </T>
-          </PressScale>
+          </Tap>
         ) : null}
         <RaisedButton label={t('Cancel')} height={44} radius={12} onPress={onDone} />
         <RedButton height={44} radius={12} disabled={Boolean(problem || publicProblem) || save.isPending} onPress={submit} style={styles.save}>

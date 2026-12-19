@@ -2,7 +2,8 @@ import { ApiError } from '@repo/core/api/client';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { Label, ScButton } from '@repo/native-ui/button';
@@ -253,7 +254,8 @@ function PhotosScreen() {
             </ScButton>
             {/* A quiet text button: removing the logo is not what this screen is for. */}
             {logoUrl ? (
-              <Pressable
+              <Tap
+                feel="icon"
                 accessibilityRole="button"
                 disabled={logoBusy}
                 onPress={() => void handleRemoveLogo()}
@@ -262,7 +264,7 @@ function PhotosScreen() {
                 <T size={12} weight={500} color={colors.textSecondary} style={styles.underline}>
                   {t('Remove logo')}
                 </T>
-              </Pressable>
+              </Tap>
             ) : null}
           </View>
         </ScCard>
@@ -338,7 +340,8 @@ function PhotosScreen() {
                     </View>
                   ) : null}
                   {/* A full 44px target in the corner; the dark disc keeps it legible on any photo. */}
-                  <Pressable
+                  <Tap
+                    feel="card"
                     accessibilityRole="button"
                     accessibilityLabel={t('Delete photo')}
                     disabled={deletingId === photo.id || ordering}
@@ -348,7 +351,7 @@ function PhotosScreen() {
                     <View style={styles.disc}>
                       <IconTrash size={15} color={colors.white} />
                     </View>
-                  </Pressable>
+                  </Tap>
                   {/* ← Make cover → along the bottom, 44px targets each. */}
                   <View style={styles.moves}>
                     <MoveButton
@@ -401,7 +404,8 @@ function MoveButton({
 }) {
   const styles = useStyles();
   return (
-    <Pressable
+    <Tap
+      feel="card"
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -410,7 +414,7 @@ function MoveButton({
       style={[styles.move, disabled && { opacity: 0.4 }]}
     >
       <View style={styles.disc}>{children}</View>
-    </Pressable>
+    </Tap>
   );
 }
 

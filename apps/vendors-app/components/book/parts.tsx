@@ -3,11 +3,11 @@ import { carName, detlioJobStatus, initials, jobTime, ownJobStatus, type StatusT
 import { t as translateNow, useT } from '@repo/core/i18n';
 import { formatIndianPlate, washGaugeAngle, washGaugeShare } from '@repo/core/moments';
 import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
+import { type StyleProp, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
 
 import { Edge, Pearl, Raised, Recessed, RedLight } from '@repo/native-ui/finish';
 import { IconMinus, IconPlus } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { PlateDrawing } from '@repo/native-ui/number-plate';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -83,7 +83,8 @@ export function Seg<V extends string>({
           </View>
         );
         return (
-          <Pressable
+          <Tap
+            feel="card"
             key={option.value}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
@@ -98,7 +99,7 @@ export function Seg<V extends string>({
             ) : (
               label
             )}
-          </Pressable>
+          </Tap>
         );
       })}
     </Recessed>
@@ -141,7 +142,7 @@ export function JobCard({ job, onPress }: { job: BookJob; onPress: () => void })
   const styles = useStyles();
   const status = jobStatus(job);
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={`${jobTime(job.scheduledAt)}, ${job.name}`} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={`${jobTime(job.scheduledAt)}, ${job.name}`} onPress={onPress}>
       <Edge radius={18} innerStyle={styles.job}>
         <T num size={17} weight={600} lh={22} style={styles.jobTime}>
           {jobTime(job.scheduledAt)}
@@ -168,7 +169,7 @@ export function JobCard({ job, onPress }: { job: BookJob; onPress: () => void })
           ) : null}
         </View>
       </Edge>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -199,7 +200,7 @@ export function PickTile({ title, sub, on, onPress }: { title: string; sub: stri
   const colors = useColors();
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.pickCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.pickCell}>
       <Raised radius={18} innerStyle={styles.pick}>
         <T size={14} weight={600} numberOfLines={1}>
           {title}
@@ -210,7 +211,7 @@ export function PickTile({ title, sub, on, onPress }: { title: string; sub: stri
         </T>
         <RedLight state={on ? 'on' : 'dim'} style={styles.pickLight} />
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -218,14 +219,14 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   const styles = useStyles();
   return (
     // A 44-point touch around the 28-point track.
-    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => onChange(!checked)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
+    <Tap feel="row" accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => onChange(!checked)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
       <Recessed radius={14} style={styles.switch}>
         {checked ? <RedLight width={12} style={styles.switchLight} /> : null}
         <View style={[styles.knob, checked && styles.knobOn]}>
           <Pearl size={24} />
         </View>
       </Recessed>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -288,7 +289,7 @@ export function RaisedButton({
   const styles = useStyles();
   return (
     // A short button (36, 40) still takes a 44-point touch.
-    <PressScale accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={height < 44 ? Math.ceil((44 - height) / 2) : undefined} style={style}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={height < 44 ? Math.ceil((44 - height) / 2) : undefined} style={style}>
       <Raised radius={radius} style={{ height }} innerStyle={styles.raisedButton}>
         {icon}
         {/* One line in its fixed height: a long Tamil label is set smaller, never cut or spilled. */}
@@ -296,7 +297,7 @@ export function RaisedButton({
           {label}
         </T>
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -333,14 +334,14 @@ export const OK = '#4ADE80';
 export function AddButton({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel?: string }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={2}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={2}>
       <Raised radius={12} style={styles.addButton} innerStyle={styles.addInner}>
         <IconPlus size={16} />
         <T size={13} weight={600} numberOfLines={1}>
           {label}
         </T>
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -362,9 +363,9 @@ export function Chip({ label, figure, on, onPress }: { label: string; figure?: s
   );
   if (!onPress) return body;
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: Boolean(on) }} accessibilityLabel={label} onPress={onPress} style={styles.chipTarget}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: Boolean(on) }} accessibilityLabel={label} onPress={onPress} style={styles.chipTarget}>
       {body}
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -373,14 +374,14 @@ export function LitChoice({ label, on, onPress }: { label: string; on: boolean; 
   const colors = useColors();
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.litCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.litCell}>
       <Raised radius={14} innerStyle={styles.lit}>
         <T size={13} weight={on ? 600 : 500} color={on ? colors.textPrimary : colors.textSecondary} numberOfLines={1}>
           {label}
         </T>
         <RedLight state={on ? 'on' : 'dim'} width={18} />
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -403,15 +404,15 @@ export function Stepper({
   const styles = useStyles();
   return (
     <Recessed radius={12} innerStyle={styles.stepper}>
-      <Pressable accessibilityRole="button" accessibilityLabel={lessLabel} disabled={disabled} onPress={onLess} hitSlop={6} style={styles.stepButton}>
+      <Tap feel="card" accessibilityRole="button" accessibilityLabel={lessLabel} disabled={disabled} onPress={onLess} hitSlop={6} style={styles.stepButton}>
         <IconMinus size={16} color="#D4D4DA" />
-      </Pressable>
+      </Tap>
       <T num size={14} weight={600} align="center" style={styles.stepValue}>
         {value}
       </T>
-      <Pressable accessibilityRole="button" accessibilityLabel={moreLabel} disabled={disabled} onPress={onMore} hitSlop={6} style={styles.stepButton}>
+      <Tap feel="card" accessibilityRole="button" accessibilityLabel={moreLabel} disabled={disabled} onPress={onMore} hitSlop={6} style={styles.stepButton}>
         <IconPlus size={16} color="#D4D4DA" />
-      </Pressable>
+      </Tap>
     </Recessed>
   );
 }

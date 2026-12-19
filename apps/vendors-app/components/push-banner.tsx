@@ -1,6 +1,7 @@
 import { go } from '@/lib/nav';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { devicePrefs } from '@/lib/device-prefs';
 import { usePushDevice } from '@/lib/push-device';
@@ -55,7 +56,8 @@ export function PushBanner() {
           {t('Turn on')}
         </ScButton>
       ) : (
-        <Pressable
+        <Tap
+          feel="card"
           accessibilityRole="link"
           onPress={() => go('/settings/notifications')}
           style={styles.why}
@@ -63,9 +65,10 @@ export function PushBanner() {
           <T size={15} weight={600} style={styles.underline}>
             {t('Why')}
           </T>
-        </Pressable>
+        </Tap>
       )}
-      <Pressable
+      <Tap
+        feel="icon"
         accessibilityRole="button"
         accessibilityLabel={t('Not now')}
         onPress={() => {
@@ -75,7 +78,7 @@ export function PushBanner() {
         style={styles.close}
       >
         <IconX size={18} color={colors.textMuted} />
-      </Pressable>
+      </Tap>
     </View>
   );
 }

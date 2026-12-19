@@ -1,6 +1,7 @@
 import type { ApiAuthVendor } from '@repo/core/api/types';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { useAuth } from '@/lib/auth';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -30,8 +31,10 @@ export function CompanySwitcher() {
 
   return (
     <>
-      <Pressable
-        ref={button}
+      {/* Measured for where the menu opens; Tap takes no ref. */}
+      <View ref={button} collapsable={false}>
+      <Tap
+        feel="card"
         accessibilityRole="button"
         accessibilityLabel={t('Garage: {name}. Switch garage', { name: active.businessName })}
         accessibilityState={{ expanded: menuTop !== null }}
@@ -43,7 +46,8 @@ export function CompanySwitcher() {
           {active.businessName}
         </T>
         <IconChevronDown size={14} stroke={1.5} color={colors.textMuted} />
-      </Pressable>
+      </Tap>
+      </View>
       <Modal transparent visible={menuTop !== null} animationType="none" onRequestClose={() => setMenuTop(null)}>
         {/* Outside-tap closes. */}
         <Pressable accessibilityLabel={t('Close')} style={StyleSheet.absoluteFill} onPress={() => setMenuTop(null)} />
@@ -51,7 +55,8 @@ export function CompanySwitcher() {
           {vendors.map((vendor) => {
             const isActive = vendor.id === active.id;
             return (
-              <Pressable
+              <Tap
+                feel="card"
                 key={vendor.id}
                 accessibilityRole="menuitem"
                 accessibilityState={{ selected: isActive }}
@@ -71,7 +76,7 @@ export function CompanySwitcher() {
                   </T>
                 </View>
                 {isActive ? <IconCheck size={16} /> : null}
-              </Pressable>
+              </Tap>
             );
           })}
         </View>

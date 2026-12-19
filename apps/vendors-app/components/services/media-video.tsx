@@ -1,7 +1,8 @@
 import { formatClipLength } from '@repo/core/service-media';
 import type { ServiceMedia } from '@repo/core/types';
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import Svg, { Circle } from 'react-native-svg';
 
 import {
@@ -117,7 +118,8 @@ export function VideoSlot({
   // Refused on the phone: amber, with the clip's length when known.
   if (work.step === 'refused') {
     return (
-      <Pressable
+      <Tap
+        feel="card"
         accessibilityRole="button"
         accessibilityLabel={t('Add a different video of {service}', { service: serviceName })}
         disabled={disabled}
@@ -126,7 +128,7 @@ export function VideoSlot({
       >
         <IconAlertTriangle size={24} stroke={1.8} color={colors.error} />
         {work.durationSecs !== null ? <LengthPill secs={work.durationSecs} /> : null}
-      </Pressable>
+      </Tap>
     );
   }
 
@@ -148,7 +150,8 @@ export function VideoSlot({
 
   if (!video) {
     return (
-      <Pressable
+      <Tap
+        feel="card"
         accessibilityRole="button"
         accessibilityLabel={t('Add a video of {service}', { service: serviceName })}
         disabled={disabled}
@@ -168,7 +171,7 @@ export function VideoSlot({
             ),
           })}
         </T>
-      </Pressable>
+      </Tap>
     );
   }
 
@@ -223,7 +226,8 @@ function TextAction({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
+      feel="card"
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       disabled={disabled}
@@ -233,7 +237,7 @@ function TextAction({
       <T size={13} weight={600}>
         {label}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 

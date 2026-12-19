@@ -2,7 +2,8 @@ import type { MediaConfig } from '@repo/core/api/service-media';
 import { withMedia } from '@repo/core/service-media';
 import type { Service, ServiceMedia, ServicePackage } from '@repo/core/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { HubPill } from '@/components/hub/parts';
 import { ScreenHeader } from '@/components/nav/screen-header';
@@ -250,7 +251,8 @@ export function PackagesPanel({
               onChangeText={(text) => change({ durationMins: sanitizeDigits(text) })}
             />
             {preview.suggestedDuration > 0 && Number(form.durationMins) !== preview.suggestedDuration ? (
-              <Pressable
+              <Tap
+                feel="card"
                 accessibilityRole="button"
                 onPress={() => change({ durationMins: String(preview.suggestedDuration) })}
                 style={styles.suggest}
@@ -260,7 +262,7 @@ export function PackagesPanel({
                     mins: <Num weight={500}>{preview.suggestedDuration}</Num>,
                   })}
                 </T>
-              </Pressable>
+              </Tap>
             ) : null}
           </View>
 

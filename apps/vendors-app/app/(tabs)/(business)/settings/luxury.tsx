@@ -5,7 +5,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Image, Pressable, TextInput, View } from 'react-native';
+import { Image, TextInput, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
 import { ScreenHeader } from '@/components/nav/screen-header';
@@ -357,7 +358,8 @@ function ApplyForm({ data, asked, onSent }: { data: GarageLuxury; asked: LuxuryA
           {form.photos.map((photo, index) => (
             <View key={photo.url} style={styles.tile}>
               <Image source={{ uri: photo.url }} style={styles.tileImage} accessibilityIgnoresInvertColors />
-              <Pressable
+              <Tap
+                feel="icon"
                 accessibilityRole="button"
                 accessibilityLabel={t('Remove photo {n}', { n: index + 1 })}
                 hitSlop={10}
@@ -367,7 +369,7 @@ function ApplyForm({ data, asked, onSent }: { data: GarageLuxury; asked: LuxuryA
                 style={styles.remove}
               >
                 <IconX size={14} color="#FFFFFF" />
-              </Pressable>
+              </Tap>
               <TextInput
                 accessibilityLabel={t('Car in photo {n}', { n: index + 1 })}
                 placeholder={t('Add the car')}
@@ -385,7 +387,8 @@ function ApplyForm({ data, asked, onSent }: { data: GarageLuxury; asked: LuxuryA
             </View>
           ))}
           {roomLeft > 0 ? (
-            <Pressable
+            <Tap
+              feel="card"
               accessibilityRole="button"
               accessibilityState={{ disabled: uploading }}
               disabled={uploading}
@@ -394,7 +397,7 @@ function ApplyForm({ data, asked, onSent }: { data: GarageLuxury; asked: LuxuryA
             >
               <IconCameraPlus size={18} color={colors.textSecondary} />
               <Quiet>{uploading ? t('Uploading…') : t('Add photo')}</Quiet>
-            </Pressable>
+            </Tap>
           ) : null}
         </View>
         <Quiet color={colors.textMuted}>{t('{count} added', { count: form.photos.length })}</Quiet>
@@ -406,7 +409,8 @@ function ApplyForm({ data, asked, onSent }: { data: GarageLuxury; asked: LuxuryA
           {([true, false] as const).map((value) => {
             const chosen = form.coveredBay === value;
             return (
-              <Pressable
+              <Tap
+                feel="card"
                 key={String(value)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: chosen }}
@@ -416,7 +420,7 @@ function ApplyForm({ data, asked, onSent }: { data: GarageLuxury; asked: LuxuryA
                 <T size={14} weight={500} color={chosen ? colors.chosenText : colors.textPrimary}>
                   {value ? t('Yes') : t('No')}
                 </T>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>

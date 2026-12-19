@@ -17,7 +17,8 @@ import { msg, useT, useTn } from '@repo/core/i18n';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { Edge, RedButton, RedLight } from '@repo/native-ui/finish';
 import { tick } from '@/lib/haptics';
@@ -288,11 +289,11 @@ function NewWalkInScreen() {
           }}
         />
         {when === 'pick' ? (
-          <Pressable accessibilityRole="button" onPress={() => setShowPicker(true)}>
+          <Tap feel="card" accessibilityRole="button" onPress={() => setShowPicker(true)}>
             <T variant="t3" color={colors.textSecondary}>
               {time ? time.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : t('Tap to pick a time')}
             </T>
-          </Pressable>
+          </Tap>
         ) : null}
         {showPicker ? (
           <DateTimePicker
@@ -342,7 +343,7 @@ function CustomerMatch({ row, chosen, onPress }: { row: BookCustomerRow; chosen:
   const colors = useColors();
   const firstCar = row.cars[0];
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: chosen }} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: chosen }} onPress={onPress}>
       <Edge radius={18} innerStyle={styles.match}>
         <Disc name={row.name} size={36} />
         <View style={styles.flex}>
@@ -355,7 +356,7 @@ function CustomerMatch({ row, chosen, onPress }: { row: BookCustomerRow; chosen:
         </View>
         <RedLight state={chosen ? 'on' : 'dim'} width={18} />
       </Edge>
-    </Pressable>
+    </Tap>
   );
 }
 

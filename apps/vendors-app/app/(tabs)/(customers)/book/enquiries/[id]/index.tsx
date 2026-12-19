@@ -9,7 +9,7 @@ import { TextInput, View } from 'react-native';
 
 import { Edge, Raised, Recessed } from '@repo/native-ui/finish';
 import { IconBrandWhatsapp, IconCheck, IconClock, IconDots, IconLink, IconPencil, IconPhone, IconSparkles } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { AFTER_SHEET_MS, ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -141,11 +141,11 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
         right={
           <View style={styles.headRight}>
             {channel?.canReply ? <WindowTag closesAt={channel.closesAt} now={now} /> : null}
-            <PressScale accessibilityRole="button" accessibilityLabel={t('More')} onPress={() => setSheet('more')} hitSlop={2}>
+            <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('More')} onPress={() => setSheet('more')} hitSlop={2}>
               <Raised radius={12} style={styles.square}>
                 <IconDots size={20} />
               </Raised>
-            </PressScale>
+            </Tap>
           </View>
         }
       />
@@ -193,12 +193,12 @@ function EnquiryBody({ detail }: { detail: EnquiryDetail }) {
               {t('Details')}
             </T>
           )}
-          <PressScale accessibilityRole="button" accessibilityLabel={t('Edit details')} onPress={() => setSheet('edit')} style={styles.edit}>
+          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Edit details')} onPress={() => setSheet('edit')} style={styles.edit}>
             <IconPencil size={15} color="#D4D4DA" />
             <T size={13} weight={600} color="#D4D4DA">
               {t('Edit')}
             </T>
-          </PressScale>
+          </Tap>
         </View>
         <View style={styles.cells}>
           {cells.map((cell) => (
@@ -307,14 +307,14 @@ function Action({ icon, label, onPress, disabled }: { icon: (ink: string) => Rea
   const styles = useStyles();
   const ink = disabled ? '#5C5C66' : colors.textPrimary;
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={onPress} style={styles.actionCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={onPress} style={styles.actionCell}>
       <Raised radius={18} style={styles.action} innerStyle={styles.actionInner}>
         {icon(ink)}
         <T size={11.5} weight={600} color={ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {label}
         </T>
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 

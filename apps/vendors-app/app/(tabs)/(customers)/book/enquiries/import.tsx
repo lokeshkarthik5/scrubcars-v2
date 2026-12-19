@@ -10,7 +10,7 @@ import { View } from 'react-native';
 
 import { Edge, Raised, Recessed, RedButton } from '@repo/native-ui/finish';
 import { IconChevronDown } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
 import { createStyles } from '@repo/native-ui/theme';
@@ -154,7 +154,7 @@ function ImportScreen() {
             <View style={styles.grid}>
               <PickTile title={t('Enquiries')} sub={t('People who asked, not booked')} on onPress={() => undefined} />
               {bookOn ? (
-                <PressScale accessibilityRole="link" accessibilityLabel={t('Customers')} onPress={() => go('/book/import')} style={styles.cell}>
+                <Tap feel="card" accessibilityRole="link" accessibilityLabel={t('Customers')} onPress={() => go('/book/import')} style={styles.cell}>
                   <Raised radius={18} innerStyle={styles.customers}>
                     <T size={14} weight={600} numberOfLines={1}>
                       {t('Customers')}
@@ -163,12 +163,12 @@ function ImportScreen() {
                       {t('People who came before')}
                     </T>
                   </Raised>
-                </PressScale>
+                </Tap>
               ) : null}
             </View>
           </View>
 
-          <PressScale accessibilityRole="button" accessibilityLabel={file ? file.name : t('Choose a file')} disabled={extract.isPending} onPress={() => void choose()}>
+          <Tap feel="card" accessibilityRole="button" accessibilityLabel={file ? file.name : t('Choose a file')} disabled={extract.isPending} onPress={() => void choose()}>
             <Edge radius={18} innerStyle={styles.file}>
               <IconFileSpreadsheet size={22} color="#22C55E" />
               <View style={styles.flex}>
@@ -185,7 +185,7 @@ function ImportScreen() {
                 </T>
               ) : null}
             </Edge>
-          </PressScale>
+          </Tap>
 
           {extract.isPending ? (
             <T variant="t4" weight={400} color={QUIET}>
@@ -205,7 +205,7 @@ function ImportScreen() {
                     <T size={14} color="#8E8E98">
                       →
                     </T>
-                    <PressScale
+                    <Tap feel="card"
                       accessibilityRole="button"
                       accessibilityLabel={t('What “{column}” holds', { column: column.header })}
                       accessibilityValue={{ text: column.field ? t(IMPORT_FIELD_LABELS[column.field]) : t('Leave out') }}
@@ -219,7 +219,7 @@ function ImportScreen() {
                         </T>
                         <IconChevronDown size={14} color={QUIET} />
                       </Raised>
-                    </PressScale>
+                    </Tap>
                     <View style={[styles.mark, { backgroundColor: column.field ? '#22C55E' : '#F5A524' }]} />
                   </Row>
                 ))}

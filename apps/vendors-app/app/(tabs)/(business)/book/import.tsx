@@ -10,7 +10,7 @@ import { Image, View } from 'react-native';
 
 import { Edge, Raised, RedButton } from '@repo/native-ui/finish';
 import { IconCamera, IconCheck, IconFileInvoice } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { Spinner } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -188,14 +188,14 @@ function ImportScreen() {
                   />
                 ))}
                 {pages.length < GARAGE_BOOK_2_LIMITS.importPhotosMax ? (
-                  <PressScale accessibilityRole="button" accessibilityLabel={t('Add page')} disabled={preparing} onPress={() => void addPage()}>
+                  <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Add page')} disabled={preparing} onPress={() => void addPage()}>
                     <Raised radius={10} style={styles.page} innerStyle={styles.addPage}>
                       {preparing ? <Spinner size={18} /> : <IconCamera size={20} />}
                       <T size={11} weight={600} align="center">
                         {t('Add page')}
                       </T>
                     </Raised>
-                  </PressScale>
+                  </Tap>
                 ) : null}
               </View>
               {pages.length > 0 && !read ? (
@@ -251,17 +251,17 @@ function ImportScreen() {
                           </T>
                         </View>
                         {flag || out ? (
-                          <PressScale accessibilityRole="button" accessibilityLabel={t('Check {name}', { name: row.name ?? '' })} onPress={() => setChecking(index)}>
+                          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Check {name}', { name: row.name ?? '' })} onPress={() => setChecking(index)}>
                             <Raised radius={10} style={styles.check} innerStyle={styles.checkInner}>
                               <T size={13} weight={600} color={out ? colors.textSecondary : AMBER}>
                                 {t('Check')}
                               </T>
                             </Raised>
-                          </PressScale>
+                          </Tap>
                         ) : (
-                          <PressScale accessibilityRole="button" accessibilityLabel={t('Change {name}', { name: row.name ?? '' })} onPress={() => setChecking(index)} style={styles.ok}>
+                          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Change {name}', { name: row.name ?? '' })} onPress={() => setChecking(index)} style={styles.ok}>
                             <IconCheck size={18} color={OK} />
-                          </PressScale>
+                          </Tap>
                         )}
                       </Row>
                     );

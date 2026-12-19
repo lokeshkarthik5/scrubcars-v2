@@ -1,7 +1,8 @@
 import { DEFAULT_DOORSTEP_RADIUS_KM } from '@repo/core/doorstep';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell } from '@/components/app-shell';
 import { ScButton } from '@repo/native-ui/button';
@@ -31,7 +32,6 @@ import {
 } from '@/lib/onboarding-logic';
 import { decimalOnly, digitsOnly } from '@/lib/settings-logic';
 import { createStyles, useColors } from '@repo/native-ui/theme';
-import { PRESSED_SCALE } from '@repo/native-ui/tokens';
 import { setWorkingHoursForDays, updateSlotInterval, updateVendorJobTypes, updateVendorSettings } from '@/lib/vendor-api';
 import { getMyVendor } from '@/lib/garage-api';
 import { TravelChoiceField } from '@/components/travel-choice';
@@ -163,7 +163,8 @@ export function StepSetup() {
           {MODES.map((option) => {
             const on = mode === option.value;
             return (
-              <Pressable
+              <Tap
+                feel="card"
                 key={option.value}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
@@ -171,7 +172,6 @@ export function StepSetup() {
                 style={({ pressed }) => [
                   styles.radio,
                   on ? styles.radioOn : styles.radioOff,
-                  pressed && { transform: [{ scale: PRESSED_SCALE }] },
                 ]}
               >
                 <View style={[styles.dot, { borderColor: on ? colors.textPrimary : colors.textMuted }]}>
@@ -180,7 +180,7 @@ export function StepSetup() {
                 <T size={13} color={on ? colors.textPrimary : colors.textSecondary}>
                   {t(option.label)}
                 </T>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>

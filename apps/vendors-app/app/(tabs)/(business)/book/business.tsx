@@ -13,7 +13,7 @@ import type { Milestone } from '@repo/core/api/garage-book';
 import { initials, monthName, rupees, teamTileLine } from '@repo/core/garage-book';
 import { useT, useTn } from '@repo/core/i18n';
 import { useCallback, useState, type ReactElement } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { Edge, Raised } from '@repo/native-ui/finish';
@@ -35,7 +35,7 @@ import {
   IconUsers,
   type IconProps,
 } from '@repo/native-ui/icons';
-import { PressScale, Tap } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
@@ -190,11 +190,11 @@ function BusinessScreen() {
           <T variant="t4" weight={400} color={colors.textSecondary}>{t('Everything to run {garage}', { garage })}</T>
         </View>
         {isOwner ? (
-          <PressScale accessibilityRole="button" accessibilityLabel={t('Settings')} onPress={() => go('/settings')}>
+          <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('Settings')} onPress={() => go('/settings')}>
             <Raised radius={12} style={styles.square}>
               <IconSettings size={20} metal={metal} />
             </Raised>
-          </PressScale>
+          </Tap>
         ) : null}
       </View>
 
@@ -221,7 +221,7 @@ function BusinessScreen() {
       {isOwner && shown ? <MilestoneCard milestone={shown} garage={garage} onSeen={seen} /> : null}
 
       {isOwner ? (
-        <PressScale accessibilityRole="link" onPress={() => go('/book/stats')}>
+        <Tap feel="card" accessibilityRole="link" onPress={() => go('/book/stats')}>
           <Edge radius={22} innerStyle={styles.stats}>
             <View style={styles.flex}>
               <Overline>{t('Stats · {month}', { month: monthName(stats.data?.month ?? now.toISOString().slice(0, 7), now) })}</Overline>
@@ -242,7 +242,7 @@ function BusinessScreen() {
             </View>
             {stats.data ? <Spark counts={stats.data.busiestDays} /> : null}
           </Edge>
-        </PressScale>
+        </Tap>
       ) : null}
 
       {groups.map((group) => (
@@ -250,7 +250,7 @@ function BusinessScreen() {
           <Overline>{group.group}</Overline>
           <View style={styles.grid}>
             {group.items.map((tool) => (
-              <PressScale key={tool.title} accessibilityRole="link" onPress={() => go(tool.href)} style={styles.cell}>
+              <Tap feel="card" key={tool.title} accessibilityRole="link" onPress={() => go(tool.href)} style={styles.cell}>
                 <Edge radius={22} innerStyle={styles.tool}>
                   <View style={styles.toolHead}>
                     <IconWell>
@@ -267,14 +267,14 @@ function BusinessScreen() {
                     </T>
                   </View>
                 </Edge>
-              </PressScale>
+              </Tap>
             ))}
           </View>
         </View>
       ))}
 
       {isOwner ? (
-        <Pressable accessibilityRole="button" disabled={downloading} onPress={() => void download()}>
+        <Tap feel="card" accessibilityRole="button" disabled={downloading} onPress={() => void download()}>
           <Raised radius={18} innerStyle={styles.download}>
             <View style={styles.flex}>
               <T variant="t3" weight={600}>
@@ -286,7 +286,7 @@ function BusinessScreen() {
             </View>
             <IconChevronRight size={20} color={colors.textMuted} />
           </Raised>
-        </Pressable>
+        </Tap>
       ) : null}
     </BookScreen>
   );

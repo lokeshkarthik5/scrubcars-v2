@@ -16,7 +16,8 @@ import { formatClock } from '@repo/core/format';
 import type { Booking, ConditionMark, JobPhoto } from '@repo/core/types';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { AppShell } from '@/components/app-shell';
 import { ScreenHeader } from '@/components/nav/screen-header';
@@ -145,7 +146,8 @@ export function CheckTheMarks({ booking: b, onChanged }: { booking: Booking; onC
               const label = t(CAR_CHECK_ANGLE_LABELS[angle]);
               const on = photo.id === selected.photo.id;
               return (
-                <Pressable
+                <Tap
+                  feel="icon"
                   key={photo.id}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
@@ -165,7 +167,7 @@ export function CheckTheMarks({ booking: b, onChanged }: { booking: Booking; onC
                       </T>
                     </View>
                   ) : null}
-                </Pressable>
+                </Tap>
               );
             })}
           </ScrollView>
@@ -181,7 +183,7 @@ export function CheckTheMarks({ booking: b, onChanged }: { booking: Booking; onC
             return (
               <View key={mark.id} style={[styles.markRow, i > 0 && styles.markDivider]}>
                 <View style={[styles.ring, { borderColor: mark.removed ? colors.textMuted : colors.red }]} />
-                <Pressable accessibilityRole="button" onPress={() => setSelectedId(mark.photoId)} style={styles.flex}>
+                <Tap feel="card" accessibilityRole="button" onPress={() => setSelectedId(mark.photoId)} style={styles.flex}>
                   <T
                     size={16}
                     color={mark.removed ? colors.textMuted : colors.textPrimary}
@@ -194,9 +196,10 @@ export function CheckTheMarks({ booking: b, onChanged }: { booking: Booking; onC
                     {mark.unsure ? ` · ${t("Detlio wasn't sure")}` : ''}
                     {mark.source === 'garage' ? ` · ${t('Added by you')}` : ''}
                   </T>
-                </Pressable>
+                </Tap>
                 {!sent ? (
-                  <Pressable
+                  <Tap
+                    feel="card"
                     accessibilityRole="button"
                     accessibilityLabel={mark.removed ? t('Undo removing {label}', { label }) : t('Remove {label}', { label })}
                     accessibilityState={{ disabled: busyMark !== null }}
@@ -211,7 +214,7 @@ export function CheckTheMarks({ booking: b, onChanged }: { booking: Booking; onC
                         {mark.removed ? t('Undo') : t('Remove')}
                       </T>
                     )}
-                  </Pressable>
+                  </Tap>
                 ) : null}
               </View>
             );

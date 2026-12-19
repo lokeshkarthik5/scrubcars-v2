@@ -16,7 +16,8 @@ import { formatINR } from '@repo/core/format';
 import { useNow } from '@repo/core/hooks/use-now';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
-import { Pressable, type ScrollView, View } from 'react-native';
+import { type ScrollView, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import Svg, { Circle, Line, Text as SvgText } from 'react-native-svg';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
@@ -195,7 +196,8 @@ function RadioChip({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Pressable
+    <Tap
+      feel="icon"
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled: Boolean(disabled) }}
       disabled={disabled}
@@ -205,7 +207,7 @@ function RadioChip({
       <T num={numeric} size={14} weight={grow ? 500 : 400} color={selected ? colors.chosenText : colors.textPrimary}>
         {label}
       </T>
-    </Pressable>
+    </Tap>
   );
 }
 

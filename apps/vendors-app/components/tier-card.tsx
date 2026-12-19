@@ -3,7 +3,8 @@ import { go } from '@/lib/nav';
 import { dateKeyLabel } from '@repo/core/certification';
 import { TIER_GARAGE_LINES, TIER_LABELS, TIER_STEP_LINKS, type Tier } from '@repo/core/tiers';
 import { Fragment, useId } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { useGarageTier } from '@/lib/garage-api';
@@ -87,7 +88,8 @@ function StepList({ steps, label }: { steps: TierStep[]; label: string }) {
                 </T>
               </View>
               {link ? (
-                <Pressable
+                <Tap
+                  feel="card"
                   accessibilityRole="link"
                   hitSlop={12}
                   onPress={() => go(link.href)}
@@ -97,7 +99,7 @@ function StepList({ steps, label }: { steps: TierStep[]; label: string }) {
                     {t(link.label)}
                   </T>
                   <IconChevronRight size={14} />
-                </Pressable>
+                </Tap>
               ) : null}
             </View>
           );

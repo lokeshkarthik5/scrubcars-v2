@@ -9,7 +9,7 @@ import { ScrollView, View } from 'react-native';
 
 import { Edge, Raised } from '@repo/native-ui/finish';
 import { IconChartBar, IconDots, IconSearch } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { LoadError, SkeletonList } from '@repo/native-ui/primitives';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
@@ -93,11 +93,11 @@ function InboxScreen() {
         right={
           <View style={styles.actions}>
             <AddButton label={t('Add')} accessibilityLabel={t('Add an enquiry')} onPress={() => go('/book/enquiries/new')} />
-            <PressScale accessibilityRole="button" accessibilityLabel={t('More')} onPress={() => setMenu(true)} hitSlop={2}>
+            <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('More')} onPress={() => setMenu(true)} hitSlop={2}>
               <Raised radius={12} style={styles.square}>
                 <IconDots size={20} />
               </Raised>
-            </PressScale>
+            </Tap>
           </View>
         }
       />
@@ -216,7 +216,7 @@ function SourceChip({ on, onPress, label, icon }: { on: boolean; onPress: () => 
     </>
   );
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={onPress} style={styles.chipTarget}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={onPress} style={styles.chipTarget}>
       {on ? (
         <View style={[styles.chip, styles.chipOn]}>{body}</View>
       ) : (
@@ -224,14 +224,14 @@ function SourceChip({ on, onPress, label, icon }: { on: boolean; onPress: () => 
           {body}
         </Raised>
       )}
-    </PressScale>
+    </Tap>
   );
 }
 
 function MenuLink({ icon, title, sub, onPress }: { icon: ReactNode; title: string; sub: string; onPress: () => void }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="link" accessibilityLabel={title} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="link" accessibilityLabel={title} onPress={onPress}>
       <Raised radius={18} innerStyle={styles.menuLink}>
         {icon}
         <View style={styles.flex}>
@@ -243,7 +243,7 @@ function MenuLink({ icon, title, sub, onPress }: { icon: ReactNode; title: strin
           </T>
         </View>
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 

@@ -8,7 +8,8 @@ import { msg, useT } from '@repo/core/i18n';
 import * as Clipboard from 'expo-clipboard';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { Raised, Recessed, RedButton, RedLight } from '@repo/native-ui/finish';
 import { IconBrandWhatsapp, IconChevronDown, IconCopy } from '@repo/native-ui/icons';
@@ -243,14 +244,14 @@ function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: Enquiry
               accessibilityLabel={t('Price in rupees')}
               style={styles.small}
             />
-            <Pressable accessibilityRole="button" accessibilityLabel={t('How long it takes')} accessibilityValue={{ text: lengthLabel(other.mins) }} onPress={() => setChoosingLength(true)} style={styles.small}>
+            <Tap feel="card" accessibilityRole="button" accessibilityLabel={t('How long it takes')} accessibilityValue={{ text: lengthLabel(other.mins) }} onPress={() => setChoosingLength(true)} style={styles.small}>
               <Recessed radius={18} style={styles.lengthBox} innerStyle={styles.length}>
                 <T size={14} numberOfLines={1} style={styles.flex}>
                   {lengthLabel(other.mins)}
                 </T>
                 <IconChevronDown size={14} color={QUIET} />
               </Recessed>
-            </Pressable>
+            </Tap>
           </View>
         ) : null}
       </View>
@@ -262,7 +263,7 @@ function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: Enquiry
             const on = day.key === date;
             const [weekday, n] = day.label.split(' ');
             return (
-              <Pressable key={day.key} accessibilityRole="button" accessibilityLabel={day.label} accessibilityState={{ selected: on }} onPress={() => setDate(day.key)} style={styles.flex}>
+              <Tap feel="card" key={day.key} accessibilityRole="button" accessibilityLabel={day.label} accessibilityState={{ selected: on }} onPress={() => setDate(day.key)} style={styles.flex}>
                 <Raised radius={14} innerStyle={styles.day}>
                   <T size={11} weight={500} color={on ? colors.textPrimary : QUIET}>
                     {weekday}
@@ -272,7 +273,7 @@ function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: Enquiry
                   </T>
                   <RedLight state={on ? 'on' : 'dim'} width={18} style={styles.dayLight} />
                 </Raised>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -309,13 +310,13 @@ function BookBody({ detail, payLink: startOnLink, onBooking }: { detail: Enquiry
           <View accessibilityLabel={t('Time')} style={styles.times}>
             {times.map(({ at, free }) =>
               free ? (
-                <Pressable key={at} accessibilityRole="button" accessibilityState={{ selected: slot === at }} onPress={() => setSlot(slot === at ? null : at)} style={styles.timeCell}>
+                <Tap feel="card" key={at} accessibilityRole="button" accessibilityState={{ selected: slot === at }} onPress={() => setSlot(slot === at ? null : at)} style={styles.timeCell}>
                   <Raised radius={14} style={[styles.time, slot === at && styles.timeOn]} innerStyle={styles.timeInner}>
                     <T num size={13} weight={600}>
                       {timeLabel(new Date(at))}
                     </T>
                   </Raised>
-                </Pressable>
+                </Tap>
               ) : (
                 <View key={at} accessible accessibilityLabel={t('{time}, booked', { time: timeLabel(new Date(at)) })} style={[styles.timeCell, styles.time, styles.taken]}>
                   <T num size={13} weight={600} color="#5C5C66" style={styles.struck}>
