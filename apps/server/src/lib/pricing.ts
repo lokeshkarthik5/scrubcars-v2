@@ -7,7 +7,8 @@
 //   on_inspection – an optional vendor-set upfront inspection fee (`price`,
 //                   0 for none since 0073); the job is quoted after
 //                   inspection with the final bill (lib/final-bill.ts). An
-//                   optional `approx_price` is a guide only, never charged.
+//                   optional `approx_price` is a guide only, never charged,
+//                   and `approx_price_max` (0090) makes it a range.
 
 export type ServicePricingType = 'flat' | 'per_vehicle' | 'on_inspection'
 
@@ -21,6 +22,12 @@ export interface PricingInput {
   priceSuv?: number
   /** On inspection only (0073); null or left out is none. */
   approxPrice?: number | null
+  /**
+   * The top of the approx price as a range (0090, P-09); on inspection and
+   * with an approx price only. Null or left out is no range; equal to the
+   * approx price is stored as no range.
+   */
+  approxPriceMax?: number | null
 }
 
 // Decimal columns are stored as strings; null tiers are absent.
@@ -36,6 +43,8 @@ export interface PricingColumns {
    * (home cards, slots) needn't select it.
    */
   approxPrice?: string | null
+  /** Null unless approxPrice is set and the range goes above it (0090). */
+  approxPriceMax?: string | null
 }
 
 const money = (n: number): string => n.toFixed(2)
@@ -62,22 +71,55 @@ export function resolveServicePricing(input: PricingInput): PricingColumns {
       priceSedan: tier(input.priceSedan),
       priceSuv: tier(input.priceSuv),
       approxPrice: null,
+      approxPriceMax: null,
     }
   }
 
   // flat | on_inspection – a single price, no tiers. On inspection the fee
   // may be left out: 0 is a free inspection (0073).
+  const approx =
+    pricingType === 'on_inspection' && typeof input.approxPrice === 'number' && input.approxPrice > 0
+      ? input.approxPrice
+      : null
   return {
     pricingType,
     price: money(input.price ?? 0),
     priceHatchback: null,
     priceSedan: null,
     priceSuv: null,
-    approxPrice:
-      pricingType === 'on_inspection' && typeof input.approxPrice === 'number' && input.approxPrice > 0
-        ? money(input.approxPrice)
-        : null,
+    approxPrice: approx === null ? null : money(approx),
+    approxPriceMax: approx === null ? null : rangeTop(approx, input.approxPriceMax),
   }
+}
+
+/** The range's top as stored: above the bottom, else none (0090). */
+function rangeTop(bottom: number, top: number | null | undefined): string | null {
+  return typeof top === 'number' && Math.round(top * 100) > Math.round(bottom * 100) ? money(top) : null
+}
+
+/**
+ * What's wrong with an approx price range in a request (0090, P-09), for the
+ * validation schemas (vendor and admin): a top only on inspection, only with
+ * a bottom (`requireBottom`: the request must carry it, as a create does),
+ * and never below it. Null when it's fine, or when there is no top. Equal
+ * is fine: it is stored as one price.
+ */
+export function approxRangeProblem(
+  data: { pricingType?: ServicePricingType; approxPrice?: number | null; approxPriceMax?: number | null },
+  options: { requireBottom?: boolean } = {}
+): string | null {
+  const top = data.approxPriceMax
+  if (typeof top !== 'number') return null
+  if (data.pricingType !== undefined && data.pricingType !== 'on_inspection') {
+    return 'An "Up to" price is only for a service priced on inspection'
+  }
+  if (data.approxPrice === null || (data.approxPrice === undefined && options.requireBottom)) {
+    return 'Add the "From" price first'
+  }
+  if (typeof data.approxPrice === 'number' && top < data.approxPrice) {
+    return '"Up to" can\'t be less than "From"'
+  }
+  return null
 }
 
 /**
@@ -89,29 +131,60 @@ export function resolveServicePricing(input: PricingInput): PricingColumns {
  * for a service already on inspection, and an approx price only lands on one
  * (null clears it).
  *
+ * The range's top (0090) works the same way, checked against the range as
+ * it will stand (`stored` is the row's approx price and top): a top sent
+ * below the bottom, or with no bottom at all, is 'approx_range'; a stored top
+ * that no longer fits (the bottom moved up to it, or was cleared) goes.
+ *
  * Returns the columns, or 'price_required' for a ₹0 price on a service that
  * is not priced on inspection.
  */
 export function pricingUpdateColumns(
   input: PricingInput | (Partial<PricingInput> & { pricingType?: undefined }),
-  storedType: ServicePricingType
-): Partial<PricingColumns> | 'price_required' {
+  storedType: ServicePricingType,
+  stored: { approxPrice: string | null; approxPriceMax: string | null } = { approxPrice: null, approxPriceMax: null }
+): Partial<PricingColumns> | 'price_required' | 'approx_range' {
+  let columns: Partial<PricingColumns>
   if (input.pricingType !== undefined) {
-    const columns: Partial<PricingColumns> = resolveServicePricing(input as PricingInput)
-    if (input.pricingType === 'on_inspection' && input.approxPrice === undefined) {
-      delete columns.approxPrice
+    columns = resolveServicePricing(input as PricingInput)
+    if (input.pricingType !== 'on_inspection') return columns
+    if (input.approxPrice === undefined) delete columns.approxPrice
+    delete columns.approxPriceMax
+  } else {
+    columns = {}
+    if (input.price !== undefined) {
+      if (!(input.price > 0) && storedType !== 'on_inspection') return 'price_required'
+      columns.price = money(input.price)
     }
+    if (storedType !== 'on_inspection') return columns
+    if (input.approxPrice !== undefined) {
+      columns.approxPrice =
+        typeof input.approxPrice === 'number' && input.approxPrice > 0 ? money(input.approxPrice) : null
+    }
+  }
+
+  // On inspection: the range as it will stand.
+  const bottom = columns.approxPrice !== undefined ? columns.approxPrice : storedType === 'on_inspection' ? stored.approxPrice : null
+  const topSent = input.approxPriceMax !== undefined
+  const top = topSent
+    ? typeof input.approxPriceMax === 'number' && input.approxPriceMax > 0
+      ? input.approxPriceMax
+      : null
+    : storedType === 'on_inspection' && stored.approxPriceMax !== null
+      ? Number(stored.approxPriceMax)
+      : null
+  if (top === null) {
+    if (topSent) columns.approxPriceMax = null
     return columns
   }
-  const columns: Partial<PricingColumns> = {}
-  if (input.price !== undefined) {
-    if (!(input.price > 0) && storedType !== 'on_inspection') return 'price_required'
-    columns.price = money(input.price)
+  if (bottom === null) {
+    if (topSent) return 'approx_range'
+    columns.approxPriceMax = null
+    return columns
   }
-  if (input.approxPrice !== undefined && storedType === 'on_inspection') {
-    columns.approxPrice =
-      typeof input.approxPrice === 'number' && input.approxPrice > 0 ? money(input.approxPrice) : null
-  }
+  if (topSent && top < Number(bottom)) return 'approx_range'
+  const kept = rangeTop(Number(bottom), top)
+  if (topSent || kept !== stored.approxPriceMax) columns.approxPriceMax = kept
   return columns
 }
 

@@ -1,6 +1,7 @@
 import type { GoogleRating } from '../ratings'
 import { apiClient, apiDownload } from './client'
 import type { BookFilter, ExpenseCategory, ExpenseMethod, JobOrigin, JobPayment, JobStatus, PayApp, StockUnit } from '../garage-book'
+import type { PlanSale } from './garage-plans'
 
 /**
  * Garage Book's API (0072): /vendors/me/book. Money figures (`*Paise`,
@@ -43,6 +44,11 @@ export interface OwnJob {
   enquiryId?: string | null
   holdsDetlioSlot?: boolean
   durationMins?: number | null
+  /**
+   * 0091: paid with this monthly plan's wash (payment 'plan', ₹0): show
+   * "Plan · <name>". Null otherwise; absent from older servers.
+   */
+  plan?: { subscriptionId: string; name: string } | null
 }
 
 export interface DetlioJob {
@@ -80,7 +86,8 @@ export interface BookDay {
   counts: { all: number; detlio: number; own: number }
   allDone: boolean
   lastStartsAt: string | null
-  taken?: { ownPaise: number; detlioPaise: number; upiPaise: number; cashPaise: number; totalPaise: number }
+  /** Owner only. 0091: `plansPaise`, monthly plans sold that day, is already inside ownPaise (and UPI or cash). */
+  taken?: { ownPaise: number; detlioPaise: number; upiPaise: number; cashPaise: number; plansPaise?: number; totalPaise: number }
   closing?: { jobsDone: number; owing: Array<{ customerId: string; name: string; amountPaise: number }> }
 }
 
@@ -127,6 +134,8 @@ export interface BookCustomer {
   visits: number
   spentPaise?: number
   owesPaise?: number
+  /** 0091: monthly plans still running (soonest first), washes used and left. Always [] for a Detlio customer. Absent from older servers. */
+  plans?: PlanSale[]
   history: Array<{
     source: 'own' | 'detlio'
     id: string
@@ -211,8 +220,17 @@ export interface NewWalkIn {
   lines: Array<{ serviceId?: string; label?: string; pricePaise?: number; qty?: number }>
   scheduledAt: string
   status?: 'booked' | 'in_progress' | 'done'
+  /** Never 'plan': send planSubscriptionId instead, and the server makes it a plan wash. */
   payment: JobPayment
   remindInDays?: number | null
+  /**
+   * 0091: pay with one wash of this customer's monthly plan (PlanSale.id).
+   * The job comes back with payment 'plan', its lines at ₹0. Refused (409)
+   * when the plan's washes are used (PLAN_USED_UP), the job is outside the
+   * plan's month (PLAN_ENDED / PLAN_NOT_STARTED) or it was cancelled
+   * (PLAN_CANCELLED); 400 PLAN_NOT_THEIRS for another customer's plan.
+   */
+  planSubscriptionId?: string
 }
 
 const BASE = '/vendors/me/book'
@@ -273,6 +291,19 @@ export function updateBookCustomer(
   patch: Partial<{ name: string; phone: string | null; note: string | null; cars: Array<BookCar & { washIntervalDays?: number | null }> }>
 ): Promise<BookCustomer> {
   return apiClient(`${BASE}/customers/${encodeURIComponent(id)}`, { method: 'PATCH', ...json(patch) })
+}
+
+/**
+ * P-11: deletes one of the garage's own customers (owner only). Soft: they
+ * leave the list and search, their number can be added again, and their old
+ * jobs, bills and reminders keep their name. Refused (DELETE_CUSTOMER_REFUSALS
+ * in ../garage-book): 400 DETLIO_CUSTOMER (a customer from Detlio bookings),
+ * 409 CUSTOMER_OWES (money still owed), 409 CUSTOMER_HAS_OPEN_JOBS (a job
+ * booked or in progress: finish or cancel it first), 409 CUSTOMER_HAS_PLAN
+ * (a monthly plan running).
+ */
+export function deleteBookCustomer(id: string): Promise<{ deleted: true; id: string }> {
+  return apiClient(`${BASE}/customers/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export function getBookReminders(): Promise<BookReminders> {
@@ -413,7 +444,8 @@ export interface BillSnapshot {
   lines: Array<{ label: string; qty: number; pricePaise: number }>
   totalPaise: number
   paid: boolean
-  method: 'upi' | 'cash' | 'online' | 'later' | null
+  /** 'plan' (0091): paid with a monthly plan's wash. */
+  method: 'upi' | 'cash' | 'online' | 'later' | 'plan' | null
   nextWashDue: string | null
 }
 

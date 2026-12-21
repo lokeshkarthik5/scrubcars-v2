@@ -3,6 +3,16 @@
  * shows. Glossary: ../GLOSSARY.md.
  */
 export const garageWeb: Readonly<Record<string, string>> = {
+  // Partner 1.0.1: price range + service form (P-09, P-13)
+  'Up to': 'வரை',
+  'Enter an “Up to” price above ₹0, or leave it empty.':
+    '₹0-க்கு மேல் “வரை” விலையை உள்ளிடவும், அல்லது காலியாக விடவும்.',
+  'Add the “From” price first.': 'முதலில் “முதல்” விலையைச் சேர்க்கவும்.',
+  '“Up to” can’t be less than “From”.': '“வரை” விலை “முதல்” விலையை விடக் குறைவாக இருக்கக் கூடாது.',
+  "What's included · one point per line, start with -":
+    'என்னென்ன அடங்கும் · ஒரு வரிக்கு ஒரு விஷயம், - உடன் தொடங்கவும்',
+  'Customers will see': 'வாடிக்கையாளர்கள் பார்ப்பது',
+  "Customer's name (optional)": 'வாடிக்கையாளர் பெயர் (விருப்பம்)',
   // ─── Sign-in, crash pages and the shell ───
   'Page not found': 'பக்கம் கிடைக்கவில்லை',
   "This page doesn't exist or has moved.":

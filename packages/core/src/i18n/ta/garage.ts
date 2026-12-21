@@ -7,6 +7,25 @@
  * never edit this file at once.
  */
 export const garage: Readonly<Record<string, string>> = {
+  // Partner 1.0.1: the garage's setup checklist (P-08, ../../garage-readiness.ts)
+  'Add your services': 'உங்கள் சர்வீஸ்களைச் சேர்க்கவும்',
+  'Choose how customers book: at your garage or doorstep':
+    'வாடிக்கையாளர்கள் எப்படி புக் செய்யலாம் என்று தேர்ந்தெடுக்கவும்: உங்கள் கேரேஜில் அல்லது வீட்டில்',
+  'Add your garage address and pincode': 'உங்கள் கேரேஜ் முகவரியையும் பின்கோடையும் சேர்க்கவும்',
+  'Set your opening hours': 'உங்கள் திறந்திருக்கும் நேரத்தை அமைக்கவும்',
+  'Pin your garage on the map': 'உங்கள் கேரேஜை மேப்பில் பின் செய்யவும்',
+  'Describe your services': 'உங்கள் சர்வீஸ்களை விவரிக்கவும்',
+  'Say how many cars you can take at once': 'ஒரே நேரத்தில் எத்தனை கார்களை எடுக்க முடியும் என்று சொல்லவும்',
+  'Accept the pickup & drop terms': 'பிக்கப் & டிராப் விதிமுறைகளை ஏற்கவும்',
+  'Add photos of your garage': 'உங்கள் கேரேஜின் போட்டோக்களைச் சேர்க்கவும்',
+  'Add your logo': 'உங்கள் லோகோவைச் சேர்க்கவும்',
+  'Ask Detlio to set the car sizes you take': 'நீங்கள் எடுக்கும் கார் அளவுகளை அமைக்க Detlio-விடம் கேட்கவும்',
+  'Set how far you travel for doorstep jobs': 'வீட்டில் சர்வீஸ் வேலைகளுக்கு எவ்வளவு தூரம் செல்வீர்கள் என்று அமைக்கவும்',
+  'Set how far you pick up cars': 'எவ்வளவு தூரம் வரை கார்களை பிக்கப் செய்வீர்கள் என்று அமைக்கவும்',
+  'Add how long each service takes': 'ஒவ்வொரு சர்வீஸுக்கும் எவ்வளவு நேரம் ஆகும் என்று சேர்க்கவும்',
+  'Upload your documents': 'உங்கள் ஆவணங்களை அப்லோட் செய்யவும்',
+  // Partner 1.0.1: monthly plans (P-12), a job paid with a plan wash (payWord)
+  Plan: 'பிளான்',
   // ─── Garage Book ───
   Jobs: 'வேலைகள்',
   Customers: 'வாடிக்கையாளர்கள்',

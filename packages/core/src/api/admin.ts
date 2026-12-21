@@ -356,6 +356,8 @@ export interface AdminVendorDetail {
     priceSuv: string | null
     /** On inspection only (0073): the optional approx price. Absent from an older server. */
     approxPrice?: string | null
+    /** Its top as a range (0090), or null. Absent from an older server. */
+    approxPriceMax?: string | null
     /** Null: not set (0064), and 60 min is held in the calendar. */
     durationMins: number | null
     /**
@@ -407,6 +409,8 @@ export interface UpdateVendorServiceInput {
    * inspection too: left out or 0 is a free inspection.
    */
   approxPrice?: number | null
+  /** Its top as a range (0090, P-09): at least approxPrice; null clears it. */
+  approxPriceMax?: number | null
   /** Left out or null: no duration (0064). */
   durationMins?: number | null
   /**
@@ -896,6 +900,8 @@ export interface CreateVendorInput {
     priceSuv?: number
     /** On inspection only (0073): the optional approx price. */
     approxPrice?: number | null
+    /** Its top as a range (0090). */
+    approxPriceMax?: number | null
     /** Left out or null: no duration (0064). */
     durationMins?: number | null
     /** Its own commission percent for Statistics (0064); null: the category's. */

@@ -6,6 +6,9 @@
  * English in two ta/ files must have the same Tamil (i18n.test.ts).
  */
 export const customerApp: Readonly<Record<string, string>> = {
+  // Partner 1.0.1 (D-04): app/(tabs)/home.tsx, a session that isn't a customer's
+  'Please sign in again to see your Home.': 'உங்கள் ஹோமைப் பார்க்க மீண்டும் உள்நுழையவும்.',
+  'Sign in again': 'மீண்டும் உள்நுழையவும்',
   // app/login.tsx
   'By continuing, you agree to our {terms}.\nOur {privacy} explains how we use your data.':
     'தொடர்வதன் மூலம் எங்கள் {terms}-ஐ ஏற்கிறீர்கள்.\nஉங்கள் தகவலை எப்படிப் பயன்படுத்துகிறோம் என்பதை எங்கள் {privacy} விளக்குகிறது.',

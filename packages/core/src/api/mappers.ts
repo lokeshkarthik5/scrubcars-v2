@@ -215,6 +215,8 @@ export function mapService(service: ApiService, vendorId: string): Service {
     priceSuv: tier(service.priceSuv),
     // Absent from an API before 0073: no approx price.
     approxPrice: service.approxPrice == null ? null : Number(service.approxPrice),
+    // Absent from an API before 0090: no range.
+    approxPriceMax: service.approxPriceMax == null ? null : Number(service.approxPriceMax),
     durationMins: service.durationMins,
     isActive: service.isActive,
     // Older responses (and any cached payload) may predate service images.

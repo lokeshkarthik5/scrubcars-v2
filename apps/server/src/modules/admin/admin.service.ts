@@ -47,6 +47,7 @@ import {
   type DocumentsSummary,
 } from '../../lib/vendor-documents.js'
 import { vendorDocumentsRepository } from '../vendor-documents/vendor-documents.repository.js'
+import { vendorReadinessService } from '../vendors/vendors-readiness.service.js'
 import { bypassReportsService } from '../bypass-reports/bypass-reports.service.js'
 import { certificationRepository } from '../certification/certification.repository.js'
 import { luxuryService } from '../luxury/luxury.service.js'
@@ -956,27 +957,16 @@ export const adminService = {
     if (!vendor || vendor.purgedAt) {
       throw new AppError(404, 'Vendor not found', 'VENDOR_NOT_FOUND')
     }
-    // So the editor's "How customers book" can say a drawn area, not the
-    // radius, is what covers doorstep customers.
-    const documentsOn = isDocumentStorageConfigured()
-    const [hasDoorstepArea, payoutIds, documentRows] = [
-      await adminRepository.hasDoorstepArea(id),
-      await onboardingMarksService.payoutVendorIds([id]),
-      await (documentsOn ? vendorDocumentsRepository.listDocuments(id) : Promise.resolve([])),
-    ]
-    const documents = documentsOn ? summariseDocuments(documentRows, documentModesOf(vendor)) : null
+    // The Garages list's checklist and missing keys (0059), for the
+    // editor's status panel: the same rules on the same facts, read the same
+    // way as the garage's own checklist (P-08). `hasDoorstepArea` lets the
+    // editor's "How customers book" say a drawn area, not the radius, is
+    // what covers doorstep customers.
+    const facts = await vendorReadinessService.factsFor(vendor)
+    const { hasDoorstepArea } = facts
+    const payoutIds = await onboardingMarksService.payoutVendorIds([id])
     // Cities (0069): the "City: Tirupur" line and why it hides the garage.
     const standing = (await citiesService.rules()).standingOf(vendor)
-    // The Garages list's checklist and missing keys (0059), for the
-    // editor's status panel: the same rules on the same facts.
-    const facts = {
-      ...vendor,
-      hasDoorstepArea,
-      photoCount: vendor.photos.length,
-      services: vendor.services,
-      workingHours: vendor.workingHours,
-      documents,
-    }
     // `images` stays the photo rows the editor always read; `media` is the
     // photo-and-video block's view of the same rows.
     return {
@@ -1200,7 +1190,11 @@ export const adminService = {
         const columns: Partial<ReturnType<typeof columnsFor>> = columnsFor(sent)
         // An editor older than the approx price (0073) leaves it out: an
         // edit keeps what is stored, as pricingUpdateColumns does.
-        if (sent.pricingType === 'on_inspection' && sent.approxPrice === undefined) delete columns.approxPrice
+        if (sent.pricingType === 'on_inspection' && sent.approxPrice === undefined) {
+          delete columns.approxPrice
+          // Its range's top (0090) goes with it: kept as stored, as a pair.
+          if (sent.approxPriceMax === undefined) delete columns.approxPriceMax
+        }
         await adminRepository.updateService(row.id, {
           ...columns,
           isActive: row.isActive,
@@ -1653,6 +1647,7 @@ export const adminService = {
         priceSedan: service.priceSedan,
         priceSuv: service.priceSuv,
         approxPrice: service.approxPrice,
+        approxPriceMax: service.approxPriceMax,
         durationMins: service.durationMins,
         commissionRate: service.commissionRate,
         isActive: true,

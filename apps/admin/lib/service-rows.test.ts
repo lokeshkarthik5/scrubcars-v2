@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  approxPriceMaxInvalid,
   commissionRateValue,
   isUntouchedNewRow,
   missingServiceFields,
@@ -75,6 +76,21 @@ describe('serviceRowProblem', () => {
     )
     // A flat row never reads its approx box.
     expect(serviceRowProblem(row({ approxPrice: '0' }))).toBeNull()
+  })
+
+  test('an "Up to" (0090) needs a From and is at least it', () => {
+    const ranged = (approxPrice: string, approxPriceMax: string) =>
+      row({ pricingType: 'on_inspection', price: '', approxPrice, approxPriceMax })
+    expect(missingServiceFields(ranged('1500', '4000'))).toEqual([])
+    expect(missingServiceFields(ranged('1500', '1500'))).toEqual([])
+    expect(missingServiceFields(ranged('1500', ''))).toEqual([])
+    expect(missingServiceFields(ranged('1500', '1000'))).toEqual(['approxPriceMax'])
+    expect(missingServiceFields(ranged('', '4000'))).toEqual(['approxPriceMax'])
+    expect(serviceRowProblem(ranged('1500', '1000'))).toBe('Enter an "Up to" price at least the approx price, or leave it empty.')
+    expect(servicesSaveBlock([ranged('1500', '1000')])).toBe('1 service needs its approx price fixed')
+    expect(approxPriceMaxInvalid('1500', '0')).toBe(true)
+    // A flat row never reads it.
+    expect(serviceRowProblem(row({ approxPriceMax: '10' }))).toBeNull()
   })
 
   test('a row with a price but no name needs a name', () => {
@@ -215,6 +231,10 @@ describe('storedPriceSummary', () => {
     expect(
       storedPriceSummary({ ...stored, pricingType: 'on_inspection', price: '0.00', approxPrice: '1500.00' })
     ).toBe('Approx ₹1500 · price after inspection')
+    // A range (0090).
+    expect(
+      storedPriceSummary({ ...stored, pricingType: 'on_inspection', price: '0.00', approxPrice: '1500.00', approxPriceMax: '4000.00' })
+    ).toBe('Approx ₹1500–₹4000 · price after inspection')
     expect(storedPriceSummary(stored)).toBe('₹600–₹900 by car size')
     expect(
       storedPriceSummary({ ...stored, priceSedan: '600.00', priceSuv: '600.00' })

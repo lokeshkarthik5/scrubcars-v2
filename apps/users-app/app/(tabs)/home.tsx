@@ -10,6 +10,7 @@ import { t, useT, useTn } from '@repo/core/i18n';
 import { rewardRupees, stampsToGoLine } from '@repo/core/rewards';
 import { useUserStore } from '@repo/core/stores/user-store';
 import { IconBell, IconChevronRight } from '@repo/native-ui/icons';
+import { ScButton } from '@repo/native-ui/button';
 import { ErrorState, PressRow, Skeleton } from '@repo/native-ui/primitives';
 import { Figures, T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -46,6 +47,7 @@ import { UpdatesBlock } from '@/components/home/updates-block';
 import { ReachStatusCards } from '@/components/reach/reach-status';
 import { CustomerShell } from '@/components/screen';
 import { useAuth } from '@/lib/auth';
+import { needsCustomerSignIn } from '@/lib/error-text';
 import { coarse, isCitywide, useLocationStore } from '@/lib/location';
 import { shineOn, useShineConfig } from '@repo/core/api/hooks/use-shine-score';
 import { otpFlow } from '@/lib/otp-flow';
@@ -179,7 +181,11 @@ export default function HomeScreen() {
           <Skeleton height={314} radius={28} />
         </>
       ) : !data ? (
-        <ErrorState message={t("Couldn't load your Home. Check your connection.")} onRetry={() => void home.refetch()} />
+        needsCustomerSignIn(home.error) ? (
+          <SignInAgain />
+        ) : (
+          <ErrorState message={t("Couldn't load your Home. Check your connection.")} onRetry={() => void home.refetch()} />
+        )
       ) : (
         <>
           {mustAct?.kind === 'time_proposal' ? <TimeProposalHomeCard card={mustAct} /> : null}
@@ -298,7 +304,28 @@ export default function HomeScreen() {
   );
 }
 
+/**
+ * D-04: this phone's session isn't a customer's (403 CUSTOMER_REQUIRED, a
+ * number first signed in as garage staff or an owner). A fresh sign-in makes
+ * it one, so say that instead of "check your connection".
+ */
+function SignInAgain() {
+  const styles = useStyles();
+  const signOut = useAuth((s) => s.signOut);
+  return (
+    <View accessibilityRole="alert" style={styles.signInAgain}>
+      <T size={14} align="center">
+        {t('Please sign in again to see your Home.')}
+      </T>
+      <ScButton variant="outline" fullWidth={false} onPress={() => void signOut().then(() => router.replace('/login' as Href))}>
+        {t('Sign in again')}
+      </ScButton>
+    </View>
+  );
+}
+
 const useStyles = createStyles((c) => ({
+  signInAgain: { alignItems: 'center', gap: 12, paddingVertical: 24, paddingHorizontal: 16 },
   flex: { flex: 1 },
   shrink: { flexShrink: 1, minWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, paddingBottom: 14 },

@@ -10,10 +10,14 @@ import { importService } from './garage-book-import.service.js'
 import { linkService } from './garage-book-link.service.js'
 import { momentsService } from './garage-book-moments.service.js'
 import { paymentDetailsService } from './garage-book-pay.service.js'
+import { plansService } from './garage-book-plans.service.js'
 import { stockService } from './garage-book-stock.service.js'
 import { teamService } from './garage-book-team.service.js'
 import type { PayQrType } from '../../lib/garage-pay-qr-storage.js'
 import type {
+  CreatePlanInput,
+  SellPlanInput,
+  UpdatePlanInput,
   CreateExpenseInput,
   CreateMemberInput,
   CreateStockInput,
@@ -90,6 +94,11 @@ export async function createCustomer(c: GarageContext, input: CreateCustomerInpu
 
 export async function updateCustomer(c: GarageContext, id: string, input: UpdateCustomerInput) {
   return c.json({ success: true, data: await garageBookService.updateCustomer(viewer(c), id, input) })
+}
+
+/** P-11: soft-deletes one of the garage's own customers (owner). */
+export async function deleteCustomer(c: GarageContext, id: string) {
+  return c.json({ success: true, data: await garageBookService.deleteCustomer(viewer(c), id) })
 }
 
 export async function reminders(c: GarageContext) {
@@ -291,4 +300,29 @@ export async function publicLinkBook(c: Context, slug: string, input: LinkBookIn
   publicHeaders(c)
   const result = await linkService.book(slug, input)
   return ok(c, result, result.detlio ? 200 : 201)
+}
+
+// ─── Monthly plans (0091, P-12) ──────────────────────────────────────────────
+
+export async function plans(c: GarageContext) {
+  noStore(c)
+  return c.json({ success: true, data: await plansService.list(viewer(c)) })
+}
+export async function createPlan(c: GarageContext, input: CreatePlanInput) {
+  return c.json({ success: true, data: await plansService.create(viewer(c), input) }, 201)
+}
+export async function updatePlan(c: GarageContext, id: string, input: UpdatePlanInput) {
+  return c.json({ success: true, data: await plansService.update(viewer(c), id, input) })
+}
+export async function archivePlan(c: GarageContext, id: string) {
+  return c.json({ success: true, data: await plansService.archive(viewer(c), id) })
+}
+export async function sellPlan(c: GarageContext, id: string, input: SellPlanInput) {
+  return c.json({ success: true, data: await plansService.sell(viewer(c), id, input) }, 201)
+}
+export async function cancelPlanSale(c: GarageContext, id: string) {
+  return c.json({ success: true, data: await plansService.cancel(viewer(c), id) })
+}
+export async function redeemPlan(c: GarageContext, jobId: string, subscriptionId: string) {
+  return c.json({ success: true, data: await garageBookService.redeemOnJob(viewer(c), jobId, subscriptionId) })
 }

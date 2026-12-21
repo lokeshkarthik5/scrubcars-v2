@@ -167,6 +167,7 @@ export const BACKUP_TABLES = [
       col('price_sedan', 'Sedan (₹)', 'The sedan price, by car type.'),
       col('price_suv', 'SUV (₹)', 'The SUV price, by car type.'),
       col('approx_price', 'Approx. price (₹)', 'The rough price shown for an on-inspection job; never charged.'),
+      col('approx_price_max', 'Approx. up to (₹)', 'The top of that rough price when it is a range; never charged.'),
       col('duration_mins', 'Minutes', 'How long it takes; empty when not set (the calendar then keeps 60 minutes).'),
       col('commission_rate', 'Commission (%)', 'Its own commission percent; empty means its category’s rate.'),
       col('package_contains', 'In this package', 'For a package, the services it bundles.'),
