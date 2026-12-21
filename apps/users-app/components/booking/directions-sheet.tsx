@@ -17,7 +17,7 @@ import { Platform, Pressable, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
 import { coarse, useLocationStore } from '@/lib/location';
-import { mapAvailable } from '@/lib/location-picker-logic';
+import { androidMapsInBuild, mapAvailable } from '@/lib/location-picker-logic';
 import { openLink } from '@/lib/open-link';
 
 const AT_GARAGE_M = 200;
@@ -79,7 +79,7 @@ function DirectionsContent({ booking, onClose }: { booking: Booking; onClose: ()
   const travel = useTravelTime(here ? coarse(here) : null, garagePoint);
   const fullAddress = garage?.address ? addressWithCity(garage.address, garage.city) : undefined;
   const mapsHref = garage ? directionsHref({ lat: garageLat, lng: garageLng, address: fullAddress, mapsUrl: garage.mapsUrl }) : null;
-  const mapShown = garagePoint && mapAvailable(Platform.OS, Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+  const mapShown = garagePoint && mapAvailable(Platform.OS, androidMapsInBuild(Constants.expoConfig?.extra));
 
   let line: string;
   if (!garagePoint) {

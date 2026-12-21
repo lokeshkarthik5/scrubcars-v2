@@ -6,6 +6,7 @@ import {
   groundCurve,
   liftedCurve,
   pathThrough,
+  peekFitZoom,
   peekTilt,
   peekZoom,
   planePoint,
@@ -32,6 +33,26 @@ describe('the map peek', () => {
     expect(Math.abs(p.y)).toBeLessThanOrEqual(PEEK_PLANE_PX * 0.36);
     // A garage across the city: no further out than the city view.
     expect(peekZoom(ADYAR, [FAR])).toBe(11);
+  });
+
+  test('tilted, it zooms out until a garage north of the customer is inside the card', () => {
+    const anchor = { x: 180, y: 72 };
+    const onCard = (o: { x: number; y: number }) => {
+      const s = tiltProject(o, anchor, 52, 620, anchor);
+      return s.x >= 20 && s.x <= 340 && s.y >= 26 && s.y <= 104;
+    };
+    const zoom = peekFitZoom(ADYAR, [MID], onCard);
+    // The square fit leaves this garage above the card's top edge.
+    const square = tiltProject(planePoint(MID, ADYAR, peekZoom(ADYAR, [MID]), { x: 0, y: 0 }), anchor, 52, 620, anchor);
+    expect(square.y).toBeLessThan(26);
+    expect(zoom).toBeLessThan(peekZoom(ADYAR, [MID]));
+    expect(onCard(planePoint(MID, ADYAR, zoom, { x: 0, y: 0 }))).toBe(true);
+    expect(peekFitZoom(ADYAR, [], onCard)).toBe(15);
+    // Across the city (9 km north) still fits, further out than the square fit's floor of 11.
+    const far = peekFitZoom(ADYAR, [FAR], onCard);
+    expect(far).toBeLessThan(11);
+    expect(onCard(planePoint(FAR, ADYAR, far, { x: 0, y: 0 }))).toBe(true);
+    expect(peekFitZoom(ADYAR, [FAR], () => false)).toBe(8);
   });
 
   test('with no garages it stays at street level', () => {

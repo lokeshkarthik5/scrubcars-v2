@@ -34,6 +34,7 @@ import { ScSheet } from '@repo/native-ui/sheet';
 import { Figures, T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { useQueryClient } from '@tanstack/react-query';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -166,6 +167,7 @@ export default function BookingDetailScreen() {
     if (params.celebrate === '1') setCelebrating(true);
   }, [params.celebrate]);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useKeyboardScroll(scrollRef);
   const cardY = useRef<Partial<Record<'bill' | 'extra' | 'times' | 'rate' | 'photos', number>>>({});
   const [submittedReview, setSubmittedReview] = useState<Review | null>(null);
 
@@ -432,7 +434,7 @@ export default function BookingDetailScreen() {
   const earlierRefund = !cancelled ? customerRefundLine(booking.refund, 'earlier_bill') : null;
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <KeyboardLift style={[styles.page, { paddingTop: insets.top }]}>
       <PageHeader title={t('Booking #{reference}', { reference: bookingReference(booking.id) })} backTo="/bookings" />
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.status}>
@@ -919,7 +921,7 @@ export default function BookingDetailScreen() {
           </View>
         </View>
       </ScSheet>
-    </View>
+    </KeyboardLift>
   );
 }
 

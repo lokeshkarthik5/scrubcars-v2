@@ -22,6 +22,7 @@ import { ScCard, Spinner } from '@repo/native-ui/primitives';
 import { Figures, T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { useQueryClient } from '@tanstack/react-query';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -328,6 +329,7 @@ export default function GuaranteeScreen() {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const keyboardScroll = useKeyboardScroll();
   const config = useGuaranteeConfig();
   const on = config.data?.enabled === true;
   const guarantee = useBookingGuarantee(id, on);
@@ -345,9 +347,9 @@ export default function GuaranteeScreen() {
   }, [id]);
   const loading = config.isLoading || (on && guarantee.isLoading) || booking === undefined;
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <KeyboardLift style={[styles.page, { paddingTop: insets.top }]}>
       <PageHeader title={t(GUARANTEE_NAME)} backTo={`/bookings/${id}`} />
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView ref={keyboardScroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
         {loading ? (
           <T size={13} lh={18} color={colors.textSecondary}>
             {t('Loading…')}
@@ -362,7 +364,7 @@ export default function GuaranteeScreen() {
           <Unavailable id={id} message={t("This booking can't take a free redo claim. Use Help with this booking to raise a complaint instead.")} />
         )}
       </ScrollView>
-    </View>
+    </KeyboardLift>
   );
 }
 

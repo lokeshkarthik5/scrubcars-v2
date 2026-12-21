@@ -71,6 +71,7 @@ import { createStyles, useColors, useFinish } from '@repo/native-ui/theme';
 import { toast } from '@repo/native-ui/toast';
 import { Glass, RedButton } from '@repo/native-ui/finish';
 import { EASE_SPRING, useOneShot, useReduceMotion } from '@repo/native-ui/motion';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -232,6 +233,7 @@ export default function BookScreen() {
   const [totalCheck, setTotalCheck] = useState<{ rupees: number; resolve: (agreed: boolean) => void } | null>(null);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useKeyboardScroll(scrollRef);
   const stepY = useRef<Partial<Record<'slot' | 'car' | 'address' | 'summary' | 'signin', number>>>({});
   // The step the grey button named: scrolled to, it nudges once (§6, bk-nudge).
   const nudge = useRef(new Animated.Value(0)).current;
@@ -1090,7 +1092,7 @@ export default function BookScreen() {
   const bookGoogle = vendor ? mainGoogleRating(vendor) : null;
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <KeyboardLift style={[styles.page, { paddingTop: insets.top }]}>
       <Header title={t('Book your wash')} />
       <ScrollView
         ref={scrollRef}
@@ -1982,7 +1984,7 @@ export default function BookScreen() {
           </ScButton>
         </View>
       </ScSheet>
-    </View>
+    </KeyboardLift>
   );
 }
 

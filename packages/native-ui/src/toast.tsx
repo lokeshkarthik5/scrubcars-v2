@@ -57,6 +57,9 @@ export const toast = {
   success: (message: string) => show({ kind: 'success', message, durationMs: AUTO_CLOSE }),
   error: (message: string) => show({ kind: 'error', message, durationMs: AUTO_CLOSE }),
   info: (message: string) => show({ kind: 'info', message, durationMs: AUTO_CLOSE }),
+  /** A quiet one with no icon, for a hint ("Press back again to leave Detlio"). One id replaces itself. */
+  plain: (message: string, opts?: { durationMs?: number; id?: string }) =>
+    show({ kind: 'plain', message, durationMs: opts?.durationMs ?? AUTO_CLOSE, id: opts?.id }),
   dismiss,
 };
 
