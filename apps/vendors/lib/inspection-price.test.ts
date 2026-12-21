@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   approxBoxFrom,
   approxInvalid,
+  approxMaxBoxFrom,
+  approxMaxProblem,
+  approxMaxToSend,
   approxToSend,
   feeBoxFrom,
   inspectionFeeValid,
@@ -38,5 +41,31 @@ describe('on inspection: optional fee and approx price (0073)', () => {
     expect(approxBoxFrom({ pricingType: 'on_inspection', approxPrice: 1500 })).toBe('1500')
     expect(approxBoxFrom({ pricingType: 'on_inspection', approxPrice: null })).toBe('')
     expect(approxBoxFrom({ pricingType: 'flat', approxPrice: 1500 })).toBe('')
+  })
+})
+
+describe('on inspection: the approx price range (0090, P-09)', () => {
+  test('"Up to" is empty, or above ₹0 with a From and at least it', () => {
+    expect(approxMaxProblem('1500', '')).toBeNull()
+    expect(approxMaxProblem('1500', '4000')).toBeNull()
+    expect(approxMaxProblem('1500', '1500')).toBeNull()
+    expect(approxMaxProblem('1500', '1000')).toBe('below')
+    expect(approxMaxProblem('', '4000')).toBe('needs_from')
+    expect(approxMaxProblem('1500', '0')).toBe('invalid')
+    expect(inspectionPricingValid('', '1500', '4000')).toBe(true)
+    expect(inspectionPricingValid('', '1500', '1000')).toBe(false)
+  })
+
+  test('what is sent: a top above the From, else null', () => {
+    expect(approxMaxToSend('1500', '4000')).toBe(4000)
+    expect(approxMaxToSend('1500', '1500')).toBeNull()
+    expect(approxMaxToSend('', '4000')).toBeNull()
+    expect(approxMaxToSend('1500', '')).toBeNull()
+  })
+
+  test('the box when editing: the stored top, only with an approx price', () => {
+    expect(approxMaxBoxFrom({ pricingType: 'on_inspection', approxPrice: 1500, approxPriceMax: 4000 })).toBe('4000')
+    expect(approxMaxBoxFrom({ pricingType: 'on_inspection', approxPrice: null, approxPriceMax: 4000 })).toBe('')
+    expect(approxMaxBoxFrom({ pricingType: 'flat', approxPrice: 1500, approxPriceMax: 4000 })).toBe('')
   })
 })

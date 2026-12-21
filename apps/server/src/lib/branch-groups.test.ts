@@ -50,7 +50,7 @@ const garages: GroupGarage[] = [
 
 const svc = (id: string, vendorId: string, name: string, price: string, over: Partial<GroupService> = {}): GroupService => ({
   id, vendorId, name, description: null, category: 'car_wash', pricingType: 'flat', price,
-  priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: null, durationMins: 45,
+  priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: null, approxPriceMax: null, durationMins: 45,
   commissionRate: null, isActive: true, packageNames: [], ...over,
 })
 
@@ -105,7 +105,7 @@ describe('change all branches: a price and a new service (mockup 2-branches-4)',
     // Only the price: the duration it had stays (the write sets no duration).
     const omr = result.writes.updates.find((write) => write.serviceId === 's-omr-foam')!
     expect(omr.columns).toEqual({
-      pricingType: 'flat', price: '549.00', priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: null,
+      pricingType: 'flat', price: '549.00', priceHatchback: null, priceSedan: null, priceSuv: null, approxPrice: null, approxPriceMax: null,
     })
   })
 
@@ -247,7 +247,7 @@ describe('columnsFor', () => {
   test('per car type rewrites the whole price block; on inspection keeps a left-out approx price', () => {
     expect(
       columnsFor(['price'], { name: 'x', category: 'car_wash', pricingType: 'per_vehicle', priceHatchback: 400, priceSedan: 500, priceSuv: 600 })
-    ).toEqual({ pricingType: 'per_vehicle', price: '400.00', priceHatchback: '400.00', priceSedan: '500.00', priceSuv: '600.00', approxPrice: null })
+    ).toEqual({ pricingType: 'per_vehicle', price: '400.00', priceHatchback: '400.00', priceSedan: '500.00', priceSuv: '600.00', approxPrice: null, approxPriceMax: null })
     expect(columnsFor(['price'], { name: 'x', category: 'repairs', pricingType: 'on_inspection', price: 0 })).not.toHaveProperty('approxPrice')
   })
 

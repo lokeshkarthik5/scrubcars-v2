@@ -48,8 +48,11 @@ import {
   inspectionNoteUnderPrice,
 } from '@repo/core/pricing'
 import { InspectionPriceFields } from '@/components/inspection-price-fields'
+import { DescriptionPreview } from '@/components/description-preview'
 import {
   approxBoxFrom,
+  approxMaxBoxFrom,
+  approxMaxToSend,
   approxToSend,
   feeBoxFrom,
   inspectionPricingValid,
@@ -71,6 +74,8 @@ type ServiceForm = {
   priceSuv: string
   /** On inspection only (0073): the optional approx price. */
   approxPrice: string
+  /** Its top as a range, "Up to" (0090, P-09). */
+  approxPriceMax: string
   durationMins: string
 }
 
@@ -84,6 +89,7 @@ const emptyServiceForm: ServiceForm = {
   priceSedan: '',
   priceSuv: '',
   approxPrice: '',
+  approxPriceMax: '',
   durationMins: '30',
 }
 
@@ -99,7 +105,7 @@ function hasValidPricing(form: ServiceForm): boolean {
   }
   // On inspection the fee is optional: empty is a free inspection (0073).
   if (form.pricingType === 'on_inspection') {
-    return inspectionPricingValid(form.price, form.approxPrice)
+    return inspectionPricingValid(form.price, form.approxPrice, form.approxPriceMax)
   }
   return Number(form.price) > 0
 }
@@ -177,6 +183,8 @@ export default function VendorServicesPage() {
         priceSuv: num(serviceForm.priceSuv),
         // Sent for On inspection only (core's pricingPayload); null clears it.
         approxPrice: approxToSend(serviceForm.approxPrice),
+        // The range's top (0090): always sent, so emptying "Up to" clears it.
+        approxPriceMax: approxMaxToSend(serviceForm.approxPrice, serviceForm.approxPriceMax),
         durationMins: Number(serviceForm.durationMins),
       }
 
@@ -215,6 +223,7 @@ export default function VendorServicesPage() {
       priceSedan: svc.priceSedan != null ? String(svc.priceSedan) : '',
       priceSuv: svc.priceSuv != null ? String(svc.priceSuv) : '',
       approxPrice: approxBoxFrom(svc),
+      approxPriceMax: approxMaxBoxFrom(svc),
       // Admin may leave a duration unset (0064): the box starts empty.
       durationMins: svc.durationMins != null ? String(svc.durationMins) : '',
     })
@@ -266,17 +275,28 @@ export default function VendorServicesPage() {
           setServiceForm({ ...serviceForm, name: e.target.value })
         }
       />
-      <ScTextarea
-        label={t('Description (optional)')}
-        rows={2}
-        value={serviceForm.description}
-        onChange={(e) =>
-          setServiceForm({
-            ...serviceForm,
-            description: e.target.value,
-          })
-        }
-      />
+      {/* P-13: the points customers see as "What's included", previewed
+          as they type (core's parseServiceDescription, as the garage page
+          reads it). */}
+      <div className="flex flex-col gap-1.5">
+        <ScTextarea
+          id="service-description"
+          label={t('Description (optional)')}
+          rows={5}
+          aria-describedby="service-description-hint"
+          value={serviceForm.description}
+          onChange={(e) =>
+            setServiceForm({
+              ...serviceForm,
+              description: e.target.value,
+            })
+          }
+        />
+        <p id="service-description-hint" className="text-[11px] text-text-muted">
+          {t("What's included · one point per line, start with -")}
+        </p>
+        <DescriptionPreview text={serviceForm.description} />
+      </div>
       <div>
         <p className="mb-2 text-[11px] font-medium text-text-secondary">
           {t('Category')}
@@ -340,9 +360,13 @@ export default function VendorServicesPage() {
           idPrefix="service"
           fee={serviceForm.price}
           approx={serviceForm.approxPrice}
+          approxMax={serviceForm.approxPriceMax}
           onFee={(price) => setServiceForm({ ...serviceForm, price })}
           onApprox={(approxPrice) =>
             setServiceForm({ ...serviceForm, approxPrice })
+          }
+          onApproxMax={(approxPriceMax) =>
+            setServiceForm({ ...serviceForm, approxPriceMax })
           }
         />
       )}

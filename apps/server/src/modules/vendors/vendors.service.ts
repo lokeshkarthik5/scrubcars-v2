@@ -457,6 +457,11 @@ export type ServiceResponse = {
    */
   approxPrice: string | null
   /**
+   * The top of the approx price as a range (0090, P-09), "₹1,500–₹4,000";
+   * null when there is no range. On inspection only, a guide never charged.
+   */
+  approxPriceMax: string | null
+  /**
    * The garage's own duration, or null when it set none (0064): a slot then
    * holds DEFAULT_SERVICE_DURATION_MINS, but screens show no duration.
    */
@@ -747,6 +752,7 @@ function toServiceResponse(
     priceSedan: service.priceSedan,
     priceSuv: service.priceSuv,
     approxPrice: service.pricingType === 'on_inspection' ? service.approxPrice : null,
+    approxPriceMax: service.pricingType === 'on_inspection' ? (service.approxPriceMax ?? null) : null,
     durationMins: service.durationMins,
     isActive: service.isActive,
   }
@@ -2191,11 +2197,16 @@ export const vendorsService = {
         priceSedan: input.priceSedan,
         priceSuv: input.priceSuv,
         approxPrice: input.approxPrice,
+        approxPriceMax: input.approxPriceMax,
       } as Parameters<typeof pricingUpdateColumns>[0],
-      existing.pricingType
+      existing.pricingType,
+      { approxPrice: existing.approxPrice, approxPriceMax: existing.approxPriceMax ?? null }
     )
     if (pricing === 'price_required') {
       throw new AppError(400, 'Enter a price above ₹0.', 'PRICE_REQUIRED')
+    }
+    if (pricing === 'approx_range') {
+      throw new AppError(400, 'Enter an "Up to" price at least the "From" price.', 'APPROX_RANGE')
     }
 
     const [updated] = await vendorsRepository.updateService(

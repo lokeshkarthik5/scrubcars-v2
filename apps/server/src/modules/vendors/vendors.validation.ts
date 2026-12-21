@@ -4,7 +4,7 @@ import { ADD_ON_LIMITS, MAX_BOOKING_LINES } from '../../lib/add-ons.js'
 import { isCalendarDate } from '../../lib/booking-ops.js'
 import { MAX_DOORSTEP_RADIUS_KM, MIN_DOORSTEP_RADIUS_KM } from '../../lib/doorstep.js'
 import { MAX_PICKUP_RADIUS_KM, MIN_PICKUP_RADIUS_KM } from '../../lib/pickup.js'
-import type { ServicePricingType } from '../../lib/pricing.js'
+import { approxRangeProblem, type ServicePricingType } from '../../lib/pricing.js'
 
 const phoneSchema = z
   .string()
@@ -522,6 +522,21 @@ const servicePriceSchema = z.number().nonnegative()
  */
 export const approxPriceSchema = z.number().positive().max(10_000_000).nullable()
 
+/**
+ * The approx price's top as a range (0090, P-09): "Up to". On inspection
+ * only, with a "From" and at least it (equal is stored as one price). An
+ * update that leaves the "From" out is checked against the stored one by
+ * pricingUpdateColumns (400 APPROX_RANGE).
+ */
+function refineApproxRange(
+  data: { pricingType?: ServicePricingType; approxPrice?: number | null; approxPriceMax?: number | null },
+  ctx: z.RefinementCtx,
+  options: { requireBottom?: boolean } = {}
+) {
+  const problem = approxRangeProblem(data, options)
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['approxPriceMax'], message: problem })
+}
+
 export const createServiceSchema = z
   .object({
     name: z.string().trim().min(1).max(255),
@@ -533,9 +548,13 @@ export const createServiceSchema = z
     priceSedan: z.number().positive().optional(),
     priceSuv: z.number().positive().optional(),
     approxPrice: approxPriceSchema.optional(),
+    approxPriceMax: approxPriceSchema.optional(),
     durationMins: z.number().int().positive(),
   })
-  .superRefine((data, ctx) => refinePricing(data, ctx, { inspectionFeeOptional: true }))
+  .superRefine((data, ctx) => {
+    refinePricing(data, ctx, { inspectionFeeOptional: true })
+    refineApproxRange(data, ctx, { requireBottom: true })
+  })
 
 export const updateServiceSchema = z
   .object({
@@ -548,6 +567,7 @@ export const updateServiceSchema = z
     priceSedan: z.number().positive().optional(),
     priceSuv: z.number().positive().optional(),
     approxPrice: approxPriceSchema.optional(),
+    approxPriceMax: approxPriceSchema.optional(),
     durationMins: z.number().int().positive().optional(),
   })
   .superRefine((data, ctx) => {
@@ -559,6 +579,7 @@ export const updateServiceSchema = z
       return
     }
     refinePricing(data, ctx, { inspectionFeeOptional: true })
+    refineApproxRange(data, ctx)
   })
 
 export const toggleServiceActiveSchema = z.object({

@@ -11,6 +11,7 @@ import {
   STOCK_UNITS,
 } from '../../lib/garage-book.js'
 import { PAY_QR_TYPES } from '../../lib/garage-pay-qr-storage.js'
+import { PLAN_LIMITS, PLAN_PAID_VIA } from '../../lib/garage-plans.js'
 
 const dateKey = z
   .string()
@@ -77,6 +78,11 @@ export const createJobSchema = z
     status: z.enum(['booked', 'in_progress', 'done']).default('booked'),
     payment: z.enum(JOB_PAYMENTS),
     remindInDays: z.number().int().min(1).max(365).nullable().optional(),
+    /**
+     * Pay with one wash of this monthly plan (0091): the job is then paid by
+     * 'plan', its lines priced 0. The plan must be this customer's.
+     */
+    planSubscriptionId: z.string().uuid().optional(),
   })
   .strict()
 
@@ -364,3 +370,46 @@ export type StockUsageInput = z.infer<typeof stockUsageSchema>
 export type SupplierInput = z.infer<typeof supplierSchema>
 export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>
 export type SupplyOrderInput = z.infer<typeof supplyOrderSchema>
+
+// ─── Monthly plans (0091, Partner 1.0.1 P-12) ────────────────────────────────
+
+const planName = z.string().trim().min(1).max(PLAN_LIMITS.nameMax)
+const planVisits = z.number().int().min(1).max(PLAN_LIMITS.visitsMax)
+const planPrice = z.number().int().min(PLAN_LIMITS.priceMinPaise).max(PLAN_LIMITS.priceMaxPaise)
+
+export const createPlanSchema = z
+  .object({
+    name: planName,
+    serviceId: z.string().uuid().nullable().optional(),
+    visitsPerPeriod: planVisits,
+    pricePaise: planPrice,
+  })
+  .strict()
+
+export const updatePlanSchema = z
+  .object({
+    name: planName.optional(),
+    serviceId: z.string().uuid().nullable().optional(),
+    visitsPerPeriod: planVisits.optional(),
+    pricePaise: planPrice.optional(),
+    /** On sale or not. Archive (DELETE) takes it out of the list. */
+    active: z.boolean().optional(),
+  })
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0, { message: 'Nothing to change' })
+
+export const sellPlanSchema = z
+  .object({
+    /** An own customer's ref ("own:<uuid>"); a Detlio customer is refused. */
+    customerId: z.string().min(3).max(60),
+    paidVia: z.enum(PLAN_PAID_VIA),
+    /** This IST month (the default) or the next, "YYYY-MM". */
+    month: month.optional(),
+  })
+  .strict()
+
+export const redeemPlanSchema = z.object({ subscriptionId: z.string().uuid() }).strict()
+
+export type CreatePlanInput = z.infer<typeof createPlanSchema>
+export type UpdatePlanInput = z.infer<typeof updatePlanSchema>
+export type SellPlanInput = z.infer<typeof sellPlanSchema>

@@ -53,7 +53,7 @@ test.describe('on inspection with no fee @p0', () => {
     await expect(vendor.getByText('Priced after seeing the car; inspection fee optional')).toBeVisible()
 
     const fee = vendor.getByLabel('Inspection fee (optional)')
-    const approx = vendor.getByLabel('Approx price (optional)')
+    const approx = vendor.getByRole('group', { name: 'Approx price (optional)' }).getByLabel('From', { exact: true })
     await expect(fee).toHaveValue('')
     await expect(
       vendor.getByText('Leave the fee empty for a free inspection. The approx price is only a guide; you send the final bill after seeing the car.')
