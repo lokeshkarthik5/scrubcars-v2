@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 16.0.0",
+    "version": ">= 28.3.0",
     "appVersionSource": "remote"
   },
   "build": {
@@ -21,13 +21,20 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.detlio.com/api/v1"
+      },
+      "android": {
+        "uploadDebugSymbols": true,
+        "buildArtifactPaths": [
+          "android/app/build/outputs/**/*.{apk,aab}",
+          "android/app/build/outputs/mapping/**/mapping.txt"
+        ]
       }
     }
   },
   "submit": {
     "production": {
       "android": {
-        "track": "internal"
+        "track": "alpha"
       }
     }
   }
