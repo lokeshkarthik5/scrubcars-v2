@@ -3,9 +3,10 @@ import { useT } from '@repo/core/i18n';
 import { answerByRing } from '@repo/core/moments';
 import type { Booking } from '@repo/core/types';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Edge, RedButton } from '@repo/native-ui/finish';
+import { ScButton } from '@repo/native-ui/button';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
@@ -13,14 +14,17 @@ import { RejectBookingSheet } from '@/components/reject-booking';
 import { serviceOnlyLine } from '@/lib/add-on-lines';
 import { useIsVendorAdmin } from '@/lib/auth';
 import { changeStatusWithUndo, useDeferredStatus } from '@/lib/deferred-status';
+import { tick } from '@/lib/haptics';
 import { jobPriceText } from '@/lib/jobs';
+import { detlioRequestsPath } from '@/lib/nav';
 
 import { AnswerRing } from './moments';
-import { go, Overline, RaisedButton } from './parts';
+import { go, Overline } from './parts';
 
 /**
  * A new Detlio request pinned on top of Home (B1; the web's components/book/request-card.tsx)
- * with the answer-by ring (moment 1), Decline and the red Accept, through the same Undo queue
+ * on a red-tinted card (1.0.1): the answer-by ring (moment 1), a quiet Decline and the red
+ * Accept (with a light tick), through the same Undo queue
  * and decline sheet as Bookings › New. Money is the owner's.
  */
 export function RequestCard({ booking: b, now, more, onChanged }: { booking: Booking; now: number; more: number; onChanged: () => void }) {
@@ -40,51 +44,76 @@ export function RequestCard({ booking: b, now, more, onChanged }: { booking: Boo
         ? t('Answer by {time}', { time: formatClock(b.responseDeadline.respondBy) })
         : t('New request');
   return (
-    <Edge radius={22} innerStyle={styles.card}>
+    <View style={styles.card}>
       <View style={styles.top}>
         <AnswerRing fraction={ring.fraction} label={ring.minutesLeft !== null ? t('{minutes}m', { minutes: ring.minutesLeft }) : t('New')} accessibilityLabel={label} />
-        <Pressable accessibilityRole="link" onPress={() => go(`/bookings/${b.id}`)} style={styles.flex}>
+        <Tap feel="row" accessibilityRole="link" onPress={() => go(`/bookings/${b.id}`)} style={styles.flex}>
           <Overline red>{t('New Detlio request')}</Overline>
-          <T variant="t2" numberOfLines={1} style={styles.when}>
+          <T size={17} lh={22} tracking={-0.01} numberOfLines={1} style={styles.when}>
             {formatWhen(b.scheduledAtIso, now)}
           </T>
-          <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1}>
+          <T size={13} lh={18} color={colors.dim} numberOfLines={1}>
             {what}
           </T>
-        </Pressable>
+        </Tap>
         {isOwner ? (
           price.words ? (
             // A no-fee inspection's words (0073), as the web.
-            <T size={13} weight={600} lh={18} align="right" style={{ flexShrink: 1, maxWidth: '40%' }}>
+            <T size={13} weight={500} lh={18} align="right" style={{ flexShrink: 1, maxWidth: '40%' }}>
               {price.text}
             </T>
           ) : (
-            <T num size={20} weight={600}>
+            <T num size={22} weight={300} lh={26} tracking={-0.02}>
               {price.text}
             </T>
           )
         ) : null}
       </View>
       <View style={styles.buttons}>
-        <RaisedButton label={t('Decline')} onPress={() => setDeclining(true)} disabled={accepting} style={styles.flex} />
-        <RedButton onPress={() => changeStatusWithUndo(b.id, 'confirmed')} disabled={accepting} height={48} radius={18} style={styles.flex}>
+        <ScButton variant="quiet" height={48} onPress={() => setDeclining(true)} disabled={accepting} style={styles.flex}>
+          {t('Decline')}
+        </ScButton>
+        <ScButton
+          variant="main"
+          height={48}
+          pressGlow
+          onPress={() => {
+            tick();
+            changeStatusWithUndo(b.id, 'confirmed');
+          }}
+          disabled={accepting}
+          style={styles.flex}
+        >
           {accepting ? t('Accepting…') : t('Accept')}
-        </RedButton>
+        </ScButton>
       </View>
       {more > 0 ? (
-        <T variant="t4" color={colors.textSecondary} align="center" onPress={() => go('/bookings?tab=new')}>
-          {t('See all {count} new requests', { count: more + 1 })}
-        </T>
+        <Tap feel="row" accessibilityRole="link" onPress={() => go(detlioRequestsPath())} style={styles.more}>
+          <T size={13} lh={18} color={colors.dim} align="center">
+            {t('See all {count} new requests', { count: more + 1 })}
+          </T>
+        </Tap>
       ) : null}
       <RejectBookingSheet booking={b} open={declining} onClose={() => setDeclining(false)} onDone={onChanged} />
-    </Edge>
+    </View>
   );
 }
 
-const useStyles = createStyles(() => ({
+const useStyles = createStyles((c) => ({
   flex: { flex: 1, minWidth: 0 },
-  card: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, gap: 14 },
+  // Red-tinted, as Bookings' answer strip: the one card on Home that is waiting on you.
+  card: {
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: c.redBorder,
+    backgroundColor: c.redWash,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
+    gap: 14,
+  },
   top: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   when: { marginTop: 4 },
   buttons: { flexDirection: 'row', gap: 8 },
+  more: { minHeight: 32, alignItems: 'center', justifyContent: 'center' },
 }));

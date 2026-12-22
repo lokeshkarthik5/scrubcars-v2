@@ -5,7 +5,9 @@ import type { Service, ServiceMedia } from '@repo/core/types';
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
 import { View } from 'react-native';
 
-import { HubBack, HubPill, HubTile, TileRow } from '@/components/hub/parts';
+import { HubPill, HubTile, TileRow } from '@/components/hub/parts';
+import { ScreenHeader } from '@/components/nav/screen-header';
+import { DescriptionPreview } from './description-preview';
 import { ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
 import { IconCheck, IconPhoto, IconPlus, IconTool } from '@repo/native-ui/icons';
@@ -130,15 +132,17 @@ export function ServicesTab({
   if (formOpen) {
     return (
       <View style={styles.column}>
-        <HubBack title={editingId ? t('Edit service') : t('Add a service')} onBack={close} />
+        <ScreenHeader title={editingId ? t('Edit service') : t('Add a service')} onBack={close} />
         <HubCard style={styles.form}>
           <ScInput label={t('Service name')} value={form.name} onChangeText={(name) => change({ name })} />
           <ScTextarea
-            label={t('Description (optional)')}
-            rows={2}
+            label={t('What’s included · one point per line, start with -')}
+            rows={5}
+            placeholder={t('- Foam wash and rinse\n- Interior vacuum\n- Tyre shine')}
             value={form.description}
             onChangeText={(description) => change({ description })}
           />
+          <DescriptionPreview text={form.description} />
           <View style={styles.group}>
             <FieldLabel>{t('Category')}</FieldLabel>
             <ChipRow>
@@ -157,7 +161,13 @@ export function ServicesTab({
             form={form}
             onChange={change}
             flatLabel={t('Price (₹)')}
-            approx={{ value: form.approxPrice, onChange: (approxPrice) => change({ approxPrice }) }}
+            approx={{
+              value: form.approxPrice,
+              onChange: (approxPrice) => change({ approxPrice }),
+              max: form.approxPriceMax,
+              onMaxChange: (approxPriceMax) => change({ approxPriceMax }),
+              name: form.name,
+            }}
           />
 
           <ScInput

@@ -14,7 +14,10 @@
  * The titles are the garage app's checklist words
  * (packages/core/src/garage-readiness.ts GARAGE_READINESS_WORDS), and the
  * screens its routes, so the push and the Home banner say the same thing.
- * The garage app's Home banner picks its item in NUDGE_ORDER too.
+ * The garage app's Home banner picks its item in the same order with the
+ * same reasons: core's GARAGE_NUDGE_ORDER and GARAGE_NUDGE_REASONS
+ * (packages/core/src/garage-readiness.ts), a copy because the server never
+ * imports core at run time. profile-nudge.test.ts pins them equal.
  */
 import type { PushMessage } from './push.js'
 import type { GarageChecklist, GarageChecklistKey } from './vendor-readiness.js'

@@ -37,7 +37,15 @@ export function PricingBlock({
    * A service's approx price box (0073). Given, On inspection draws the optional fee,
    * the approx price and their hint; a package passes none and keeps its fee box.
    */
-  approx?: { value: string; onChange: (value: string) => void };
+  approx?: {
+    value: string;
+    onChange: (value: string) => void;
+    /** Its top as a range (0090, P-09): "Up to". */
+    max: string;
+    onMaxChange: (value: string) => void;
+    /** The service's name, for "Customers will see". */
+    name: string;
+  };
 }) {
   const t = useT();
   const colors = useColors();
@@ -65,10 +73,13 @@ export function PricingBlock({
 
       {form.pricingType === 'on_inspection' && approx ? (
         <InspectionPriceFields
+          name={approx.name}
           fee={form.price}
           approx={approx.value}
+          approxMax={approx.max}
           onFee={(price) => onChange({ price })}
           onApprox={approx.onChange}
+          onApproxMax={approx.onMaxChange}
         />
       ) : form.pricingType === 'flat' || form.pricingType === 'on_inspection' ? (
         <ScInput

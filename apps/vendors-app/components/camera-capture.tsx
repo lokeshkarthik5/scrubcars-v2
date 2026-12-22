@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Modal, StyleSheet, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusBar } from 'expo-status-bar';
@@ -74,13 +75,14 @@ function CameraScreen({
       <StatusBar style="light" />
       <View style={[styles.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.head}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Close camera')} onPress={onClose} style={styles.round}>
+          <Tap feel="icon" accessibilityRole="button" accessibilityLabel={t('Close camera')} onPress={onClose} style={styles.round}>
             <IconX size={22} />
-          </Pressable>
+          </Tap>
           <T accessibilityRole="header" size={17} weight={600} style={styles.title} numberOfLines={1}>
             {title}
           </T>
-          <Pressable
+          <Tap
+            feel="row"
             accessibilityRole="switch"
             accessibilityLabel={t('Flash')}
             accessibilityState={{ checked: flash }}
@@ -88,7 +90,7 @@ function CameraScreen({
             style={[styles.round, flash && styles.flashOn]}
           >
             <IconBolt size={22} color={flash ? colors.canvas : colors.textPrimary} />
-          </Pressable>
+          </Tap>
         </View>
 
         {permission?.granted ? (
@@ -135,7 +137,8 @@ function CameraScreen({
               {counter}
             </T>
           </View>
-          <Pressable
+          <Tap
+            feel="icon"
             accessibilityRole="button"
             accessibilityLabel={t('Take photo')}
             disabled={!permission?.granted || taking}
@@ -143,7 +146,7 @@ function CameraScreen({
             style={[styles.shutter, taking && styles.shutterBusy]}
           >
             <View style={styles.shutterInner} />
-          </Pressable>
+          </Tap>
         </View>
       </View>
     </Modal>

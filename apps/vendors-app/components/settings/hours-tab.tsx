@@ -1,6 +1,7 @@
 import type { ApiVendorProfile, ApiWorkingHours } from '@repo/core/api/types';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { ScButton } from '@repo/native-ui/button';
 import { Chip } from '@repo/native-ui/chip';
@@ -117,7 +118,8 @@ export function HoursTab({
                   />
                 </View>
                 {/* Says what the day is, and is pressed when it is closed. */}
-                <Pressable
+                <Tap
+                  feel="card"
                   accessibilityRole="button"
                   accessibilityLabel={t('{day} closed all day', { day: DAYS[day.dayOfWeek]! })}
                   accessibilityState={{ selected: day.isClosed }}
@@ -134,7 +136,7 @@ export function HoursTab({
                   >
                     {day.isClosed ? t('Closed') : t('Open')}
                   </T>
-                </Pressable>
+                </Tap>
               </ScCard>
             ))}
             <ScButton variant="main" size="lg" disabled={saving === 'working-hours'} onPress={() => void saveWorkingHours()}>
@@ -243,11 +245,11 @@ export function HoursTab({
                       <T accessibilityRole="alert" size={12} color={colors.warning}>
                         {t("Customers can't find you for doorstep jobs until your garage is pinned.")}
                       </T>
-                      <Pressable accessibilityRole="link" onPress={onOpenLocation} style={styles.pinLink}>
+                      <Tap feel="card" accessibilityRole="link" onPress={onOpenLocation} style={styles.pinLink}>
                         <T size={12} weight={500} style={styles.underline}>
                           {t('Pin it under Location')}
                         </T>
-                      </Pressable>
+                      </Tap>
                     </View>
                   ) : null}
                 </View>

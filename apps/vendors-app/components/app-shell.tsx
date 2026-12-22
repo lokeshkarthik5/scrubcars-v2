@@ -1,5 +1,5 @@
 import { Fragment, type ComponentRef, type ComponentType, type ReactNode, type RefObject } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
@@ -7,6 +7,8 @@ import { createStyles } from '@repo/native-ui/theme';
 
 import { useNavClearance } from './bottom-nav';
 import { CompanySwitcher } from './company-switcher';
+import { TopGlow } from '@repo/native-ui/finish';
+import { KeyboardLift, useKeyboardScroll } from '@repo/native-ui/keyboard-lift';
 import { BrandMark } from '@repo/native-ui/primitives';
 import { SupportSessionBanner, useSupportSession } from './support-session-banner';
 
@@ -75,15 +77,18 @@ export function AppShell({
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const navClearance = useNavClearance();
+  const scroll = useKeyboardScroll(scrollRef);
   return (
     // The inset is outside the scroll, so content never runs under the status bar.
-    <KeyboardAvoidingView
-      behavior={footer && Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.page, { paddingTop: insets.top }]}
-    >
+    // Android draws edge to edge, so its window no longer shrinks for the keyboard: every page
+    // gives up the keyboard's height there (KeyboardLift), and useKeyboardScroll brings the
+    // focused box into view. On iOS only a docked footer (Save) needs it (B13); the scroll handles the rest.
+    <KeyboardLift ios={footer ? 'padding' : undefined} style={[styles.page, { paddingTop: insets.top }]}>
+      {/* The customer app's faint red light at the top, behind everything (dark theme). */}
+      <TopGlow />
       <ScrollView
-        ref={scrollRef}
-        style={styles.page}
+        ref={scroll}
+        style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         // Without a docked footer nothing lifts the page above the keyboard: iOS adds the
         // keyboard's height to the scroll's bottom inset and scrolls the focused box into
@@ -110,12 +115,13 @@ export function AppShell({
       {footer ? (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>{footer}</View>
       ) : null}
-    </KeyboardAvoidingView>
+    </KeyboardLift>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.canvas },
+  scroll: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 16 },
   footer: {
     borderTopWidth: 1,

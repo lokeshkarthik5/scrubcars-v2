@@ -17,7 +17,7 @@ import {
 } from '@repo/core/enquiries';
 import { istDateKey } from '@repo/core/garage-book';
 import { useT } from '@repo/core/i18n';
-import { type Href, router } from 'expo-router';
+import { type Href, router, useIsFocused } from 'expo-router';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -32,7 +32,7 @@ import {
   IconUsers,
   type IconProps,
 } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { ScSheet } from '@repo/native-ui/sheet';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -57,20 +57,16 @@ import { IconFileSpreadsheet, IconWalk } from './icons';
  */
 export function EnquiryScreen({ children, gap = 16, footer, hasNav = true }: { children: ReactNode; gap?: number; footer?: ReactNode; hasNav?: boolean }) {
   const { on, known } = useEnquiriesOn();
+  const focused = useIsFocused();
   useEffect(() => {
-    if (known && !on) router.replace('/home' as Href);
-  }, [known, on]);
+    if (known && !on && focused) router.replace('/home' as Href);
+  }, [known, on, focused]);
   if (!on) return null;
   return (
     <AppShell gap={gap} footer={footer} hasNav={hasNav}>
       {children}
     </AppShell>
   );
-}
-
-/** Back from an enquiries screen: where it came from, else the given place (a push opens one with nothing behind it). */
-export function backTo(path: string) {
-  return () => (router.canGoBack() ? router.back() : router.replace(path as Href));
 }
 
 export const SOURCE_ICONS: Record<SourceGroup, (props: IconProps) => ReactElement> = {
@@ -112,7 +108,7 @@ export function Pill({ children }: { children: string }) {
   const styles = useStyles();
   return (
     <View style={styles.pill}>
-      <T size={11.5} color="#D4D4DA" numberOfLines={1}>
+      <T size={11.5} ink="label" numberOfLines={1}>
         {children}
       </T>
     </View>
@@ -161,7 +157,7 @@ export function EnquiryCard({ enquiry, now }: { enquiry: Enquiry; now: Date }) {
   const note = statusNote(enquiry, now, t, when);
   const pills = [enquiry.car, enquiry.service, enquiry.wanted].filter((value): value is string => Boolean(value));
   return (
-    <PressScale
+    <Tap feel="card"
       accessibilityRole="link"
       accessibilityLabel={who}
       testID="enquiry-card"
@@ -197,7 +193,7 @@ export function EnquiryCard({ enquiry, now }: { enquiry: Enquiry; now: Date }) {
           </T>
         ) : null}
       </Edge>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -210,7 +206,7 @@ export function personName(person: EnquiryPerson, t: ReturnType<typeof useT>): s
 export function SheetChoice({ title, sub, on, onPress }: { title: string; sub?: string; on?: boolean; onPress: () => void }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityState={on === undefined ? undefined : { selected: on }} accessibilityLabel={title} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={on === undefined ? undefined : { selected: on }} accessibilityLabel={title} onPress={onPress}>
       <Raised radius={18} innerStyle={styles.choice}>
         <View style={styles.flex}>
           <T variant="t3" weight={600} numberOfLines={1}>
@@ -224,7 +220,7 @@ export function SheetChoice({ title, sub, on, onPress }: { title: string; sub?: 
         </View>
         {on !== undefined ? <RedLight state={on ? 'on' : 'dim'} width={18} /> : null}
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -289,14 +285,14 @@ export function usePersonName(ref: string | null): string {
 export function PickerButton({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel: string }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityValue={{ text: label }} onPress={onPress} hitSlop={5} style={styles.pickerCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityValue={{ text: label }} onPress={onPress} hitSlop={5} style={styles.pickerCell}>
       <Raised radius={12} style={styles.picker} innerStyle={styles.pickerInner}>
         <T size={13} weight={600} numberOfLines={1} style={styles.shrink}>
           {label}
         </T>
         <IconChevronDown size={14} stroke={1.8} />
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 

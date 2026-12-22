@@ -1,25 +1,33 @@
 import { repairQuotesOn, useGarageRepairQuoteCount, useRepairQuotesConfig } from '@repo/core/api/hooks/use-repair-quotes';
+import { go } from '@/lib/nav';
 import { getVendorReviews } from '@repo/core/api/reviews';
 import type { ApiVendorProfile } from '@repo/core/api/types';
 import { agreementBannerLine } from '@repo/core/agreements';
+import { garageSetupList } from '@repo/core/garage-readiness';
 import { REQUEST_RULES } from '@repo/core/booking-requests';
 import { GARAGE_NON_SOLICITATION_LINE } from '@repo/core/bypass-reports';
 import { formatINR } from '@repo/core/format';
 import { useNow } from '@repo/core/hooks/use-now';
 import { isNewGarage, NEW_GARAGE_LABEL } from '@repo/core/ratings';
 import type { Review } from '@repo/core/types';
-import { formatRating, greetingFor, reviewCountLabel } from '@repo/core/vendor-stats';
-import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { formatRating, reviewCountLabel } from '@repo/core/vendor-stats';
+import { formatClock } from '@repo/core/format';
+import { useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
 
 import { AppShell, garageScreen } from '@/components/app-shell';
-import { GarageStatus } from '@/components/garage-status';
+import { HomeHeader } from '@/components/home/home-header';
+import { HeroFigure, MoneyHero } from '@/components/home/money-hero';
+import { HomeBento } from '@/components/home/home-bento';
+import { SetupChecklistCard } from '@/components/home/setup-checklist-card';
+import { TodoBanner, useHomeSetup } from '@/components/home/todo-banner';
+import { Tap } from '@repo/native-ui/motion';
 import { IconInbox, IconMessage, IconShieldCheck, IconStar, IconUser, IconWallet } from '@repo/native-ui/icons';
 import { NewBookingCard } from '@/components/new-booking-card';
 import { CountBadge, HubCard, LoadError, Notice, SkeletonList, Stars } from '@repo/native-ui/primitives';
-import { BigFigure, HubHeading, HubList, HubRow, HubTile, HubTitle, SeeAll, TileRow } from '@/components/hub/parts';
-import { completedToday, TodayCard } from '@/components/hub/today-card';
+import { BigFigure, HubHeading, HubList, HubRow, HubTile, SeeAll, TileRow } from '@/components/hub/parts';
+import { completedToday } from '@/components/hub/today-card';
 import { PushBanner } from '@/components/push-banner';
 import { T } from '@repo/native-ui/text';
 import { TierCard } from '@/components/tier-card';
@@ -33,18 +41,17 @@ import {
   weekEarnings,
 } from '@/lib/garage-api';
 import { sortByUrgency, todayView, waitingSummary } from '@/lib/jobs';
+import { detlioRequestsPath } from '@/lib/nav';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 import { useVendorBookings } from '@/lib/use-vendor-bookings';
 import { useGarageBookOn } from '@/lib/garage-book';
-import { BookHome } from '@/components/book/book-home';
+import { BookHome, useBookHomeDay } from '@/components/book/book-home';
 import { EnquiriesHomeCard } from '@/components/enquiries/home-card';
 import { fill, useT, useTn } from '@repo/core/i18n';
 
 /** How many new-booking cards Home shows before "See all". */
 const CARDS_ON_HOME = 3;
-
-const go = (path: string) => router.push(path as Href);
 
 /** apps/vendors/app/home/page.tsx, in its order. */
 function HomeScreen() {
@@ -52,7 +59,6 @@ function HomeScreen() {
   const colors = useColors();
   const styles = useStyles();
   const vendor = useAuth((s) => s.vendor);
-  const user = useAuth((s) => s.user);
   const { bookings, loaded, failed, retrying, reload } = useVendorBookings();
   const now = useNow(10_000);
   const [reviews, setReviews] = useState<Review[] | null>(null);
@@ -112,11 +118,43 @@ function HomeScreen() {
   const newGarage = isNewGarage(reviewCount);
   const avgRating = reviewCount > 0 ? reviews!.reduce((sum, r) => sum + r.rating, 0) / reviewCount : 0;
   const doneToday = useMemo(() => completedToday(bookings, now), [bookings, now]);
-  // The signed-in person's first name; no name, no greeting (never "Good morning, ").
-  const first = (user?.name ?? '').trim().split(/\s+/)[0] ?? '';
+  const bookDay = useBookHomeDay(now, book);
+  const dayData = bookDay.day.data;
+  const sentIds = new Set(dayData?.jobs.flatMap((job) => (job.source === 'own' ? [job.clientId] : [])) ?? []);
+  const bookJobs = dayData ? [...dayData.jobs, ...bookDay.waiting.filter((job) => !sentIds.has(job.clientId))] : null;
+  const rating = { count: reviewCount, average: avgRating, newGarage, failed: reviewsFailed, loaded: reviews !== null };
+  const name = profile?.businessName ?? vendor?.businessName ?? '';
 
-  return (
-    <AppShell showBrand brandRight={<GarageStatus />} gap={book ? 16 : 12}>
+  // The agreement banner is the one to-do while it shows (or may: still loading), so the
+  // readiness banner never stacks under it (Partner 1.0.1).
+  const agreement = useGarageAgreement(vendor?.id, isVendorAdmin);
+  // Home stays mounted: accepting (or a new version) shows when it is opened again.
+  useRefreshOnFocus(['agreement', 'garage', vendor?.id]);
+  const agreementLine = isVendorAdmin && agreement.data ? agreementBannerLine(agreement.data.standing) : null;
+  const agreementShowing = isVendorAdmin && (agreement.isLoading || agreementLine !== null);
+  const setup = useHomeSetup({ isOwner: isVendorAdmin, vendorId: vendor?.id, agreementShowing, locationNotice: needsLocation });
+  const nextStep = setup.readiness ? garageSetupList(setup.readiness).find((row) => !row.done) : undefined;
+  const setupCard = setup.readiness ? (
+    <SetupChecklistCard
+      done={setup.readiness.doneCount}
+      total={setup.readiness.totalCount}
+      next={nextStep ? t(nextStep.label) : null}
+      onPress={() => go('/setup')}
+    />
+  ) : null;
+
+  // Under the request: one to-do (the agreement, else the most important missing step), then
+  // the garage's own notices, as before.
+  const notices: ReactNode = (
+    <>
+      {agreementLine ? (
+        <Notice title={t('Accept the Detlio garage agreement')} onPress={() => go('/agreement')}>
+          {agreementLine}
+        </Notice>
+      ) : setup.todo ? (
+        <TodoBanner todo={setup.todo} onHide={setup.hide} />
+      ) : null}
+
       {needsLocation ? (
         <Notice title={t('Set your garage location')} onPress={() => go('/settings?section=location')}>
           {t(
@@ -128,8 +166,6 @@ function HomeScreen() {
           {t("Detlio is checking your garage. You'll be told once customers can find you.")}
         </Notice>
       ) : null}
-
-      {isVendorAdmin ? <AgreementBanner vendorId={vendor?.id} /> : null}
 
       {paused ? (
         isVendorAdmin ? (
@@ -144,68 +180,103 @@ function HomeScreen() {
       ) : null}
 
       <PushBanner />
+    </>
+  );
+
+  // Book off: the bookings waiting for an answer, first on Home while there are any.
+  const waitingFirst = !book && pending.length > 0;
+  const waitingSection = (
+    <View style={styles.section}>
+      <HubHeading
+        title={t('Waiting for your answer')}
+        count={waiting.count}
+        right={<SeeAll label={t('See all')} onPress={() => go(detlioRequestsPath(null, false))} />}
+      />
+
+      {!loaded && bookings.length === 0 ? (
+        <SkeletonList count={2} height={256} />
+      ) : jobsUnknown ? (
+        <LoadError what={t('your bookings')} onRetry={reload} retrying={retrying} />
+      ) : pending.length === 0 ? (
+        <HubCard style={styles.noBookings}>
+          <IconInbox size={22} color={colors.textSecondary} />
+          <T size={15} color={colors.textSecondary} style={styles.flex}>
+            {t('No new bookings. They show here the moment a customer pays.')}
+          </T>
+        </HubCard>
+      ) : (
+        <>
+          {pending.slice(0, CARDS_ON_HOME).map((b) => (
+            <NewBookingCard key={b.id} booking={b} now={now} onChanged={reload} />
+          ))}
+          {pending.length > CARDS_ON_HOME ? (
+            <Tap
+              feel="button"
+              accessibilityRole="link"
+              onPress={() => go(detlioRequestsPath(null, false))}
+              style={styles.seeAllRow}
+            >
+              <T size={15} weight={500}>
+                {fill(t('See all {count} new bookings'), {
+                  count: (
+                    <T num size={15} weight={500}>
+                      {pending.length}
+                    </T>
+                  ),
+                })}
+              </T>
+            </Tap>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
+
+  return (
+    <AppShell gap={book ? 16 : 12}>
+      <HomeHeader name={name} logoUrl={profile?.logoUrl ?? null} paused={paused} now={now} />
 
       {book ? (
         <>
-          <EnquiriesHomeCard />
-          <BookHome pending={pending} now={now} onChanged={reload} />
+          <BookHome
+            pending={pending}
+            now={now}
+            onChanged={reload}
+            home={bookDay}
+            notices={notices}
+            middle={
+              <>
+                <HomeBento jobs={bookJobs} now={now} isOwner={isVendorAdmin} rating={rating} />
+                {/* Finish your garage (P-08, P-10): the owner's, until every counted step is done. */}
+                {setupCard}
+                <EnquiriesHomeCard />
+              </>
+            }
+          />
           <HomeList isVendorAdmin={isVendorAdmin} />
         </>
       ) : (
         <>
-          {first ? <HubTitle>{`${greetingFor(new Date(now))}, ${first}`}</HubTitle> : null}
-
-          <TodayCard
-            today={today}
-            done={doneToday}
-            unknown={jobsUnknown}
-            loading={!loaded && bookings.length === 0}
-            onOpen={() => go('/bookings?tab=today')}
+          {waitingFirst ? waitingSection : null}
+          {notices}
+          <MoneyHero
+            label={t("Today's jobs")}
+            figure={<HeroFigure>{jobsUnknown || (!loaded && bookings.length === 0) ? '–' : String(today.working.length + today.next.length)}</HeroFigure>}
+            line={
+              today.working.length > 0
+                ? t('{count} under way', { count: today.working.length })
+                : today.next[0]
+                  ? t('{done} done · next {time}', { done: doneToday, time: formatClock(today.next[0].scheduledAtIso) })
+                  : null
+            }
+            cta={t("See today's bookings")}
+            onCta={() => go('/bookings?tab=today')}
+            accessibilityLabel={
+              jobsUnknown ? t("Today's jobs: unknown. Open Today") : t("Today's jobs: {count}. Open Today", { count: today.working.length + today.next.length })
+            }
           />
 
-          <View style={styles.section}>
-            <HubHeading
-              title={t('Waiting for your answer')}
-              count={waiting.count}
-              right={<SeeAll label={t('See all')} onPress={() => go('/bookings?tab=new')} />}
-            />
-
-            {!loaded && bookings.length === 0 ? (
-              <SkeletonList count={2} height={256} />
-            ) : jobsUnknown ? (
-              <LoadError what={t('your bookings')} onRetry={reload} retrying={retrying} />
-            ) : pending.length === 0 ? (
-              <HubCard style={styles.noBookings}>
-                <IconInbox size={22} color={colors.textSecondary} />
-                <T size={15} color={colors.textSecondary} style={styles.flex}>
-                  {t('No new bookings. They show here the moment a customer pays.')}
-                </T>
-              </HubCard>
-            ) : (
-              <>
-                {pending.slice(0, CARDS_ON_HOME).map((b) => (
-                  <NewBookingCard key={b.id} booking={b} now={now} onChanged={reload} />
-                ))}
-                {pending.length > CARDS_ON_HOME ? (
-                  <Pressable
-                    accessibilityRole="link"
-                    onPress={() => go('/bookings?tab=new')}
-                    style={styles.seeAllRow}
-                  >
-                    <T size={15} weight={500}>
-                      {fill(t('See all {count} new bookings'), {
-                        count: (
-                          <T num size={15} weight={500}>
-                            {pending.length}
-                          </T>
-                        ),
-                      })}
-                    </T>
-                  </Pressable>
-                ) : null}
-              </>
-            )}
-          </View>
+          {waitingFirst ? null : waitingSection}
 
           <TileRow>
             {isVendorAdmin ? (
@@ -258,6 +329,8 @@ function HomeScreen() {
             />
           </TileRow>
 
+          {setupCard}
+
           <HomeList isVendorAdmin={isVendorAdmin} />
         </>
       )}
@@ -268,21 +341,6 @@ function HomeScreen() {
         {t(GARAGE_NON_SOLICITATION_LINE)}
       </T>
     </AppShell>
-  );
-}
-
-function AgreementBanner({ vendorId }: { vendorId: string | undefined }) {
-  const t = useT();
-  const { data } = useGarageAgreement(vendorId);
-  // Home stays mounted: accepting (or a new version) shows when it is opened again.
-  useRefreshOnFocus(['agreement', 'garage', vendorId]);
-  if (!data) return null;
-  const line = agreementBannerLine(data.standing);
-  if (!line) return null;
-  return (
-    <Notice title={t('Accept the Detlio garage agreement')} onPress={() => go('/agreement')}>
-      {line}
-    </Notice>
   );
 }
 

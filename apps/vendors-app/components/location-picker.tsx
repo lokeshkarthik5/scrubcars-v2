@@ -15,12 +15,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   ScrollView,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 import MapView, { type MapPressEvent, Marker } from 'react-native-maps';
 import Svg, { Path } from 'react-native-svg';
 
@@ -35,6 +35,7 @@ import {
   LOOKUP_FAILED,
   makeSessionToken,
   MAP_UNAVAILABLE_NOTE,
+  androidMapsInBuild,
   mapAvailable,
   OPEN_ZOOM,
   type PickedLocation,
@@ -155,7 +156,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
   onChangeRef.current = onChange;
 
   const mapRef = useRef<MapView>(null);
-  const mapShown = mapAvailable(Platform.OS, Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+  const mapShown = mapAvailable(Platform.OS, androidMapsInBuild(Constants.expoConfig?.extra));
   const { width: windowWidth } = useWindowDimensions();
   const mapWidth = useRef(Math.max(windowWidth - 64, 200));
   const zoom = useRef<number | null>(null);
@@ -413,7 +414,8 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
               accessibilityLabel={t('Place suggestions')}
             >
               {results.map((place, index) => (
-                <Pressable
+                <Tap
+                  feel="card"
                   key={place.providerPlaceId ?? `${place.label}-${index}`}
                   accessibilityRole="button"
                   accessibilityLabel={place.label}
@@ -433,7 +435,7 @@ export function LocationPicker({ value, onChange, showSearch = true, expectedCit
                       </T>
                     ) : null}
                   </View>
-                </Pressable>
+                </Tap>
               ))}
             </ScrollView>
           ) : null}

@@ -1,4 +1,6 @@
-import { type Href, router } from 'expo-router';
+import { garageBookOnNow } from './garage-book';
+import { jobsPathFor } from './jobs-link';
+import { go } from './nav';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
@@ -36,7 +38,8 @@ export function useNotificationTaps(ready: boolean) {
     const open = (response: Notifications.NotificationResponse) => {
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
       const path = pathFromPushUrl(response.notification.request.content.data?.url);
-      router.push(path as Href);
+      // Bookings' addresses open the one Jobs screen when Garage Book is on (P-02).
+      go(jobsPathFor(path, garageBookOnNow()));
       void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
     void Notifications.getLastNotificationResponseAsync()

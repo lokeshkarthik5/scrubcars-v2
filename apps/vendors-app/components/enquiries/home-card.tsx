@@ -5,7 +5,7 @@ import { View } from 'react-native';
 
 import { Edge } from '@repo/native-ui/finish';
 import { IconChevronRight, IconInbox } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
@@ -44,7 +44,7 @@ export function EnquiriesHomeCard() {
 
   if (data.counts.all === 0) {
     return (
-      <PressScale accessibilityRole="link" accessibilityLabel={t('Enquiries')} onPress={() => go('/book/enquiries')}>
+      <Tap feel="card" accessibilityRole="link" accessibilityLabel={t('Enquiries')} onPress={() => go('/book/enquiries')}>
         <Edge radius={22} innerStyle={styles.row}>
           <IconWell>
             <IconInbox size={19} />
@@ -59,12 +59,12 @@ export function EnquiriesHomeCard() {
           </View>
           <IconChevronRight size={20} color={colors.textMuted} />
         </Edge>
-      </PressScale>
+      </Tap>
     );
   }
 
   return (
-    <PressScale accessibilityRole="link" accessibilityLabel={`${t('Enquiries')}, ${line(data.counts)}`} testID="enquiries-home-card" onPress={() => go('/book/enquiries')}>
+    <Tap feel="card" accessibilityRole="link" accessibilityLabel={`${t('Enquiries')}, ${line(data.counts)}`} testID="enquiries-home-card" onPress={() => go('/book/enquiries')}>
       <Edge radius={22} innerStyle={styles.card}>
         <View style={styles.head}>
           <IconWell>
@@ -97,7 +97,7 @@ export function EnquiriesHomeCard() {
           </View>
         ) : null}
       </Edge>
-    </PressScale>
+    </Tap>
   );
 }
 

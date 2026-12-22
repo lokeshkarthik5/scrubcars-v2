@@ -1,8 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useRef } from 'react';
-import { Animated, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { useReduceMotion } from './motion';
+import { EASE_SETTLE, TAP_OUT_MS, useReduceMotion } from './motion';
 
 import { T } from './text';
 import { createStyles, useColors, useFinish } from './theme';
@@ -29,6 +29,12 @@ interface ScButtonProps {
   glass?: boolean;
   backgroundColor?: string;
   labelColor?: string;
+  /**
+   * The garage app's red press (1.0.1): the red glow sits on its own layer and tightens
+   * under the pill while it is held, and the dip settles back with no bounce. Off, the
+   * button is exactly as before (the customer app passes nothing).
+   */
+  pressGlow?: boolean;
 }
 
 const HEIGHT: Record<ButtonSize, number> = { md: 52, lg: 56 };
@@ -62,6 +68,7 @@ const useStyles = createStyles((c) => ({
   reason: { alignItems: 'center' },
   reasonFull: { alignSelf: 'stretch', alignItems: 'center' },
   reasonText: { marginTop: 6 },
+  glow: { position: 'absolute', top: 2, bottom: 0, left: 10, right: 10, borderRadius: 999, backgroundColor: c.redFill },
 }));
 
 /**
@@ -84,6 +91,7 @@ export function ScButton({
   glass,
   backgroundColor,
   labelColor,
+  pressGlow = false,
 }: ScButtonProps) {
   const colors = useColors();
   const styles = useStyles();
@@ -92,7 +100,14 @@ export function ScButton({
   // A soft press: the pill dips and dims with a quick spring while held, and springs back.
   const press = useRef(new Animated.Value(0)).current;
   const pressTo = (value: number) =>
-    Animated.spring(press, { toValue: value, useNativeDriver: true, speed: 50, bounciness: value === 0 ? 6 : 0 }).start();
+    pressGlow
+      ? Animated.timing(press, {
+          toValue: value,
+          duration: value ? 90 : TAP_OUT_MS,
+          easing: value ? Easing.out(Easing.quad) : EASE_SETTLE,
+          useNativeDriver: true,
+        }).start()
+      : Animated.spring(press, { toValue: value, useNativeDriver: true, speed: 50, bounciness: value === 0 ? 6 : 0 }).start();
   const red = variant === 'main' || variant === 'hero';
   const greyed = disabled && (Boolean(disabledReason) || red || variant === 'cta');
   const gradient = red && !disabled;
@@ -141,14 +156,28 @@ export function ScButton({
         if (!disabled) pressTo(1);
       }}
       onPressOut={() => pressTo(0)}
-      style={[fullWidth && styles.full, gradient && (finish ? styles.finishShadow : styles.mainShadow), style]}
+      style={[fullWidth && styles.full, gradient && !pressGlow && (finish ? styles.finishShadow : styles.mainShadow), style]}
     >
+      {gradient && pressGlow ? (
+        // The glow on its own layer, so it can tighten on the native driver while held.
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.glow,
+            finish ? styles.finishShadow : styles.mainShadow,
+            {
+              opacity: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.5] }),
+              transform: [{ scaleX: press.interpolate({ inputRange: [0, 1], outputRange: [1, reduce ? 1 : 0.9] }) }, { scaleY: press.interpolate({ inputRange: [0, 1], outputRange: [1, reduce ? 1 : 0.86] }) }],
+            },
+          ]}
+        />
+      ) : null}
       <Animated.View
         style={[
           box,
           gradient && styles.clip,
           {
-            opacity: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.82] }),
+            opacity: press.interpolate({ inputRange: [0, 1], outputRange: [1, pressGlow ? 0.94 : 0.82] }),
             transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, reduce ? 1 : FINISH_PRESSED_SCALE] }) }],
           },
         ]}

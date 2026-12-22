@@ -2,7 +2,8 @@ import { serviceLinesOf } from '@repo/core/add-ons';
 import { finalBillFigures, finalBillStatusLabel, formatRupees } from '@repo/core/job-records';
 import type { Booking, FinalBill } from '@repo/core/types';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { useIsVendorAdmin } from '@/lib/auth';
 import { raiseFinalBill } from '@/lib/job-records-api';
@@ -227,21 +228,23 @@ export function FinalBillPanel({ booking, onChanged }: { booking: Booking; onCha
                 />
               </View>
               {lines.length > 1 ? (
-                <Pressable
+                <Tap
+                  feel="card"
                   accessibilityRole="button"
                   accessibilityLabel={t('Remove line {n}', { n: i + 1 })}
                   onPress={() => setLines((current) => current.filter((_, j) => j !== i))}
                   style={styles.trash}
                 >
                   <IconTrash size={16} color={colors.textMuted} />
-                </Pressable>
+                </Tap>
               ) : null}
             </View>
           ))}
         </View>
 
         {lines.length < MAX_LINES ? (
-          <Pressable
+          <Tap
+            feel="card"
             accessibilityRole="button"
             onPress={() => setLines((current) => [...current, { description: '', amount: '' }])}
             style={styles.addLine}
@@ -250,7 +253,7 @@ export function FinalBillPanel({ booking, onChanged }: { booking: Booking; onCha
             <T size={15} weight={500}>
               {t('Add line')}
             </T>
-          </Pressable>
+          </Tap>
         ) : null}
 
         <View style={styles.mt2}>

@@ -49,6 +49,15 @@ describe('the one item a weekly nudge asks for', () => {
       expect(PROFILE_NUDGE_WORDS[key].url).toBe(core.GARAGE_READINESS_WORDS[key]!.route!)
     }
   })
+
+  test('the order and reasons are the garage app’s Home banner’s (core GARAGE_NUDGE_ORDER, GARAGE_NUDGE_REASONS)', async () => {
+    const core = (await import(coreUrl)) as {
+      GARAGE_NUDGE_ORDER: readonly string[]
+      GARAGE_NUDGE_REASONS: Record<string, string>
+    }
+    expect<string[]>([...NUDGE_ORDER]).toEqual([...core.GARAGE_NUDGE_ORDER])
+    for (const key of NUDGE_ORDER) expect(PROFILE_NUDGE_WORDS[key].body).toBe(core.GARAGE_NUDGE_REASONS[key]!)
+  })
 })
 
 describe('when a nudge may go', () => {

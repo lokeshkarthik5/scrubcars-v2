@@ -31,7 +31,7 @@ import {
   undoCorner,
 } from '@/lib/coverage-area';
 import { errorText } from '@/lib/error-text';
-import { mapAvailable, regionFor } from '@/lib/location-picker-logic';
+import { androidMapsInBuild, mapAvailable, regionFor } from '@/lib/location-picker-logic';
 import { useT } from '@repo/core/i18n';
 
 /** The web's h-64. */
@@ -100,7 +100,7 @@ export function CoverageArea({
   const colors = useColors();
   const { scheme } = useTheme();
   const styles = useStyles();
-  const mapShown = mapAvailable(Platform.OS, Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+  const mapShown = mapAvailable(Platform.OS, androidMapsInBuild(Constants.expoConfig?.extra));
   /** Corners as tapped, without the closing repeat: that is added on save. */
   const [corners, setCorners] = useState<Corners>([]);
   const [saving, setSaving] = useState(false);

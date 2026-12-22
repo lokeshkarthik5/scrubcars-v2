@@ -1,14 +1,14 @@
+import { LabelIcon } from '@/components/label-icon';
 import type { BookJob } from '@repo/core/api/garage-book';
 import { carName, detlioJobStatus, initials, jobTime, ownJobStatus, type StatusTone } from '@repo/core/garage-book';
 import { t as translateNow, useT } from '@repo/core/i18n';
 import { formatIndianPlate, washGaugeAngle, washGaugeShare } from '@repo/core/moments';
-import { type Href, router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
+import { type StyleProp, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
 
 import { Edge, Pearl, Raised, Recessed, RedLight } from '@repo/native-ui/finish';
-import { IconChevronLeft, IconMinus, IconPlus, IconX } from '@repo/native-ui/icons';
-import { PressScale } from '@repo/native-ui/motion';
+import { IconMinus, IconPlus } from '@repo/native-ui/icons';
+import { Tap } from '@repo/native-ui/motion';
 import { PlateDrawing } from '@repo/native-ui/number-plate';
 import { T } from '@repo/native-ui/text';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -22,7 +22,8 @@ import { compactCount } from '@/lib/enquiry-channels-view';
  * finish of PR #120). Read the web file first when changing one.
  */
 
-export const go = (path: string) => router.push(path as Href);
+/** Opens a page, its tab's first page under it (P-01): lib/nav's. */
+export { go } from '@/lib/nav';
 
 /** The tone colours of a job's status line, as the web's. */
 export const TONE: Record<StatusTone, string> = {
@@ -38,54 +39,6 @@ export function Overline({ children, red }: { children: ReactNode; red?: boolean
     <T variant="over" color={red ? '#FF8A95' : colors.textMuted}>
       {children}
     </T>
-  );
-}
-
-/** A page title with a raised Back (or Close) button and a quiet line under it. */
-export function BackHeader({
-  title,
-  sub,
-  right,
-  close = false,
-  onBack,
-}: {
-  title: string;
-  /** A quiet line, or (an enquiry's "Call · New") a row of its own. */
-  sub?: ReactNode;
-  right?: ReactNode;
-  close?: boolean;
-  onBack?: () => void;
-}) {
-  const t = useT();
-  const colors = useColors();
-  const styles = useStyles();
-  return (
-    <View style={styles.header}>
-      <PressScale
-        accessibilityRole="button"
-        accessibilityLabel={close ? t('Close') : t('Back')}
-        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : go('/home')))}
-      >
-        <Raised radius={12} style={styles.square}>
-          {close ? <IconX size={18} /> : <IconChevronLeft size={20} />}
-        </Raised>
-      </PressScale>
-      <View style={styles.flex}>
-        <T accessibilityRole="header" variant="title" numberOfLines={1}>
-          {title}
-        </T>
-        {typeof sub === 'string' ? (
-          sub ? (
-            <T variant="t4" weight={400} color={colors.textSecondary} numberOfLines={1}>
-              {sub}
-            </T>
-          ) : null
-        ) : (
-          sub
-        )}
-      </View>
-      {right}
-    </View>
   );
 }
 
@@ -131,7 +84,8 @@ export function Seg<V extends string>({
           </View>
         );
         return (
-          <Pressable
+          <Tap
+            feel="card"
             key={option.value}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
@@ -146,7 +100,7 @@ export function Seg<V extends string>({
             ) : (
               label
             )}
-          </Pressable>
+          </Tap>
         );
       })}
     </Recessed>
@@ -189,7 +143,7 @@ export function JobCard({ job, onPress }: { job: BookJob; onPress: () => void })
   const styles = useStyles();
   const status = jobStatus(job);
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={`${jobTime(job.scheduledAt)}, ${job.name}`} onPress={onPress}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={`${jobTime(job.scheduledAt)}, ${job.name}`} onPress={onPress}>
       <Edge radius={18} innerStyle={styles.job}>
         <T num size={17} weight={600} lh={22} style={styles.jobTime}>
           {jobTime(job.scheduledAt)}
@@ -216,7 +170,7 @@ export function JobCard({ job, onPress }: { job: BookJob; onPress: () => void })
           ) : null}
         </View>
       </Edge>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -247,7 +201,7 @@ export function PickTile({ title, sub, on, onPress }: { title: string; sub: stri
   const colors = useColors();
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.pickCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.pickCell}>
       <Raised radius={18} innerStyle={styles.pick}>
         <T size={14} weight={600} numberOfLines={1}>
           {title}
@@ -258,7 +212,7 @@ export function PickTile({ title, sub, on, onPress }: { title: string; sub: stri
         </T>
         <RedLight state={on ? 'on' : 'dim'} style={styles.pickLight} />
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -266,14 +220,14 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   const styles = useStyles();
   return (
     // A 44-point touch around the 28-point track.
-    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => onChange(!checked)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
+    <Tap feel="row" accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => onChange(!checked)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
       <Recessed radius={14} style={styles.switch}>
         {checked ? <RedLight width={12} style={styles.switchLight} /> : null}
         <View style={[styles.knob, checked && styles.knobOn]}>
           <Pearl size={24} />
         </View>
       </Recessed>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -281,7 +235,7 @@ export function Disc({ name, size = 40 }: { name: string; size?: number }) {
   const styles = useStyles();
   return (
     <View style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }]}>
-      <T size={13} weight={600} color="#D4D4DA">
+      <T size={13} weight={600} ink="label">
         {initials(name)}
       </T>
     </View>
@@ -336,7 +290,7 @@ export function RaisedButton({
   const styles = useStyles();
   return (
     // A short button (36, 40) still takes a 44-point touch.
-    <PressScale accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={height < 44 ? Math.ceil((44 - height) / 2) : undefined} style={style}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={height < 44 ? Math.ceil((44 - height) / 2) : undefined} style={style}>
       <Raised radius={radius} style={{ height }} innerStyle={styles.raisedButton}>
         {icon}
         {/* One line in its fixed height: a long Tamil label is set smaller, never cut or spilled. */}
@@ -344,7 +298,7 @@ export function RaisedButton({
           {label}
         </T>
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -381,14 +335,14 @@ export const OK = '#4ADE80';
 export function AddButton({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel?: string }) {
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={2}>
+    <Tap feel="card" accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={2}>
       <Raised radius={12} style={styles.addButton} innerStyle={styles.addInner}>
         <IconPlus size={16} />
         <T size={13} weight={600} numberOfLines={1}>
           {label}
         </T>
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -402,7 +356,7 @@ export function Chip({ label, figure, on, onPress }: { label: string; figure?: s
         {label}
       </T>
       {figure ? (
-        <T num size={13} weight={600} color="#D4D4DA">
+        <T num size={13} weight={600} ink="label">
           {figure}
         </T>
       ) : null}
@@ -410,9 +364,9 @@ export function Chip({ label, figure, on, onPress }: { label: string; figure?: s
   );
   if (!onPress) return body;
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: Boolean(on) }} accessibilityLabel={label} onPress={onPress} style={styles.chipTarget}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: Boolean(on) }} accessibilityLabel={label} onPress={onPress} style={styles.chipTarget}>
       {body}
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -421,14 +375,14 @@ export function LitChoice({ label, on, onPress }: { label: string; on: boolean; 
   const colors = useColors();
   const styles = useStyles();
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.litCell}>
+    <Tap feel="card" accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={styles.litCell}>
       <Raised radius={14} innerStyle={styles.lit}>
         <T size={13} weight={on ? 600 : 500} color={on ? colors.textPrimary : colors.textSecondary} numberOfLines={1}>
           {label}
         </T>
         <RedLight state={on ? 'on' : 'dim'} width={18} />
       </Raised>
-    </PressScale>
+    </Tap>
   );
 }
 
@@ -451,15 +405,15 @@ export function Stepper({
   const styles = useStyles();
   return (
     <Recessed radius={12} innerStyle={styles.stepper}>
-      <Pressable accessibilityRole="button" accessibilityLabel={lessLabel} disabled={disabled} onPress={onLess} hitSlop={6} style={styles.stepButton}>
-        <IconMinus size={16} color="#D4D4DA" />
-      </Pressable>
+      <Tap feel="card" accessibilityRole="button" accessibilityLabel={lessLabel} disabled={disabled} onPress={onLess} hitSlop={6} style={styles.stepButton}>
+        <LabelIcon icon={IconMinus} size={16} />
+      </Tap>
       <T num size={14} weight={600} align="center" style={styles.stepValue}>
         {value}
       </T>
-      <Pressable accessibilityRole="button" accessibilityLabel={moreLabel} disabled={disabled} onPress={onMore} hitSlop={6} style={styles.stepButton}>
-        <IconPlus size={16} color="#D4D4DA" />
-      </Pressable>
+      <Tap feel="card" accessibilityRole="button" accessibilityLabel={moreLabel} disabled={disabled} onPress={onMore} hitSlop={6} style={styles.stepButton}>
+        <LabelIcon icon={IconPlus} size={16} />
+      </Tap>
     </Recessed>
   );
 }
@@ -494,7 +448,7 @@ export function SwitchRow({ title, sub, checked, onChange }: { title: string; su
 /** A form field's name above it. */
 export function FieldLabel({ children }: { children: string }) {
   return (
-    <T variant="t4" weight={600} color="#D4D4DA">
+    <T variant="t4" weight={600} ink="label">
       {children}
     </T>
   );
@@ -528,8 +482,6 @@ export const useStyles = createStyles((c) => ({
   newBadge: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, backgroundColor: '#D4D7DE' },
   flex: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  square: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', padding: 4, gap: 4 },
   // At least 38; a longer Tamil option wraps to two lines inside it.
   segCell: { flex: 1, minHeight: 38, paddingVertical: 4, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
@@ -566,15 +518,16 @@ export const useStyles = createStyles((c) => ({
   knob: { position: 'absolute', top: 2, left: 2 },
   knobOn: { left: 22 },
   disc: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#1B1B1F', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  // Light theme: a light disc, so the dark icons on it show (B10); dark theme as before.
   well: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1B1B1F',
+    backgroundColor: c.scheme === 'dark' ? '#1B1B1F' : '#F0F0F3',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: c.scheme === 'dark' ? 'rgba(255,255,255,0.05)' : '#E2E2E7',
   },
   empty: { paddingHorizontal: 16, paddingVertical: 16 },
   raisedButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },

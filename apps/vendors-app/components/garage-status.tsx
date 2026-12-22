@@ -1,8 +1,8 @@
 import { useNow } from '@repo/core/hooks/use-now';
+import { go } from '@/lib/nav';
 import { openStatus } from '@repo/core/opening-hours';
 import { useQuery } from '@tanstack/react-query';
-import { type Href, router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
 import { getVendorClosures, getVendorWorkingHours, getWorkingHours } from '@/lib/garage-api';
@@ -10,6 +10,7 @@ import { usePushDevice } from '@/lib/push-device';
 import { createStyles, useColors } from '@repo/native-ui/theme';
 
 import { IconBellOff } from '@repo/native-ui/icons';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { useT } from '@repo/core/i18n';
 
@@ -34,8 +35,12 @@ function useShopOpen(): boolean | null {
   return openStatus(hours.data.weekly, new Date(now), hours.data.closures)?.isOpen ?? null;
 }
 
-/** GarageStatus: beside the wordmark, which garage, open or not, and "Alerts: Off". */
-export function GarageStatus() {
+/**
+ * GarageStatus: beside the wordmark, which garage, open or not, and "Alerts: Off". As a
+ * `pill` (Home's header, 1.0.1), only Open, Closed or Paused (new bookings paused), the name
+ * being beside it already.
+ */
+export function GarageStatus({ pill = false, paused = false }: { pill?: boolean; paused?: boolean } = {}) {
   const t = useT();
   const colors = useColors();
   const styles = useStyles();
@@ -46,6 +51,38 @@ export function GarageStatus() {
 
   if (!vendor) return null;
   const alertsOff = device.loaded && device.enabled === true && !device.subscribed;
+
+  const alertsLink = alertsOff ? (
+    <Tap
+      feel="row"
+      accessibilityRole="link"
+      hitSlop={{ top: 12, bottom: 12 }}
+      onPress={() => go('/settings/notifications')}
+      style={styles.alerts}
+    >
+      <IconBellOff size={14} color={colors.warning} />
+      <T size={13} weight={500} color={colors.warning}>
+        {t('Alerts: Off')}
+      </T>
+    </Tap>
+  ) : null;
+
+  if (pill) {
+    const word = paused ? t('Paused') : open === null ? null : open ? t('Open') : t('Closed');
+    return (
+      <View style={styles.column}>
+        {word ? (
+          <View style={styles.pill}>
+            <View style={[styles.dot, { backgroundColor: paused ? colors.warning : open ? colors.success : colors.textMuted }]} />
+            <T size={13} weight={500} lh={18}>
+              {word}
+            </T>
+          </View>
+        ) : null}
+        {alertsLink}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.column}>
@@ -58,24 +95,23 @@ export function GarageStatus() {
           {open !== null ? `${vendorCount > 1 ? '' : ' · '}${open ? t('Open') : t('Closed')}` : ''}
         </T>
       </View>
-      {alertsOff ? (
-        <Pressable
-          accessibilityRole="link"
-          hitSlop={{ top: 12, bottom: 12 }}
-          onPress={() => router.push('/settings/notifications' as Href)}
-          style={styles.alerts}
-        >
-          <IconBellOff size={14} color={colors.warning} />
-          <T size={13} weight={500} color={colors.warning}>
-            {t('Alerts: Off')}
-          </T>
-        </Pressable>
-      ) : null}
+      {alertsLink}
     </View>
   );
 }
 
-const useStyles = createStyles(() => ({
+const useStyles = createStyles((c) => ({
+  pill: {
+    height: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: c.line,
+    backgroundColor: c.disc,
+  },
   column: { alignItems: 'flex-end', gap: 2, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   dot: { width: 8, height: 8, borderRadius: 4 },

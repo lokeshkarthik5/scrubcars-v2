@@ -30,6 +30,8 @@ export interface Tokens {
   textMuted: string;
   /** --color-dim: labels on Home's cards. */
   dim: string;
+  /** A form field's name above it: soft white on dark, near-black on light. */
+  label: string;
   /** The web's #A1A1AA body on a hub card. */
   textSoft: string;
   /** The web's #E4E4E7: a read update's title. */
@@ -149,6 +151,7 @@ export const darkTokens: Tokens = {
   textSecondary: '#B0B0B0',
   textMuted: '#9A9AA3',
   dim: '#8A8A93',
+  label: '#D4D4DA',
   textSoft: '#A1A1AA',
   textRead: '#E4E4E7',
   red: '#EF3240',
@@ -245,6 +248,7 @@ export const lightTokens: Tokens = {
   textSecondary: '#4A4A52',
   textMuted: '#62626A',
   dim: '#62626A',
+  label: '#3A3A42',
   textSoft: '#4A4A52',
   textRead: '#0B0B0D',
   red: '#E4002B',

@@ -145,8 +145,15 @@ export const flyZoom = (currentZoom: number | null, target: number) =>
  * picker leaves the map out and keeps the address search, "Use my current location" and the
  * pasted link or coordinates, which place the pin without it.
  */
-export const mapAvailable = (os: string, androidMapsKey: string | null | undefined): boolean =>
-  os !== 'android' || Boolean(androidMapsKey && androidMapsKey.trim());
+export const mapAvailable = (os: string, androidMapsInBuild: boolean): boolean => os !== 'android' || androidMapsInBuild;
+
+/**
+ * Whether this build carries a Google Maps key, from the app config's `extra` (app.config.js).
+ * Not from android.config.googleMaps: Expo deletes android.config from the config the app can
+ * read, so that was always empty and Android never drew a map.
+ */
+export const androidMapsInBuild = (extra: unknown): boolean =>
+  typeof extra === 'object' && extra !== null && (extra as { androidMaps?: unknown }).androidMaps === true;
 
 export const MAP_UNAVAILABLE_NOTE = msg(
   'The map is not available in this version of the app. Search for the address, use your current location, or paste a link or coordinates.'

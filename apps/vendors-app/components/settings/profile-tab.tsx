@@ -1,5 +1,5 @@
 import type { ApiVendorProfile } from '@repo/core/api/types';
-import { type Href, router } from 'expo-router';
+import { go } from '@/lib/nav';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -13,11 +13,10 @@ import { documentsRowDescription } from '@/lib/documents-view';
 import { useAuth, useIsVendorAdmin } from '@/lib/auth';
 import { useGarageLuxury } from '@/lib/luxury-api';
 import { luxuryRowLine } from '@repo/core/luxury-form';
-import { IconLock } from '@repo/native-ui/icons';
+import { IconFileCertificate, IconFileText, IconLock, IconPhoto, IconSteeringWheel } from '@repo/native-ui/icons';
 import { updateVendorSettings } from '@/lib/vendor-api';
 import { digitsOnly, type ProfileForm, profileFromVendor, profilePayload } from '@/lib/settings-logic';
 
-import { IconFileCertificate, IconFileText, IconPhoto, IconSteeringWheel } from './settings-icons';
 import { useSaving } from './use-saving';
 import { useT } from '@repo/core/i18n';
 
@@ -115,25 +114,25 @@ export function ProfileTab({
       {links ? (
         <>
           <LinkRow
-            icon={<IconPhoto size={18} />}
+            icon={<IconPhoto size={16} stroke={1.6} />}
             title={t('Garage photos')}
             description={t('Add photos customers see on your listing')}
-            onPress={() => router.push('/photos' as Href)}
+            onPress={() => go('/photos')}
           />
           {documentsOn ? (
             <LinkRow
-              icon={<IconFileCertificate size={18} />}
+              icon={<IconFileCertificate size={16} stroke={1.6} />}
               title={t('Documents')}
               // A doorstep-only garage (no pickup either) has no shop, so no shop photo is asked for.
               description={t(documentsRowDescription(vendor))}
-              onPress={() => router.push('/settings/documents' as Href)}
+              onPress={() => go('/settings/documents')}
             />
           ) : null}
           <LinkRow
-            icon={<IconFileText size={18} />}
+            icon={<IconFileText size={16} stroke={1.6} />}
             title={t('Garage agreement')}
             description={t('Read and accept the Detlio garage agreement, for Bronze')}
-            onPress={() => router.push('/agreement' as Href)}
+            onPress={() => go('/agreement')}
           />
           {isAdmin ? <LuxuryRow /> : null}
         </>
@@ -154,10 +153,10 @@ function LuxuryRow() {
   const { line, locked } = luxuryRowLine(data);
   return (
     <LinkRow
-      icon={locked ? <IconLock size={18} /> : <IconSteeringWheel size={18} />}
+      icon={locked ? <IconLock size={16} stroke={1.6} /> : <IconSteeringWheel size={16} stroke={1.6} />}
       title={t('Luxury car specialist')}
       description={t(line)}
-      onPress={() => router.push('/settings/luxury' as Href)}
+      onPress={() => go('/settings/luxury')}
     />
   );
 }

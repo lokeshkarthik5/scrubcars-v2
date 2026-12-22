@@ -4,7 +4,8 @@ import type { ServiceMedia } from '@repo/core/types';
 import * as Device from 'expo-device';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { ScButton } from '@repo/native-ui/button';
 import { IconCheck, IconPhotoPlus, IconX } from '@repo/native-ui/icons';
@@ -215,7 +216,8 @@ export function ServiceMediaEditor({
           </View>
         ) : null}
         {/* A 44px target in the corner; the disc stays small so it covers less of the photo. */}
-        <Pressable
+        <Tap
+          feel="icon"
           accessibilityRole="button"
           accessibilityLabel={t('Remove photo {n} of {service}', { n: i + 1, service: serviceName })}
           disabled={busy !== null}
@@ -225,11 +227,12 @@ export function ServiceMediaEditor({
           <View style={styles.removeDisc}>
             <IconX size={14} stroke={2.5} color={colors.white} />
           </View>
-        </Pressable>
+        </Tap>
       </View>
     )),
     ...Array.from({ length: emptyPhotoSlots(maxPhotos, photos.length) }, (_, i) => (
-      <Pressable
+      <Tap
+        feel="card"
         key={`empty-${i}`}
         accessibilityRole="button"
         accessibilityLabel={t('Add a photo of {service}', { service: serviceName })}
@@ -242,7 +245,7 @@ export function ServiceMediaEditor({
         <T size={12} weight={500} lh={16} color={colors.textSecondary} align="center">
           {busy === 'photo' && i === 0 ? t('Adding…') : t('Add photo')}
         </T>
-      </Pressable>
+      </Tap>
     )),
   ];
 
@@ -275,7 +278,8 @@ export function ServiceMediaEditor({
       </View>
 
       {/* The privacy tick, first: nothing can be added until it is given. */}
-      <Pressable
+      <Tap
+        feel="row"
         accessibilityRole="checkbox"
         accessibilityState={{ checked: consent }}
         onPress={() => setConsent((current) => !current)}
@@ -290,7 +294,7 @@ export function ServiceMediaEditor({
           </T>{' '}
           {t(CONSENT_TEXT)}
         </T>
-      </Pressable>
+      </Tap>
 
       <View style={styles.grid}>
         {rows.map((row, r) => {

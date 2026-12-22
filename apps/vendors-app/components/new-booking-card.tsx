@@ -20,12 +20,13 @@ import { createStyles, useColors } from '@repo/native-ui/theme';
 import { AnswerDeadline } from './answer-deadline';
 import { Label, ScButton } from '@repo/native-ui/button';
 import { IconCar, IconCheck, IconHome, IconMapPin, IconPhoneOff, IconRefresh } from '@repo/native-ui/icons';
-import { HubCard, PressRow } from '@repo/native-ui/primitives';
+import { HubCard } from '@repo/native-ui/primitives';
 import { CarLine } from './hub/parts';
 import { JobAddOnLines } from './job-add-on-lines';
 import { serviceOnlyLine } from '@/lib/add-on-lines';
 import { RejectBookingSheet } from './reject-booking';
 import { SuggestTimes } from './suggest-times';
+import { Tap } from '@repo/native-ui/motion';
 import { T } from '@repo/native-ui/text';
 import { useT } from '@repo/core/i18n';
 
@@ -98,13 +99,13 @@ export function NewBookingCard({
       <View style={styles.inner}>
         {!onPage ? (
           detailsLink ? (
-            <PressRow
+            <Tap feel="card" accessibilityRole="button"
               accessibilityLabel={t('Details of the booking for {who}', { who })}
               onPress={() => router.push(`/bookings/${b.id}` as Href)}
               style={styles.details}
             >
               <BookingDetails booking={b} now={now} who={who} />
-            </PressRow>
+            </Tap>
           ) : (
             <View style={styles.details}>
               <BookingDetails booking={b} now={now} who={who} />

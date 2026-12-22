@@ -1,6 +1,6 @@
 import { getPushConfig } from '@repo/core/api/push';
+import { go } from '@/lib/nav';
 import type { ApiVendorClosure, ApiVendorProfile, ApiWorkingHours } from '@repo/core/api/types';
-import { DEFAULT_DOORSTEP_RADIUS_KM } from '@repo/core/doorstep';
 import { LANGUAGE_NAMES, LANGUAGE_OPTIONS, useLang, useT, useTn } from '@repo/core/i18n';
 import { luxuryRowLine } from '@repo/core/luxury-form';
 import { TIER_LABELS, type Tier } from '@repo/core/tiers';
@@ -17,20 +17,18 @@ import { HubList, HubPill, HubRow, HubSectionHead, HubTag } from '@/components/h
 import { SupportCard } from '@/components/support-card';
 import {
   IconBell,
+  IconBuildingStore,
   IconCar,
-  IconClock,
   IconFileText,
   IconLanguage,
   IconLock,
   IconLogout,
-  IconMapPin,
-  IconPhoto,
   IconStack2,
-  IconSun,
   IconTruck,
-  IconUser,
   IconUsers,
   type IconProps,
+  IconFileCertificate,
+  IconSteeringWheel,
 } from '@repo/native-ui/icons';
 import { LanguageSheet } from '@repo/native-ui/language-sheet';
 import { HubCard } from '@repo/native-ui/primitives';
@@ -42,13 +40,11 @@ import { getGarageDocumentsConfig } from '@/lib/documents-api';
 import { documentsRowDescription } from '@/lib/documents-view';
 import { useGarageTier } from '@/lib/garage-api';
 import { useGarageLuxury } from '@/lib/luxury-api';
-import { hoursSummary, type SettingsSection } from '@/lib/settings-logic';
+import type { SettingsSection } from '@/lib/settings-logic';
 import { useRefreshOnFocus } from '@/lib/use-refresh-on-focus';
 import { getMyPhotos } from '@/lib/vendor-api';
 
-import { IconFileCertificate, IconSteeringWheel } from './settings-icons';
 
-const go = (path: string) => router.push(path as Href);
 
 /** The local Tabler drawings take the same props as the package's. */
 const asIcon = (Icon: (props: IconProps) => React.ReactElement) => Icon;
@@ -135,13 +131,12 @@ function LanguageHubRow() {
  */
 export function SettingsMenu({
   vendor,
-  hours,
-  closures,
   onOpen,
 }: {
   vendor: ApiVendorProfile | null;
-  hours: ApiWorkingHours[];
-  closures: ApiVendorClosure[];
+  /** Still passed by Settings; the rows that showed them are on Garage profile now. */
+  hours?: ApiWorkingHours[];
+  closures?: ApiVendorClosure[];
   onOpen: (section: SettingsSection) => void;
 }) {
   const t = useT();
@@ -171,21 +166,6 @@ export function SettingsMenu({
   });
 
   const cover = photos.data && photos.data.length > 0 ? [...photos.data].sort((a, b) => a.sortOrder - b.sortOrder)[0]!.url : null;
-  const wholeCity = vendor?.doorstepWholeCity === true && Boolean(vendor.garageCity?.name);
-  const locationValue = !vendor
-    ? undefined
-    : vendor.lat === null
-      ? t('Not set')
-      : vendor.doorstepEnabled
-        ? wholeCity
-          ? t('All over {city}', { city: vendor.garageCity?.name ?? '' })
-          : t('Pinned · {km} km doorstep', { km: vendor.doorstepRadiusKm ?? DEFAULT_DOORSTEP_RADIUS_KM })
-        : t('Pinned');
-  const timeOffValue = vendor?.bookingsPausedAt
-    ? t('Paused')
-    : closures.length > 0
-      ? tn(closures.length, '{count} holiday', '{count} holidays')
-      : t('None');
   const jobTypesValue = vendor
     ? [vendor.dropinEnabled && t('Drop In'), vendor.doorstepEnabled && t('Doorstep')].filter(Boolean).join(' · ') || t('None')
     : undefined;
@@ -197,16 +177,15 @@ export function SettingsMenu({
 
       <HubSectionHead title={t('Your garage')} />
       <HubList>
-        <HubRow first icon={IconUser} label={t('Profile')} value={t('Name, phone, address')} onPress={() => onOpen('profile')} />
+        {/* Profile, photos, location, hours and time off live on Garage profile (1.0.1 P-07). */}
         <HubRow
-          icon={IconPhoto}
-          label={t('Garage photos')}
-          value={photos.data ? String(photos.data.length) : undefined}
-          onPress={() => go('/photos')}
+          first
+          icon={IconBuildingStore}
+          label={t('Garage profile')}
+          sub={t('Name, photos, location, hours, time off')}
+          value={photos.data ? tn(photos.data.length, '{count} photo', '{count} photos') : undefined}
+          onPress={() => go('/profile')}
         />
-        <HubRow icon={IconMapPin} label={t('Location')} value={locationValue} onPress={() => onOpen('location')} />
-        <HubRow icon={IconClock} label={t('Hours')} value={hours.length > 0 ? hoursSummary(hours) : undefined} onPress={() => onOpen('hours')} />
-        <HubRow icon={IconSun} label={t('Time off')} value={timeOffValue} onPress={() => onOpen('time-off')} />
       </HubList>
 
       {vendor ? (

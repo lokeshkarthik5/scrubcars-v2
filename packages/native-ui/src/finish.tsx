@@ -1064,7 +1064,8 @@ export function Odometer({
   value: string;
   numeric?: number;
   size?: number;
-  weight?: 400 | 500 | 600 | 700;
+  /** 300: a hero's large light figure (the garage app's Home). */
+  weight?: 300 | 400 | 500 | 600 | 700;
   color?: string;
   lh?: number;
 }) {

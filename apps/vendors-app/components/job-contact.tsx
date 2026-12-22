@@ -3,7 +3,8 @@ import { directionsHref } from '@repo/core/contact-links';
 import { contactWindowState, customerNumberHiddenLine, garageSupportMessage } from '@repo/core/contact-window';
 import { supportWhatsAppHref } from '@repo/core/support';
 import type { Booking } from '@repo/core/types';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { openLink } from '@/lib/open-link';
 import { createStyles, useColors } from '@repo/native-ui/theme';
@@ -76,7 +77,8 @@ export function JobContact({ booking, now }: { booking: Booking; now: number }) 
             ) : null}
           </View>
           {mapsHref ? (
-            <Pressable
+            <Tap
+              feel="card"
               accessibilityRole="link"
               accessibilityLabel={t('Open in Maps for {who}', { who })}
               onPress={() => openLink(mapsHref)}
@@ -86,7 +88,7 @@ export function JobContact({ booking, now }: { booking: Booking; now: number }) 
               <T size={15} weight={500}>
                 {t('Open in Maps')}
               </T>
-            </Pressable>
+            </Tap>
           ) : null}
         </View>
       ) : null}
@@ -99,7 +101,8 @@ export function JobContact({ booking, now }: { booking: Booking; now: number }) 
               {customerNumberHiddenLine(windowState)}
             </T>
           </View>
-          <Pressable
+          <Tap
+            feel="card"
             accessibilityRole="link"
             onPress={() =>
               openLink(
@@ -118,7 +121,7 @@ export function JobContact({ booking, now }: { booking: Booking; now: number }) 
                 ),
               })}
             </T>
-          </Pressable>
+          </Tap>
         </View>
       ) : null}
     </View>

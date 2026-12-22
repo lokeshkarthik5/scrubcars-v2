@@ -3,7 +3,8 @@ import { formatClock, formatRelative } from '@repo/core/format';
 import { bookingStatusTone } from '@repo/core/status-tone';
 import type { Booking } from '@repo/core/types';
 import { type Href, router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Tap } from '@repo/native-ui/motion';
 
 import { changeStatusWithUndo, useDeferredStatus } from '@/lib/deferred-status';
 import { cancelledLabel, nextStep, nextStepLabel, shortName, statusLabel } from '@/lib/jobs';
@@ -47,7 +48,7 @@ export function JobRow({
   const stepTint = emphasis ? colors.white : colors.textPrimary;
 
   return (
-    <Pressable accessibilityLabel={t('Job for {who}', { who })} onPress={open}>
+    <Tap feel="card" accessibilityLabel={t('Job for {who}', { who })} onPress={open}>
       <HubCard style={styles.card}>
         {emphasis ? <View style={styles.edge} /> : null}
         <View style={styles.top}>
@@ -108,7 +109,7 @@ export function JobRow({
           </View>
         ) : null}
       </HubCard>
-    </Pressable>
+    </Tap>
   );
 }
 

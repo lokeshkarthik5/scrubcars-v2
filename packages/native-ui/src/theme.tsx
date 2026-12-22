@@ -18,8 +18,10 @@ interface ThemeValue {
   colors: Tokens;
   appearance: Appearance;
   setAppearance: (next: Appearance) => void;
-  /** The customer UI round's finish is on (the customer app only; the garage app never sets it). */
+  /** The customer UI round's finish is on (the customer app, and the garage app from 1.0.1). */
   finish: boolean;
+  /** Android text without the font's extra top and bottom padding (the garage app, 1.0.1). */
+  tightText: boolean;
 }
 
 const ThemeContext = createContext<ThemeValue>({
@@ -28,6 +30,7 @@ const ThemeContext = createContext<ThemeValue>({
   appearance: DEFAULT_APPEARANCE,
   setAppearance: () => undefined,
   finish: false,
+  tightText: false,
 });
 
 /** Where the choice is kept: handed in, so this package needs no storage module. */
@@ -46,6 +49,7 @@ const STORAGE_KEY = 'detlio.appearance';
 export function ThemeProvider({
   storage,
   finish = false,
+  tightText = false,
   children,
 }: {
   storage: AppearanceStorage;
@@ -55,6 +59,12 @@ export function ThemeProvider({
    * nothing and looks exactly as before.
    */
   finish?: boolean;
+  /**
+   * Android sets a word a point or two low in its line, the font's own padding: on, a
+   * title sits level with the round Back beside it (the garage app's P-04). Off by default,
+   * so the customer app's screens are unchanged.
+   */
+  tightText?: boolean;
   children: ReactNode;
 }) {
   const phone = useColorScheme();
@@ -68,8 +78,8 @@ export function ThemeProvider({
   );
   const scheme = resolveScheme(appearance, phone);
   const value = useMemo(
-    () => ({ scheme, colors: tokensFor(scheme), appearance, setAppearance, finish }),
-    [scheme, appearance, setAppearance, finish]
+    () => ({ scheme, colors: tokensFor(scheme), appearance, setAppearance, finish, tightText }),
+    [scheme, appearance, setAppearance, finish, tightText]
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
