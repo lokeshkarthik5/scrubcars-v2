@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo/config-plugins": "~58.0.11",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/space-grotesk": "^0.4.1",
     "@react-native-community/datetimepicker": "9.2.1",
@@ -11,6 +12,7 @@
     "@sentry/react-native": "~8.28.0",
     "@tanstack/react-query": "^5.102.6",
     "expo": "~58.0.21",
+    "expo-build-properties": "~58.0.12",
     "expo-audio": "~58.0.12",
     "expo-blur": "~58.0.5",
     "expo-camera": "~58.0.14",
